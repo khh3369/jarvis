@@ -1,0 +1,112 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'web/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag (기본 v1.0.0)'
+        required: false
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: assembleDebug + Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Sync web assets into APK
+        run: |
+          rm -rf android/app/src/main/assets/www
+          mkdir -p android/app/src/main/assets/www
+          cp -r web/. android/app/src/main/assets/www/
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Verify APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh "$APK"
+          cp "$APK" jarvis-debug.apk
+          sha256sum jarvis-debug.apk | tee apk-sha256.txt
+          "$ANDROID_HOME"/build-tools/34.0.0/aapt dump badging jarvis-debug.apk | head -5
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-debug-apk
+          path: |
+            jarvis-debug.apk
+            apk-sha256.txt
+          if-no-files-found: error
+
+      - name: Publish / update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version || 'v1.0.0' }}
+          name: 'JARVIS ${{ inputs.version || "v1.0.0" }} — APK'
+          make_latest: true
+          body: |
+            ## J.A.R.V.I.S. — 안드로이드 앱 (debug 빌드)
+
+            갤럭시 S25 등 Android 8.0(API 26) 이상에서 설치됩니다.
+
+            **설치 방법**
+            1. 아래 `jarvis-debug.apk` 를 폰으로 내려받습니다.
+            2. 알림/파일 앱에서 APK 를 눌러 설치합니다.
+               (처음이면 "출처를 알 수 없는 앱 허용"을 한 번 켜야 합니다.)
+            3. 앱을 열고 카메라·마이크 권한을 허용합니다.
+            4. 오른쪽 위 ⚙ 설정에서 Hermes 주소(예: `http://192.168.0.10:8000/v1`)를 넣고 **연결 테스트**.
+
+            - 웹(PWA) 버전: GitHub Pages 주소를 Chrome 으로 열면 됩니다.
+            - 이 파일은 디버그 키로 서명된 테스트용 APK 입니다(스토어 배포용 아님).
+          files: |
+            jarvis-debug.apk
+            apk-sha256.txt
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

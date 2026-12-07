@@ -12,7 +12,7 @@
 | 저장소 | https://github.com/khh3369/jarvis |
 | PWA (GitHub Pages) | https://khh3369.github.io/jarvis/ |
 | APK 내려받기 | https://github.com/khh3369/jarvis/releases/latest |
-| APK 빌드 기록 | https://github.com/khh3369/jarvis/actions/workflows/build-apk.yml |
+| 예비 PWA 주소 (Pages 전) | https://rawcdn.githack.com/khh3369/jarvis/main/web/index.html |
 
 ---
 
@@ -149,6 +149,19 @@ cloudflared tunnel --url http://localhost:8000
 
 ---
 
+### 자동 빌드(Actions) 켜기
+
+지금 APK 는 같은 설정으로 직접 빌드해 Release 에 올려 두었습니다.
+`main` 에 푸시할 때마다 자동으로 APK 를 다시 만들고 싶다면, 아래 두 파일을
+저장소의 `.github/workflows/` 로 옮기면 됩니다.
+
+- `docs/workflows/build-apk.yml` → `.github/workflows/build-apk.yml`
+- `docs/workflows/pages.yml` → `.github/workflows/pages.yml`
+
+GitHub 웹에서 **Add file → Create new file** 로 경로 `.github/workflows/build-apk.yml` 을 입력하고
+`docs/workflows/build-apk.yml` 내용을 붙여 넣으면 됩니다. (Pickle 의 GitHub 연결에는
+워크플로 파일을 만들 권한이 없어, 이 두 파일은 `docs/` 에 보관해 두었습니다.)
+
 ## 6. 저장소 구조
 
 ```
@@ -163,9 +176,10 @@ android/                   Android Studio / Gradle Kotlin 프로젝트
   app/src/main/java/com/pickle/jarvis/MainActivity.kt
   app/src/main/AndroidManifest.xml
   app/src/main/assets/www/ web/ 복사본 (tools/sync-assets.sh 로 갱신)
-.github/workflows/
-  build-apk.yml            APK 빌드 → Artifact + Release(v1.0.0)
-  pages.yml                web/ → GitHub Pages 배포
+docs/workflows/
+  build-apk.yml            APK 빌드 → Artifact + Release(v1.0.0)  (자동 빌드용, 아래 설명 참고)
+  pages.yml                web/ → GitHub Pages 배포               (Actions 배포용)
+.github/workflows/         (아직 없음 — 아래 "자동 빌드" 참고)
 tools/
   make_icons.py            아이콘 생성
   sync-assets.sh           web/ → android assets 동기화
