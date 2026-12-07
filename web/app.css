@@ -375,6 +375,7 @@ code { font-family: var(--mono); }
 
 /* ---------- 빠른 명령 ---------- */
 .chips { display: flex; gap: 6px; padding: 4px 14px 6px; overflow-x: auto; flex: 0 0 auto; scrollbar-width: none; }
+.chips[hidden] { display: none; }
 .chips::-webkit-scrollbar { display: none; }
 .chip {
   flex: 0 0 auto; padding: 6px 11px; border-radius: 99px;
