@@ -308,10 +308,13 @@
     if (!msgs.length) {
       $('welcome').hidden = false;
       $('messages').style.display = 'none';
+      $('chips').hidden = true;          // 첫 화면에는 환영 칩만
+      scrollEl.scrollTop = 0;
     } else {
       $('messages').style.display = 'flex';
+      $('chips').hidden = false;
+      scrollBottom(false);
     }
-    scrollBottom(false);
     updateChatBadge();
   }
 
@@ -926,6 +929,7 @@
   function renderMessagesAfterAppend(chat) {
     // 전체 다시 그리지 않고 덧붙이기 (애니메이션 유지)
     $('welcome').hidden = true;
+    $('chips').hidden = false;
     $('messages').style.display = 'flex';
     var last = chat.messages[chat.messages.length - 1];
     messagesEl.appendChild(makeMsgNode(last));
