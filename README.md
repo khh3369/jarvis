@@ -14,6 +14,10 @@
 | APK 내려받기 | https://github.com/khh3369/jarvis/releases/latest |
 | 예비 PWA 주소 (Pages 전) | https://rawcdn.githack.com/khh3369/jarvis/main/web/index.html |
 
+| 첫 화면 | 대화 화면 |
+|---|---|
+| ![첫 화면](docs/screenshots/pwa-home.png) | ![대화](docs/screenshots/chat-view.png) |
+
 ---
 
 ## 1. 무엇을 할 수 있나
