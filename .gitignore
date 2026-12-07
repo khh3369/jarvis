@@ -1,0 +1,17 @@
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+*.iml
+.idea/
+.DS_Store
+
+# 서명 키는 절대 올리지 않습니다
+*.jks
+*.keystore
+
+# 빌드 산출물
+*.apk
+!jarvis-debug.apk

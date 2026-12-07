@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="62%">
+      <stop offset="0%" stop-color="#0b2233"/>
+      <stop offset="70%" stop-color="#050a10"/>
+      <stop offset="100%" stop-color="#020407"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g filter="url(#glow)" fill="none" stroke="#56ecff">
+    <circle cx="256" cy="236" r="118" stroke-width="8"/>
+    <circle cx="256" cy="236" r="152" stroke="#3ca0be" stroke-opacity=".55" stroke-width="3"
+            stroke-dasharray="16 9"/>
+    <circle cx="256" cy="236" r="86" stroke-opacity=".7" stroke-width="3"/>
+  </g>
+  <polygon points="256,150 330,264 182,264" fill="#ffbe46" fill-opacity=".14"
+           stroke="#ffbe46" stroke-width="6" stroke-linejoin="round" filter="url(#glow)"/>
+  <circle cx="256" cy="236" r="36" fill="#dffbff" filter="url(#glow)"/>
+  <circle cx="256" cy="236" r="66" fill="none" stroke="#56ecff" stroke-opacity=".5" stroke-width="3"/>
+</svg>
