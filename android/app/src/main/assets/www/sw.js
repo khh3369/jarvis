@@ -1,5 +1,5 @@
 /* J.A.R.V.I.S. 서비스 워커 — 앱 껍데기만 캐시, API 요청은 절대 가로채지 않음 */
-const CACHE = 'jarvis-shell-v1.0.0';
+const CACHE = 'jarvis-shell-v1.0.2';
 const ASSETS = [
   './',
   './index.html',
@@ -46,22 +46,33 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) {
-        // 백그라운드 갱신
-        fetch(req).then((res) => {
-          if (res && res.ok) caches.open(CACHE).then((c) => c.put(req, res)).catch(() => {});
-        }).catch(() => {});
-        return hit;
-      }
-      return fetch(req).then((res) => {
+  // 앱 코드(css/js/manifest)는 네트워크 우선 → 고친 내용이 바로 반영됩니다.
+  const freshFirst = /(\.css|\.js|manifest\.json)$/i.test(url.pathname);
+
+  if (freshFirst) {
+    event.respondWith(
+      fetch(req).then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
         }
         return res;
-      });
+      }).catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // 아이콘 등은 캐시 우선 + 백그라운드 갱신
+  event.respondWith(
+    caches.match(req).then((hit) => {
+      const net = fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => hit);
+      return hit || net;
     })
   );
 });
