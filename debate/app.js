@@ -124,13 +124,14 @@
   const VENDOR_GROUP = {
     openai: 'openai', anthropic: 'anthropic', google: 'google', 'x-ai': 'xai', xai: 'xai',
     perplexity: 'perplexity', meta: 'meta', 'meta-llama': 'meta', mistralai: 'meta', mistral: 'meta',
-    qwen: 'new', sakana: 'krjp', kanana: 'krjp', kakao: 'krjp', upstage: 'krjp', naver: 'krjp'
+    qwen: 'new', sakana: 'krjp', kanana: 'krjp', kakao: 'krjp', upstage: 'krjp', naver: 'krjp', kt: 'krjp', lg: 'krjp', skt: 'krjp'
   };
   const VENDOR_LABEL = {
     nvidia: 'NVIDIA', liquid: 'Liquid AI', recursive: 'Recursive', 'particle-ai': 'Particle AI',
     amazon: 'Amazon', cohere: 'Cohere', upstage: 'Upstage', thinkingmachines: 'Thinking Machines',
     radixark: 'RadixArk', scaledown: 'ScaleDown', morph: 'Morph', rekaai: 'Reka', 'prism-ml': 'Prism',
-    perceptron: 'Perceptron', 'inference-net': 'Inference.net', elorian: 'Elorian', 'motif-technologies': 'Motif'
+    perceptron: 'Perceptron', 'inference-net': 'Inference.net', elorian: 'Elorian', 'motif-technologies': 'Motif',
+    kt: 'KT', naver: 'NAVER', lg: 'LG', skt: 'SK텔레콤'
   };
   const VENDOR_STYLE = {
     openai: { emoji: '🤖', color: '#10a37f' }, anthropic: { emoji: '🧠', color: '#d97757' },
@@ -582,8 +583,11 @@
     return 'new';
   }
 
+  /* 계열 구성원 — 직접 추가 AI는 allAIs()가 복사본을 돌려주므로 저장된 본 객체로 되돌립니다. */
   function groupMembers(key) {
-    return allAIs().filter(function (a) { return groupOf(a) === key; });
+    return allAIs()
+      .filter(function (a) { return groupOf(a) === key; })
+      .map(function (a) { return aiById(a.id) || a; });
   }
 
   function groupHead(key) {
@@ -603,9 +607,8 @@
   }
 
   function repairGroupHeads() {
-    const all = allAIs();
     groupOrder().forEach(function (k) {
-      const list = all.filter(function (a) { return groupOf(a) === k; });
+      const list = groupMembers(k);
       if (!list.length) return;
       const heads = list.filter(function (a) { return a.hq; });
       if (heads.length > 1) heads.slice(1).forEach(function (a) { a.hq = false; });

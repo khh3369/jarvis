@@ -312,7 +312,20 @@ function res(status, body) {
   has(css, '.inv-row', '후보 행 스타일');
   has(css, '.inv-tag.free', '무료 태그 스타일');
 
-  console.log('\n[12] 참여 인원 제한 없음 동작');
+  console.log('\n[12] 계열 일괄 ON/OFF가 저장된 AI에 반영');
+  app.__setSettings({ groups: [], custom: [
+    { id: 'q1', name: 'Toolcall', emoji: '🆕', color: '#0ea5e9', role: '무료 모델 · ScaleDown', prompt: 'p', model: 'scaledown/toolcall:free', baseUrl: '', group: 'v:scaledown', hq: true, enabled: true }
+  ] });
+  const before = app.enabledAIs().length;
+  const gm = app.groupMembers('v:scaledown');
+  eq(gm.length, 1, '계열 구성원 1명');
+  gm.forEach(function (a) { a.enabled = false; });
+  eq(app.enabledAIs().length, before - 1, '구성원 비활성화가 저장된 AI에 반영');
+  gm.forEach(function (a) { a.enabled = true; });
+  eq(app.enabledAIs().length, before, '다시 켜기 반영');
+  app.__setSettings({ custom: [], groups: [] });
+
+  console.log('\n[13] 참여 인원 제한 없음 동작');
   const many = [];
   for (let i = 0; i < 20; i++) {
     many.push({ id: 'z' + i, name: 'AI' + i, emoji: '🤖', color: '#6a5bff', role: '신규', prompt: 'p', model: 'm/' + i, baseUrl: '', group: 'new', hq: i === 0, enabled: true });
@@ -323,7 +336,7 @@ function res(status, body) {
   ok(app.selectedAIs().some(function (a) { return a.id === 'z5'; }), '초대·추가 AI가 실제 토론에 참여');
   app.__setSettings({ custom: [] });
 
-  console.log('\n[13] 데모 · 기존 기능 유지');
+  console.log('\n[14] 데모 · 기존 기능 유지');
   const demoP = DEMO.proposal({ topic: '테스트', speaker: { presetId: 'codex', name: 'Codex', role: '코드 구현' }, panel: [] });
   has(demoP.text, '개발팀', 'Codex 데모 대본');
   const demoR = DEMO.reverseProposal({ topic: 'x', speaker: { presetId: 'notebooklm', name: 'NotebookLM', role: '자료 정리' }, target: { targetName: 'AppManager', direction: '권한 표' } });
