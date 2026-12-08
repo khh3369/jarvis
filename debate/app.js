@@ -4632,15 +4632,13 @@
     if (D.status === 'stopped') {
       const can = D.proposals.filter(function (p) { return p.text; }).length >= 2;
       bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
-        '<button type="button" class="btn ghost" data-act="refresh">🔄 새로고침</button>' +
-        '<button type="button" class="btn ghost" data-act="setup">그만두기</button>' +
+        '<button type="button" class="btn refresh-btn" data-act="refresh">🔄 새로고침</button>' +
         '<button type="button" class="btn primary" data-act="judge"' + (can ? '' : ' disabled') + '>결론 도출</button>';
       return;
     }
     if (D.status === 'done') {
       bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
         '<button type="button" class="btn refresh-btn" data-act="refresh">🔄 새로고침</button>' +
-        '<button type="button" class="btn ghost" data-act="copy">결과 복사</button>' +
         '<button type="button" class="btn primary" data-act="setup">새 토론</button>';
       return;
     }
