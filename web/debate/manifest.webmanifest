@@ -1,0 +1,22 @@
+{
+  "name": "AI 토론방 — 10개 AI의 제안·비평·통합",
+  "short_name": "AI 토론방",
+  "description": "ChatGPT·Claude·Gemini·Grok 등 최대 10개 AI가 각자 제안서를 만들고, 서로 비평한 뒤, 심사 AI가 비교표와 통합 결과물을 정리하는 한국어 앱.",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#0b0d15",
+  "theme_color": "#0b0d15",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

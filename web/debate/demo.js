@@ -1,0 +1,260 @@
+/* =========================================================
+   AI 토론방 — 데모 모드 대본 엔진
+   3단계: ① 독립 제안 → ② 상호 비평·추천 → ③ 비교표·통합안
+   선택된 AI(최대 10명)마다 고유 관점의 제안과 비평을 생성합니다.
+   화면에는 항상 '데모' 표시가 함께 나옵니다.
+   ========================================================= */
+(function () {
+  'use strict';
+
+  /* presetId 별 제안서 */
+  const PROPOSALS = {
+    chatgpt: {
+      title: '목표·비용·일정 한 장 기획안',
+      text: '먼저 ‘{topic}’에서 내가 얻으려는 것을 한 문장으로 정리합니다. 그다음 이해관계자, 필요한 비용, 걸리는 시간을 한 장에 적어 누가 무엇을 부담하는지 분명히 합니다. 이 장을 기준으로 4주와 12주 두 단계의 목표를 나눕니다. 마지막으로 잘됐을 때와 안 됐을 때의 모습을 각각 한 줄씩 적어 두면 판단이 흔들리지 않습니다. 화려한 전략보다 모두가 같은 그림을 보게 만드는 것이 이 안의 핵심입니다.'
+    },
+    claude: {
+      title: '전제 분리·반론 검토안',
+      text: '이 주제의 결론은 대개 숨은 전제 위에 서 있습니다. 제안은 먼저 그 전제를 세 문장으로 분리해 적는 것입니다. 다음으로 가장 강한 반대 논리를 내 편처럼 정리하고, 각 반론에 답할 근거가 있는지 확인합니다. 답하지 못하는 반론은 계획의 조건으로 바꿔 명시합니다. 이 과정을 거치면 주장이 짧아지고, 읽는 사람이 바로 이해하는 제안서가 됩니다.'
+    },
+    gemini: {
+      title: '3안 비교·가중치표',
+      text: '선택지를 세 개로 나눠 비교하는 안을 제안합니다. 첫째는 가장 빠른 안, 둘째는 가장 안전한 안, 셋째는 가장 큰 안입니다. 각 안을 비용, 시간, 효과, 리스크 네 기준으로 점수화하고 내 상황에 맞는 가중치를 정합니다. 표로 만들면 감정적 선호와 실제 조건이 분리됩니다. 마지막으로 1위와 2위의 차이가 작다면 더 빨리 시작할 수 있는 안을 고릅니다.'
+    },
+    perplexity: {
+      title: '근거 확인·사실 분리안',
+      text: '결정 전에 확인해야 할 것은 의견이 아니라 사실입니다. 제안은 주제를 사실, 추정, 의견의 세 층으로 나누는 데서 시작합니다. 사실은 출처와 시점을 적고, 추정은 틀렸을 때의 영향을 함께 씁니다. 확인되지 않은 숫자는 미확인으로 표시하고 결정의 근거로 쓰지 않습니다. 이렇게 하면 나중에 문제가 생겨도 어디서 틀렸는지 바로 알 수 있습니다.'
+    },
+    grok: {
+      title: '실패 시나리오 3종 점검안',
+      text: '이 계획이 실패한다면 이유는 세 가지일 가능성이 큽니다. 첫째, 돈이 생각보다 빨리 바닥납니다. 둘째, 결정권자가 중간에 마음을 바꿉니다. 셋째, 처음 가정한 수요가 실제로 없습니다. 제안은 이 세 가지를 먼저 적고 각각의 조기 경보 지표를 정하는 것입니다. 불편한 질문을 먼저 던져 두면 나중에 변명할 일이 줄어듭니다. 지금은 시작보다 무엇이면 그만둘지를 정하는 게 더 중요합니다.'
+    },
+    openclaw: {
+      title: '4주 최소 실행 자동화안',
+      text: '계획을 문서로만 두지 않고 돌아가게 만드는 안입니다. 1주차에 반복되는 일을 하나 골라 목록으로 만들고, 2주차에 그중 시간이 가장 많이 드는 두 가지를 자동화합니다. 3주차에 자동화가 실제로 절약한 시간을 측정하고, 4주차에 사람이 꼭 해야 할 일만 남깁니다. 이렇게 하면 4주 뒤에는 말이 아니라 돌아가는 시스템과 숫자가 남습니다. 시작 비용이 가장 낮은 안입니다.'
+    },
+    kanana: {
+      title: '생활 루틴 결합안',
+      text: '이 결정은 책상 위 논리가 아니라 일주일의 생활 속에서 판가름 납니다. 제안은 평일 아침, 퇴근 후, 주말에 실제로 쓸 수 있는 시간을 먼저 적는 것입니다. 가족과 함께하는 시간, 통근 시간, 돈이 나가는 날짜를 달력에 표시하면 계획이 현실로 바뀝니다. 무리한 목표 대신 2주 동안 지킬 수 있는 작은 약속을 정합니다. 생활이 버티는 계획만 오래 갑니다.'
+    },
+    sakana: {
+      title: '두 영역 융합 대안',
+      text: '이 문제를 원래 방식으로만 풀 필요는 없습니다. 제안은 전혀 다른 두 영역의 성공 공식을 가져와 결합하는 것입니다. 예를 들어 구독 서비스의 작게 자주와 제조업의 품질 검사를 합치면, 작은 실험을 반복하되 매번 기준을 통과한 것만 남기는 방식이 됩니다. 기존 선택지에 없던 제3의 안을 만들고 2주 안에 작은 형태로 시험합니다. 틀려도 이상한 시도 하나로 끝나고, 맞으면 판이 바뀝니다.'
+    },
+    mistral: {
+      title: '최소 데이터·규제 안전안',
+      text: '이 결정에서 가장 먼저 지켜야 할 것은 개인정보와 민감한 자료입니다. 제안은 필요한 데이터를 최소한만 모으고, 외부 AI에 보내기 전에 이름·연락처·계약 정보를 지우는 절차를 먼저 정하는 것입니다. 그다음 이 결정이 개인정보 규정과 사내 보안 기준을 넘는지 한 장으로 점검합니다. 기술 선택은 그다음입니다. 안전한 범위 안에서만 실험하면 나중에 되돌릴 수 없는 사고를 피할 수 있습니다.'
+    },
+    custom: {
+      title: '맞춤 관점 제안',
+      text: '저는 {role}의 관점에서 이 문제를 봅니다. 먼저 ‘{topic}’에서 제 관점이 놓치기 쉬운 부분을 짚고, 거기에 맞는 실행안을 제시합니다. 다른 AI들이 다루지 않은 조건을 하나 골라 4주 안에 확인할 수 있는 형태로 만듭니다. 기대 효과와 함께 이 접근이 틀렸을 때의 신호도 적습니다. 제안의 목적은 새로운 관점을 더해 최종안의 빈틈을 줄이는 것입니다.'
+    },
+    llama: {
+      title: '저비용·무종속 검증안',
+      text: '먼저 돈을 쓰지 않고 확인할 수 있는 방법을 찾는 안입니다. 무료 공개 도구와 기존에 가진 자원으로 2주 동안 핵심 가정을 시험합니다. 유료 도구는 그 결과가 기준을 넘었을 때만 도입하고, 특정 업체에 묶이는 기능은 가능하면 피합니다. 비용표에는 돈뿐 아니라 내가 쓰는 시간도 함께 적습니다. 이렇게 하면 실패해도 잃는 것이 적고, 성공하면 같은 구조를 더 싸게 확장할 수 있습니다.'
+    }
+  };
+
+  const PLUS = {
+    chatgpt: '전체 그림과 이해관계자 정리가 좋다.',
+    claude: '논리와 문장이 탄탄하다.',
+    gemini: '선택지 비교가 구조적이다.',
+    perplexity: '근거와 사실 구분이 분명하다.',
+    grok: '실패 시나리오가 날카롭다.',
+    openclaw: '바로 실행할 수 있다.',
+    kanana: '생활 맥락이 현실적이다.',
+    sakana: '새로운 대안이 나온다.',
+    llama: '비용과 의존성이 낮다.',
+    mistral: '개인정보와 규제 안전을 먼저 본다.',
+    custom: '새로운 관점을 더한다.'
+  };
+
+  const MINUS = {
+    chatgpt: '구체적인 실행 숫자가 약하다.',
+    claude: '결론이 신중해 속도가 느리다.',
+    gemini: '가중치가 주관적일 수 있다.',
+    perplexity: '확인 비용이 들고 결론이 늦다.',
+    grok: '반대에 치우쳐 대안이 약하다.',
+    openclaw: '큰 그림과 확장성이 약하다.',
+    kanana: '규모 있는 판단에는 좁다.',
+    sakana: '검증되지 않은 발상이 섞인다.',
+    llama: '성능과 지원의 한계가 있다.',
+    mistral: '속도가 느리고 비용이 늘 수 있다.',
+    custom: '근거가 추상적일 수 있다.'
+  };
+
+  const LENS = {
+    chatgpt: '전체 균형과 실행 가능성을 기준으로 보면',
+    claude: '논리적 완결성과 반론 검토를 기준으로 보면',
+    gemini: '선택지 비교와 기준의 명확성을 보면',
+    perplexity: '근거의 확인 가능성을 기준으로 보면',
+    grok: '실패 가능성과 솔직한 리스크를 기준으로 보면',
+    openclaw: '실제로 돌아가는지와 시간 절약을 기준으로 보면',
+    kanana: '생활에서 지킬 수 있는지를 기준으로 보면',
+    sakana: '새로운 조합이 가능한지를 기준으로 보면',
+    llama: '비용과 의존성을 기준으로 보면',
+    mistral: '개인정보와 규제 안전을 기준으로 보면',
+    custom: '새로운 관점의 가치를 기준으로 보면'
+  };
+
+  const PREFS = {
+    chatgpt: ['openclaw', 'chatgpt', 'claude'],
+    claude: ['claude', 'mistral', 'chatgpt'],
+    gemini: ['gemini', 'perplexity', 'chatgpt'],
+    perplexity: ['perplexity', 'gemini', 'claude'],
+    grok: ['grok', 'openclaw', 'llama'],
+    openclaw: ['openclaw', 'chatgpt', 'llama'],
+    kanana: ['kanana', 'openclaw', 'chatgpt'],
+    sakana: ['sakana', 'gemini', 'claude'],
+    llama: ['llama', 'openclaw', 'chatgpt'],
+    mistral: ['mistral', 'claude', 'chatgpt'],
+    custom: ['openclaw', 'chatgpt', 'claude']
+  };
+
+  const CONTRIB = {
+    chatgpt: '목표·이해관계자·일정 정리',
+    claude: '반대 논리와 문장 완결성 점검',
+    gemini: '대안 3개의 기준별 비교표',
+    perplexity: '사실·추정·의견 분리와 출처 확인',
+    grok: '실패 시나리오 3종과 조기 경보 지표',
+    openclaw: '반복 업무 자동화와 4주 최소 버전',
+    kanana: '생활 루틴·가족·통근 시간 반영',
+    sakana: '두 영역을 결합한 제3의 대안',
+    llama: '비용·의존성 최소화',
+    mistral: '개인정보 최소화와 규제 점검',
+    custom: '새로운 관점으로 빈틈 보완'
+  };
+
+  function fill(text, topic, speaker) {
+    const role = (speaker && speaker.role) || '참여자';
+    const name = (speaker && speaker.name) || 'AI';
+    return String(text)
+      .split('{topic}').join(topic)
+      .split('{role}').join(role)
+      .split('{name}').join(name);
+  }
+
+  function pickFor(presetId, proposals) {
+    const order = PREFS[presetId] || PREFS.custom || [];
+    for (let i = 0; i < order.length; i++) {
+      const hit = proposals.find(function (p) { return p.presetId === order[i]; });
+      if (hit) return hit;
+    }
+    return proposals[0];
+  }
+
+  function aggregateLeader(proposals) {
+    let best = proposals[0];
+    let bestScore = -1;
+    proposals.forEach(function (cand) {
+      let score = 0;
+      (proposals || []).forEach(function (speaker) {
+        const order = PREFS[speaker.presetId] || PREFS.custom || [];
+        const idx = order.indexOf(cand.presetId);
+        if (idx === 0) score += 3;
+        else if (idx === 1) score += 2;
+        else if (idx === 2) score += 1;
+      });
+      if (score > bestScore) { bestScore = score; best = cand; }
+    });
+    return best;
+  }
+
+  function proposalVoteText(votes, label) {
+    return (votes[label] || 0) + '표';
+  }
+
+  window.DEBATE_DEMO = {
+    opening: function (topic, panel, rounds) {
+      const n = (panel || []).length;
+      return '오늘 주제는 ‘' + topic + '’입니다. 1단계에서 ' + n +
+        '명의 AI가 서로 보지 않고 각자 제안서를 만듭니다. 2단계에서는 모든 제안을 읽고 장점과 허점을 비교한 뒤 ' +
+        rounds + '라운드에 걸쳐 추천안을 좁힙니다. 마지막 3단계에서 제가 비교표를 만들고, 가장 좋은 안에 다른 안의 장점을 합친 최종 결과물을 정리하겠습니다.';
+    },
+
+    proposal: function (opts) {
+      const speaker = opts.speaker || {};
+      const item = PROPOSALS[speaker.presetId] || PROPOSALS.custom;
+      return {
+        title: item.title,
+        text: fill(item.text, opts.topic, speaker)
+      };
+    },
+
+    critique: function (opts) {
+      const speaker = opts.speaker || {};
+      const proposals = opts.proposals || [];
+      const round = Math.min(opts.round || 1, 3);
+      const pid = speaker.presetId;
+
+      const lines = proposals.map(function (p) {
+        const plus = PLUS[p.presetId] || PLUS.custom;
+        const minus = MINUS[p.presetId] || MINUS.custom;
+        return '[' + p.label + '] 장점: ' + plus + ' / 허점: ' + minus;
+      });
+
+      const pick = round === 1 ? pickFor(pid, proposals) : aggregateLeader(proposals);
+      const lens = LENS[pid] || LENS.custom;
+      const second = proposals.find(function (p) { return p.label !== pick.label; });
+      const mergeLine = second
+        ? '  보완점: ' + second.label + '의 「' + (CONTRIB[second.presetId] || CONTRIB.custom) + '」.'
+        : '';
+      const lead = round === 1
+        ? lens
+        : '앞선 비평에서 가장 많이 언급된 안이므로 ' + lens;
+      lines.push('[내 추천] ' + pick.label + ' — ' + lead + ' ' + pick.label + '(' + pick.title + ')이 가장 낫습니다.' + mergeLine);
+
+      return lines.join('\n');
+    },
+
+    synthesis: function (opts) {
+      const topic = opts.topic;
+      const proposals = opts.proposals || [];
+      const votes = opts.votes || {};
+
+      let winner = proposals[0];
+      proposals.forEach(function (p) {
+        if ((votes[p.label] || 0) > (votes[winner.label] || 0)) winner = p;
+      });
+
+      const ranked = proposals.slice().sort(function (a, b) {
+        return (votes[b.label] || 0) - (votes[a.label] || 0);
+      });
+      const second = ranked[1] || winner;
+      const third = ranked[2] || second;
+
+      let table = '| 안 | AI · 제안 | 강점 | 약점 | 추천 수 |\n|---|---|---|---|---|\n';
+      proposals.forEach(function (p) {
+        table += '| ' + p.label + ' | ' + p.name + ' · ' + p.title +
+          ' | ' + (PLUS[p.presetId] || PLUS.custom) +
+          ' | ' + (MINUS[p.presetId] || MINUS.custom) +
+          ' | ' + proposalVoteText(votes, p.label) + ' |\n';
+      });
+
+      const wPlus = PLUS[winner.presetId] || PLUS.custom;
+      const wMerge = CONTRIB[winner.presetId] || CONTRIB.custom;
+      const sMerge = CONTRIB[second.presetId] || CONTRIB.custom;
+      const tMerge = CONTRIB[third.presetId] || CONTRIB.custom;
+
+      return '## 각 안 비교표\n' + table + '\n' +
+        '## 최종 선정\n**선정: ' + winner.label + ' — ' + winner.name + '의 「' + winner.title + '」**\n' +
+        '이 안을 기본으로 삼습니다. ' +
+        '가장 많은 추천을 받았고, ' + wPlus.replace(/\.$/, '') + '는 점이 다른 안과 비교해 결정적이었습니다. ' +
+        '단독으로는 약한 부분이 있으므로 다음 두 안의 장점을 함께 살립니다: ' + second.label + '의 「' + sMerge + '」, ' + third.label + '의 「' + tMerge + '」.\n\n' +
+        '## 통합 업그레이드 결과물\n### ‘' + topic + '’ 통합 실행안 — "' + winner.title + ' 기반"\n' +
+        '**한 줄 요약**: 기본 뼈대는 「' + winner.title + '」입니다. 여기에 ' + second.title + '의 장점과 ' + third.title + '의 장점을 더해 실행력과 안전성을 함께 갖춘 결과물입니다.\n\n' +
+        '**핵심 구성**\n' +
+        '1. **기본 구조**: ' + wMerge + ' — ' + wPlus + '\n' +
+        '2. **보완 장치**: ' + sMerge + ' — ' + (PLUS[second.presetId] || '') + '\n' +
+        '3. **검증 절차**: ' + tMerge + ' — ' + (PLUS[third.presetId] || '') + '\n' +
+        '4. **판단 기준**: 4주 뒤 숫자로 계속·수정·중단을 결정합니다.\n\n' +
+        '**실행 단계**\n' +
+        '- 1주차: 목표를 한 문장으로 정하고, 성공·실패 기준을 숫자로 합의\n' +
+        '- 2~3주차: 가장 싼 실험을 실행하고 반응과 비용을 기록\n' +
+        '- 4주차: 중간 판단 — 계속, 수정, 중단 중 하나를 선택\n' +
+        '- 5~12주: 남은 장점을 합쳐 확장하고, 최종 결과를 문서로 남김\n\n' +
+        '**기대 효과와 리스크 관리**\n' +
+        '한 AI의 시각에 갇히지 않고 서로 다른 장점을 실제 결과물로 합쳤습니다. 리스크는 범위가 커지는 것이므로 매주 비용과 시간을 확인하고, 실패 기준을 넘으면 바로 멈춥니다.';
+    }
+  };
+})();
