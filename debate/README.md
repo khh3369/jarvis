@@ -131,6 +131,12 @@ OpenRouter 무료 모델은 **모델마다** 분당 한도가 따로 있습니�
 node tools/test-fallback-429.js
 ```
 
+v1.2.3 테스트(버전 비교, HTML 실행 코드 추출, 설계안 복사 형식, 데모 시안, 무료 주소 병렬 게이트):
+
+```bash
+node tools/test-v123.js
+```
+
 ## 연결 테스트
 
 `연결 테스트`는 OpenRouter에서 `/key`로 키 유효성을 먼저 확인합니다(모델 목록은 공개라 키 없이도 열림).
