@@ -535,6 +535,11 @@
     b = b.replace(/\/chat\/completions$/i, '');
     return b + '/models';
   }
+  function keyUrl(base) {
+    let b = String(base || '').trim().replace(/\/+$/, '');
+    b = b.replace(/\/chat\/completions$/i, '').replace(/\/models$/i, '');
+    return b + '/key';
+  }
 
   function ApiError(kind, message, detail, status) {
     const e = new Error(message);
@@ -2170,6 +2175,18 @@
     try {
       const headers = {};
       if (key) headers.Authorization = 'Bearer ' + key;
+      // OpenRouter는 모델 목록이 공개라, 키가 맞는지는 /key 로 따로 확인합니다.
+      let keyNote = '';
+      if (/openrouter\.ai/i.test(base)) {
+        if (!key) {
+          out.className = 'test-result err';
+          out.textContent = 'API 키가 비어 있습니다. OpenRouter에서 무료 키를 받아 붙여넣어 주세요.';
+          return;
+        }
+        const kr = await fetch(keyUrl(base), { headers: headers, signal: ctrl.signal });
+        if (!kr.ok) throw ApiError('http', 'API 키가 올바르지 않습니다(HTTP ' + kr.status + ').', await safeText(kr), kr.status);
+        keyNote = '키 확인됨 · ';
+      }
       const res = await fetch(modelsUrl(base), { headers: headers, signal: ctrl.signal });
       if (!res.ok) throw httpError(res.status, await safeText(res));
       const data = await res.json();
@@ -2182,7 +2199,7 @@
       }
 
       out.className = 'test-result ok';
-      out.textContent = '연결됐습니다' + (list.length ? ' · 모델 ' + list.length + '개' : ' · 모델 목록 없음') +
+      out.textContent = keyNote + '연결됐습니다' + (list.length ? ' · 모델 ' + list.length + '개' : ' · 모델 목록 없음') +
         (freeList.length ? ' (무료 ' + freeList.length + '종)' : '');
       if (list.length) {
         chips.innerHTML = list.slice(0, 12).map(function (id) {
