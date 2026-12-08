@@ -551,7 +551,8 @@
 
   function httpError(status, detail) {
     let msg;
-    if (status === 401 || status === 403) msg = '인증에 실패했습니다(HTTP ' + status + '). API 키를 확인해 주세요.';
+    if (status === 400 && /api[\s_-]?key|invalid_argument|unauthenticated/i.test(String(detail || ''))) msg = 'API 키가 올바르지 않습니다(HTTP 400).';
+    else if (status === 401 || status === 403) msg = '인증에 실패했습니다(HTTP ' + status + '). API 키를 확인해 주세요.';
     else if (status === 404) msg = '주소를 찾을 수 없습니다(HTTP 404). API 주소에 /v1 이 포함됐는지 확인해 주세요.';
     else if (status === 429) msg = '요청 한도(HTTP 429)를 넘었습니다. 잠시 후 다시 시도하세요.';
     else if (status === 400 || status === 422) msg = '요청이 거부되었습니다(HTTP ' + status + '). 모델 ID를 확인해 주세요.';
