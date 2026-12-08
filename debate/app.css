@@ -1902,3 +1902,96 @@ svg { display: block; }
   .preview-card { height: 100vh; max-height: 100vh; border-radius: 0 !important; }
   .pv-title p { display: none; }
 }
+
+/* =========================================================
+   v1.2.4 — ① 아주 쉬운 설명  ② 지금 실행해 보기  ③ 내 의견 보태기
+   ========================================================= */
+
+/* 결과 카드: 🌱 아주 쉬운 설명 (맨 첫 섹션) */
+.result-section.easy {
+  margin: 8px 0 4px;
+  padding: 13px 14px;
+  border: 1px solid var(--role-green-line);
+  border-radius: 16px;
+  background: linear-gradient(160deg, var(--role-green-soft), var(--surface) 78%);
+}
+.result-section.easy h4 { color: var(--role-green); font-size: 13px; margin-bottom: 6px; }
+.easy-md { font-size: 15px; line-height: 1.78; font-weight: 550; letter-spacing: -.012em; }
+.easy-md p { margin: 0; }
+.easy-md strong { color: var(--role-green); }
+
+/* 결과 카드 상·하단 보라색 실행 버튼 */
+.result-card .run-cta {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 12px 15px 2px;
+  background: var(--surface);
+}
+.result-card .run-cta.bottom {
+  padding: 14px 15px 15px;
+  border-top: 1px dashed var(--line);
+  background: var(--surface-2);
+}
+.result-card .btn.run-btn {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 9px;
+  padding: 15px 16px; font-size: 15.5px; font-weight: 850; letter-spacing: -.025em;
+  color: #fff; border: 0; border-radius: 15px;
+  background: linear-gradient(135deg, #8b5cf6, #6a5bff 55%, #5b45f0);
+  box-shadow: 0 10px 24px color-mix(in srgb, #6a5bff 34%, transparent);
+  -webkit-tap-highlight-color: transparent;
+}
+.result-card .btn.run-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 4px 12px color-mix(in srgb, #6a5bff 30%, transparent);
+}
+.run-btn .run-ico { font-size: 17px; line-height: 1; }
+.run-hint { text-align: center; font-size: 10.5px; color: var(--muted); }
+
+/* 바로 실행 섹션 */
+.result-section.run { background: color-mix(in srgb, var(--accent-soft) 45%, transparent); border-radius: 14px; padding: 12px; margin-top: 6px; }
+
+/* 💬 내 의견 보태기 카드 */
+.opinion-card {
+  margin: 10px 0 14px;
+  border: 1px solid var(--role-purple-line);
+  border-radius: 16px;
+  background: linear-gradient(160deg, var(--role-purple-soft), var(--surface) 72%);
+  padding: 12px;
+}
+.opinion-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.opinion-head b { font-size: 12.5px; font-weight: 850; color: var(--accent-ink); letter-spacing: -.02em; }
+.opinion-head span { font-size: 10.5px; color: var(--muted); }
+.opinion-row { display: flex; gap: 8px; align-items: stretch; }
+#opinion-input {
+  flex: 1; min-width: 0; resize: none;
+  border: 1px solid var(--line-2); border-radius: 12px;
+  background: var(--surface); color: var(--text);
+  font: inherit; font-size: 13px; line-height: 1.55;
+  padding: 10px 12px; letter-spacing: -.01em;
+  -webkit-appearance: none;
+}
+#opinion-input::placeholder { color: var(--faint); }
+#opinion-input:focus { outline: 2px solid var(--accent-soft-2); border-color: var(--accent); }
+#btn-opinion { flex: none; align-self: stretch; padding: 0 14px; border-radius: 12px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+
+/* 🙋 내 의견 타임라인 */
+.note-timeline { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.note-timeline[hidden] { display: none; }
+.note-timeline.static { margin-top: 4px; }
+.note-tl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.note-tl-head b { font-size: 11px; font-weight: 800; color: var(--text-2); }
+.note-tl-head .n { color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+.note-card {
+  align-self: flex-end; max-width: 94%;
+  background: var(--surface); border: 1px solid var(--role-purple-line);
+  border-radius: 14px 14px 4px 14px; padding: 9px 11px;
+  box-shadow: var(--shadow-sm);
+  animation: speechIn .32s cubic-bezier(.2, .8, .2, 1) both;
+}
+.note-card .note-head { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--accent-ink); margin-bottom: 3px; }
+.note-card .note-head b { font-weight: 800; }
+.note-card .note-when { color: var(--muted); font-weight: 600; }
+.note-card .note-ok { margin-left: auto; font-size: 9.5px; font-weight: 800; color: var(--ok); background: var(--ok-soft); border-radius: 999px; padding: 2px 7px; }
+.note-card p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); white-space: pre-wrap; word-break: break-word; }
+
+/* 버튼이 3개인 액션바 */
+.actionbar .btn { white-space: nowrap; }

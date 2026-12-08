@@ -12,8 +12,8 @@
   const MAX_HISTORY = 15;
   const LETTERS = 'ABCDEFGHIJ';
   const BATCH = 3;
-  const APP_VERSION = '1.2.3';
-  const APP_VERSION_CODE = 5;
+  const APP_VERSION = '1.2.4';
+  const APP_VERSION_CODE = 6;
   const IS_APP = typeof navigator !== 'undefined' && /AIDebateApp\//.test(navigator.userAgent || '');
   const APK_URL_FALLBACK = 'https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk';
   const GH_DEBATE_URL = 'https://khh3369.github.io/jarvis/debate/';
@@ -187,7 +187,7 @@
   }
   function activeFreeGuard() { return freeGuardFor(S.connection.baseUrl); }
 
-  const JUDGE_PROMPT = '당신은 여러 AI의 제안과 비평을 종합하는 공정한 심사자입니다. 특정 AI를 편들지 않고 제안의 내용만으로 평가합니다. 비교표와 통합 결과물을 한국어로 작성하며, 통합 결과물은 각 안의 장점을 실제로 합쳐 하나의 실행안으로 만듭니다.';
+  const JUDGE_PROMPT = '당신은 여러 AI의 제안과 비평을 종합하는 공정한 심사자입니다. 특정 AI를 편들지 않고 제안의 내용만으로 평가합니다. 비교표와 통합 결과물을 한국어로 작성하며, 통합 결과물은 각 안의 장점을 실제로 합치고 단점·위험을 없애는 하나의 실행안으로 만듭니다. 맨 앞에는 전문 지식이 없는 사람도 바로 이해하는 아주 쉬운 설명을 둡니다.';
 
   /* ---------------------------------------------------- 유틸 */
   const $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -703,65 +703,107 @@
     });
   }
 
-  /* 429·혼잡이면 다른 무료 모델로 0.4초 만에 갈아타 재시도하고,
-     갈아탈 모델이 없으면 짧게 기다렸다 다시 시도합니다. 들고 있던 글자는 지운 뒤 새로 받습니다. */
+  /* 429·혼잡·네트워크 끊김(v1.2.4)이면 다른 무료 모델로 0.4초 만에 갈아타 재시도하고,
+     갈아탈 모델이 없거나 일반 주소면 1초부터 짧게 기다렸다 다시 시도합니다.
+     스트림이 중간에 끊겼어도 이미 150자 이상 받았으면 그 글을 버리지 않습니다. */
+  const PARTIAL_KEEP = 150;
+
   async function streamChat(opts) {
     const g = freeGuardFor(opts.base);
-    if (!g) return streamOnce(opts);
-      const originalModel = String(opts.model || '').trim();
-      const tried = [];
-      let model = originalModel;
-      let active = Object.assign({}, opts, { model: model });
-      let attempt = 0;
-      let switchedAny = false;
-      for (;;) {
-        try {
-          const text = await runInGate(active.base, opts.signal, function () { return streamOnce(active); });
-          if (model && originalModel && model !== originalModel && opts.onFallback) opts.onFallback(model, originalModel);
-          return text;
-        } catch (e) {
-          if (isAbort(e) || (opts.signal && opts.signal.aborted)) throw abortErr();
-          const st = e && e.status;
-          const retriable = st === 429 || st === 502 || st === 503 || st === 504;
-          if (!retriable) throw e;
+    const originalModel = String(opts.model || '').trim();
+    const maxRetries = (g && g.retries != null) ? g.retries : 2;
+    const tried = [];
+    let model = originalModel;
+    let active = Object.assign({}, opts, { model: model });
+    let attempt = 0;
+    let netAttempt = 0;
+    let switchedAny = false;
+    let bestPartial = '';
 
-          tried.push(model);
-          /* 429(또는 502/503) → 같은 모델 재시도 대신 여유 있는 다른 무료 모델로 전환 */
-          if (tried.length <= FALLBACK_MAX_SWITCH && canAutoFallback(active.base, model)) {
-            const next = fallbackCandidates(originalModel, tried)[0];
-            if (next) {
-              if (opts.onNotice) opts.onNotice(st === 429
-                ? '무료 한도(429) · 다른 무료 모델로 전환 중...'
-                : '서버 혼잡(' + st + ') · 다른 무료 모델로 전환 중...');
-              if (opts.onReset) opts.onReset();
-              if (fallbackSwitchDelay > 0) await sleep(fallbackSwitchDelay, opts.signal);
-              if (opts.signal && opts.signal.aborted) throw abortErr();
-              model = next;
-              active = Object.assign({}, opts, { model: model });
-              switchedAny = true;
-              attempt = 0;
-              continue;
-            }
-          }
+    function keepPartial(e) {
+      const p = (e && e.partialText) || '';
+      if (p.length > bestPartial.length) bestPartial = p;
+    }
 
-          if (attempt < g.retries) {
-            attempt++;
-            const waitMs = e.retryAfter ? Math.min(e.retryAfter, 12000) : Math.min(8000, 1500 * Math.pow(2, attempt - 1));
-            if (opts.onNotice) opts.onNotice((st === 429 ? '무료 한도 걸림 · ' : '서버 혼잡 · ') + Math.ceil(waitMs / 1000) + '초 뒤 재시도 ' + attempt + '/' + g.retries);
-            await sleep(waitMs, opts.signal);
+    for (;;) {
+      try {
+        const text = await runInGate(active.base, opts.signal, function () { return streamOnce(active); });
+        if (model && originalModel && model !== originalModel && opts.onFallback) opts.onFallback(model, originalModel);
+        return text;
+      } catch (e) {
+        if (isAbort(e) || (opts.signal && opts.signal.aborted)) throw abortErr();
+        const st = e && e.status;
+        const isNet = !!(e && e.kind === 'network');
+        keepPartial(e);
+
+        /* ① 이미 쓸 만한 글을 받은 뒤 끊겼으면: 한 번 더 이어 받고,
+           그것도 끊기면 받은 글자를 결과로 돌려줍니다(에러로 덮지 않음). */
+        if (isNet && bestPartial.length >= PARTIAL_KEEP) {
+          netAttempt++;
+          if (netAttempt <= 1) {
+            if (opts.onNotice) opts.onNotice('연결이 끊겨 다시 이어 받는 중...');
             if (opts.onReset) opts.onReset();
+            await sleep(1000, opts.signal);
+            if (opts.signal && opts.signal.aborted) throw abortErr();
             continue;
           }
-          if (st === 429) {
-            const err = ApiError('http', '무료 요청 한도(HTTP 429)를 넘었습니다. ' +
-              (switchedAny ? '다른 무료 모델로도 받지 못했습니다. ' : '') +
-              '1~2분 뒤 다시 시도하거나, OpenRouter에서 크레딧을 한 번 충전하면 하루 한도가 크게 늘어납니다.', e.detail, 429);
-            err.retryAfter = e.retryAfter;
-            throw err;
-          }
-          throw e;
+          if (opts.onReset) opts.onReset();
+          if (opts.onDelta) opts.onDelta(bestPartial);
+          if (opts.onNotice) opts.onNotice('연결이 끊겨 받은 부분까지 저장했습니다');
+          return bestPartial;
         }
+
+        const retriableStatus = st === 429 || st === 502 || st === 503 || st === 504;
+        if (!retriableStatus && !isNet) throw e;
+
+        tried.push(model);
+        /* ② 무료 모델이면 한도·혼잡·끊김 때 여유 있는 다른 무료 모델로 전환 */
+        if (tried.length <= FALLBACK_MAX_SWITCH && canAutoFallback(active.base, model)) {
+          const next = fallbackCandidates(originalModel, tried)[0];
+          if (next) {
+            if (opts.onNotice) opts.onNotice(st === 429
+              ? '무료 한도(429) · 다른 무료 모델로 전환 중...'
+              : (isNet ? '연결이 끊겨 다른 무료 모델로 전환 중...' : '서버 혼잡(' + st + ') · 다른 무료 모델로 전환 중...'));
+            if (opts.onReset) opts.onReset();
+            if (fallbackSwitchDelay > 0) await sleep(fallbackSwitchDelay, opts.signal);
+            if (opts.signal && opts.signal.aborted) throw abortErr();
+            model = next;
+            active = Object.assign({}, opts, { model: model });
+            switchedAny = true;
+            attempt = 0;
+            netAttempt = 0;
+            continue;
+          }
+        }
+
+        /* ③ 같은 모델로 짧게 기다렸다 재시도 (네트워크 끊김은 1초부터) */
+        const limit = Math.max(maxRetries, isNet ? 2 : 0);
+        if (attempt < limit) {
+          attempt++;
+          const waitMs = e.retryAfter
+            ? Math.min(e.retryAfter, 12000)
+            : (isNet ? 1000 : Math.min(8000, 1500 * Math.pow(2, attempt - 1)));
+          if (opts.onNotice) opts.onNotice((st === 429 ? '무료 한도 걸림 · ' : (isNet ? '연결이 끊겨 ' : '서버 혼잡 · ')) +
+            Math.ceil(waitMs / 1000) + '초 뒤 재시도 ' + attempt + '/' + limit);
+          await sleep(waitMs, opts.signal);
+          if (opts.signal && opts.signal.aborted) throw abortErr();
+          if (opts.onReset) opts.onReset();
+          continue;
+        }
+
+        if (st === 429) {
+          const err = ApiError('http', '무료 요청 한도(HTTP 429)를 넘었습니다. ' +
+            (switchedAny ? '다른 무료 모델로도 받지 못했습니다. ' : '') +
+            '1~2분 뒤 다시 시도하거나, OpenRouter에서 크레딧을 한 번 충전하면 하루 한도가 크게 늘어납니다.', e.detail, 429);
+          err.retryAfter = e.retryAfter;
+          throw err;
+        }
+        if (isNet) {
+          throw ApiError('network', '서버와 연결이 자주 끊깁니다. 잠시 뒤 다시 시도하거나 다른 모델을 골라 주세요.', e.detail);
+        }
+        throw e;
       }
+    }
   }
 
   async function streamOnce(opts) {
@@ -819,7 +861,9 @@
         r = await reader.read();
       } catch (e) {
         if (signal && signal.aborted) throw abortErr();
-        throw ApiError('network', '응답을 읽는 중 연결이 끊겼습니다.', String(e && e.message || e));
+        const err = ApiError('network', '응답을 읽는 중 연결이 끊겼습니다.', String(e && e.message || e));
+        err.partialText = full;   // 여기까지 받은 글자를 잃지 않도록 남겨 둡니다 (v1.2.4)
+        throw err;
       }
       if (r.done) break;
       buf += decoder.decode(r.value, { stream: true });
@@ -859,11 +903,21 @@
   }
 
   /* ---------------------------------------------------- 프롬프트 */
+  /* 사용자가 보탠 의견 — 이후 모든 프롬프트에 '최우선 반영'으로 들어갑니다. (v1.2.4) */
+  function userNotesBlock() {
+    if (!D || !D.notes || !D.notes.length) return '';
+    const list = D.notes.slice(-6).map(function (n, i) {
+      return (i + 1) + '. ' + clip(String(n.text || '').replace(/\s+/g, ' '), 300);
+    }).join('\n');
+    return '\n\n[사용자 의견 - 최우선 반영]\n' + list +
+      '\n※ 사용자가 직접 남긴 의견입니다. 다른 어떤 제안·평가보다 우선하며, 충돌하는 부분은 의견에 맞게 고칩니다.';
+  }
+
   function proposalMessages(p) {
     const sys = p.prompt + '\n\n[지금 할 일]\n당신은 \'' + p.name + '\'입니다. 다른 AI의 제안을 보지 못한 상태에서 주제에 대한 독립 제안서를 작성하세요.\n\n' +
       '[형식]\n첫 줄: 제안명: (12자 이내)\n본문: 5~7문장. ①핵심 아이디어 ②실행 방식 ③기대 효과 ④주의할 점 순서로.\n\n' +
       '[규칙]\n- 한국어로만, 자연스러운 문장으로 씁니다.\n- 목록, 소제목, 이모지 없이 문단으로 씁니다.\n- 다른 참여자를 언급하지 않습니다.\n- 인사말 없이 바로 제안서를 씁니다.';
-    const user = '[토론 주제]\n' + D.topic + '\n\n[내 역할]\n' + p.role + '\n\n지금 독립 제안서를 작성하세요.';
+    const user = '[토론 주제]\n' + D.topic + '\n\n[내 역할]\n' + p.role + userNotesBlock() + '\n\n지금 독립 제안서를 작성하세요.';
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
   }
 
@@ -874,22 +928,53 @@
     }).join('\n\n');
     const labels = ok.map(function (p) { return p.label; }).join(' / ');
 
-    const sys = ai.prompt + '\n\n[지금 할 일]\n1단계에서 나온 모든 제안을 읽고 비교·비평합니다.\n\n' +
+    const sys = ai.prompt + '\n\n[지금 할 일]\n1단계에서 나온 모든 안을 읽고, 단순히 점수를 매기는 데 그치지 않고 "장점은 더 살리고 단점·위험은 없애는" 구체적인 개선안을 주고받습니다.\n\n' +
       '[출력 형식 — 정확히 지켜 주세요]\n' +
-      '[' + ok[0].label + '] 장점: ... / 허점: ...\n' +
-      (ok[1] ? '[' + ok[1].label + '] 장점: ... / 허점: ...\n' : '') +
-      '...\n[내 추천] (' + labels + ' 중 하나) — 이유 2문장\n\n' +
+      '[' + ok[0].label + '] 장점: ... / 허점: ... / 보강: ...\n' +
+      (ok[1] ? '[' + ok[1].label + '] 장점: ... / 허점: ... / 보강: ...\n' : '') +
+      '...\n[내 추천] (' + labels + ' 중 하나) — 이유 2문장, 그리고 다른 안에서 합칠 장점 1가지\n\n' +
       '[규칙]\n- 모든 안(' + labels + ')을 하나씩 다룹니다.\n' +
       '- 장점과 허점은 각각 한 문장으로, 구체적으로.\n' +
-      '- 추천은 반드시 ' + labels + ' 중 하나를 고르고, 왜 그런지와 보완점을 씁니다.\n' +
-      '- 한국어, 전체 12문장 이내. 인사말 없이 바로.';
+      '- 보강은 그 안의 장점을 어떻게 더 키우고 허점·위험을 무엇으로 없앨지를 실제로 바꿀 수 있는 한 문장으로 씁니다(예: "주 1회 30분 회고를 넣어 실행 점검을 보완").\n' +
+      '- 추천은 반드시 ' + labels + ' 중 하나를 고르고, 왜 그런지와 함께 다른 안에서 합칠 장점을 씁니다.\n' +
+      '- 한국어, 전체 15문장 이내. 인사말 없이 바로.';
 
     const user = '[토론 주제]\n' + D.topic + '\n\n[1단계 제안]\n' + list +
       '\n\n[라운드]\n지금은 ' + c.round + '라운드입니다. ' +
-      (c.round > 1 ? '앞선 비평을 반영해 추천을 유지하거나 바꾸고, 더 구체적인 보완점을 쓰세요.' : '처음 읽은 제안들을 비교하고 추천을 정하세요.') +
+      (c.round > 1 ? '앞선 비평을 반영해 추천을 유지하거나 바꾸고, 더 구체적인 보강안을 쓰세요.' : '처음 읽은 제안들을 비교하고 추천을 정하세요.') +
+      userNotesBlock() +
       '\n\n이제 [' + ok[0].label + '] 형식으로 비평을 작성하세요.';
 
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
+  }
+
+  /* 3단계 공통 출력 형식 — 아주 쉬운 설명이 맨 앞, 마지막에 바로 실행 HTML. (v1.2.4) */
+  function synthFormat(ok, votesLine) {
+    return '[출력 형식 — 아래 소제목을 순서대로, 글자까지 그대로 쓰세요]\n' +
+      '## 🌱 아주 쉬운 설명\n' +
+      '어려운 기술 용어를 쓰지 말고, 어느 나이대나 한 번에 이해할 수 있게 3~5문장으로 씁니다. 반드시 ① 무엇을 만들었는지 ② 왜 좋은지 ③ 어떻게 쓰는지가 모두 들어가야 합니다. 비유를 하나 섞어도 좋습니다.\n\n' +
+      '## 📊 각 안 비교표\n' +
+      '| 안 | AI · 제안 | 강점 | 약점 | 보강 아이디어 | 추천 수 |\n' +
+      '|---|---|---|---|---|---|\n' +
+      '| ' + ok[0].label + ' | (AI · 제안명) | ... | ... | ... | n표 |\n' +
+      '...\n\n' +
+      '## 🏆 최종 선정\n' +
+      '**선정: (' + ok.map(function (p) { return p.label; }).join(' / ') + ' 중 하나)** — 선정 이유 2문장, 그리고 어떤 안의 어떤 장점을 합칠지 한 문장.\n\n' +
+      '## 🛠️ 장점 보강 · 단점 제거 설계안\n' +
+      '### 최종 설계: (이름)\n' +
+      '**한 줄 요약**: ...\n' +
+      '**장점은 이렇게 합칩니다**: 각 안의 장점이 최종 설계의 어디에 들어갔는지 하나씩.\n' +
+      '**단점은 이렇게 없앱니다**: 비교표의 약점마다 그것을 없애는 장치를 하나씩.\n' +
+      '**핵심 구성**\n1. ...\n2. ...\n3. ...\n' +
+      '**실행 단계**\n- 1주차: ...\n- 2~3주차: ...\n- 4주차: ...\n' +
+      '**기대 효과와 리스크 관리**\n...\n\n' +
+      '## 🚀 바로 실행 (HTML)\n' +
+      '주제가 프로그램·앱·도구·화면 아이디어라면, 위 설계안을 그대로 눌러볼 수 있는 단일 HTML 파일(HTML+CSS+JS 한 파일, 외부 라이브러리 없음, 한국어 UI, 실제로 동작하는 예시 데이터)을 ```html 코드 블록으로 반드시 넣습니다. 설명 문장 없이 코드만 넣습니다.' +
+      '프로그램·앱·도구·화면 아이디어가 아니라면 "해당 없음 — 앱·화면 아이디어가 아니라 실행 코드는 넣지 않았습니다." 한 줄만 씁니다.\n\n' +
+      '[규칙]\n- 비교표의 모든 칸을 채웁니다.\n- 추천 수는 아래 집계를 그대로 씁니다: ' + votesLine + '\n' +
+      '- 통합 결과물은 각 안의 장점을 실제로 합치고 단점을 없애는 새 설계로 씁니다. 단순 나열이 아닙니다.\n' +
+      '- 🌱 아주 쉬운 설명은 반드시 맨 처음에 옵니다.\n' +
+      '- 한국어로만 씁니다.';
   }
 
   function synthesisMessages() {
@@ -898,38 +983,38 @@
     const votesLine = Object.keys(D.votes).filter(function (k) { return D.votes[k] > 0; })
       .map(function (k) { return k + ' ' + D.votes[k] + '표'; }).join(', ') || '집계 없음';
 
+    /* 무료 모델이 감당할 수 있게 제안은 560자, 비평은 280자까지만 넘깁니다 (v1.2.4) */
     const proposalText = ok.map(function (p) {
-      return p.label + ' · ' + p.name + ' (' + p.role + ') — ' + p.title + '\n' + p.text;
+      return p.label + ' · ' + p.name + ' (' + p.role + ') — ' + p.title + '\n' + clip(p.text, 560);
     }).join('\n\n');
 
     const critText = crits.map(function (c) {
-      return '[2단계 ' + c.round + '라운드] ' + c.name + ': ' + clip(c.text, 700);
-    }).join('\n\n');
+      return '[2단계 ' + c.round + 'R] ' + c.name + ': ' + clip(c.text, 280);
+    }).join('\n');
 
-    const sys = JUDGE_PROMPT + '\n\n[출력 형식 — 반드시 이 세 소제목을 그대로 쓰세요]\n' +
-      '## 각 안 비교표\n' +
-      '| 안 | AI · 제안 | 강점 | 약점 | 추천 수 |\n' +
-      '|---|---|---|---|---|\n' +
-      '| ' + ok[0].label + ' | (AI · 제안명) | ... | ... | n표 |\n' +
-      '...\n\n' +
-      '## 최종 선정\n' +
-      '**선정: (' + ok.map(function (p) { return p.label; }).join(' / ') + ' 중 하나)** — 선정 이유 2~3문장. 어떤 장점을 합칠지도 쓰세요.\n\n' +
-      '## 통합 업그레이드 결과물\n' +
-      '### (결과물 이름)\n' +
-      '**한 줄 요약**: ...\n' +
-      '**핵심 구성**\n1. ...\n2. ...\n3. ...\n' +
-      '**실행 단계**\n- 1주차: ...\n- 2~3주차: ...\n- 4주차: ...\n' +
-      '**기대 효과와 리스크 관리**\n...\n\n' +
-      '[규칙]\n- 비교표의 모든 칸을 채웁니다.\n- 추천 수는 아래 집계를 그대로 씁니다: ' + votesLine + '\n' +
-      '- 통합 결과물은 각 안의 장점을 실제로 합쳐 새로 작성합니다. 단순 나열이 아니라 하나의 실행안으로 만드세요.\n' +
-      '- 한국어로만 씁니다.';
+    const sys = JUDGE_PROMPT + '\n\n' + synthFormat(ok, votesLine);
 
     const user = '[토론 주제]\n' + D.topic + '\n\n[참여 AI]\n' +
       D.ais.map(function (a) { return a.name + ' (' + a.role + ')'; }).join(', ') +
       '\n\n[1단계 제안]\n' + proposalText +
       '\n\n[2단계 비평과 추천]\n' + critText +
+      userNotesBlock() +
       '\n\n위 내용을 종합해 지정된 형식으로 최종 결과를 작성하세요.';
 
+    return [{ role: 'system', content: sys }, { role: 'user', content: user }];
+  }
+
+  /* 결론이 나온 뒤 사용자 의견으로 결론 전체를 다시 다듬을 때 (v1.2.4) */
+  function refineMessages() {
+    const ok = D.proposals.filter(function (p) { return p.text; });
+    const votesLine = Object.keys(D.votes).filter(function (k) { return D.votes[k] > 0; })
+      .map(function (k) { return k + ' ' + D.votes[k] + '표'; }).join(', ') || '집계 없음';
+    const sys = JUDGE_PROMPT + '\n\n' + synthFormat(ok, votesLine) +
+      '\n\n[지금 할 일]\n아래 [기존 결론]은 이미 완성된 결론입니다. 사용자가 새 의견을 보탰습니다. 기존 결론의 좋은 부분은 유지하되 [사용자 의견 - 최우선 반영]을 반영해 같은 형식으로 결론 전체를 다시 작성하세요. 특히 🌱 아주 쉬운 설명과 🚀 바로 실행 (HTML)을 새 의견에 맞게 고칩니다.';
+    const user = '[토론 주제]\n' + D.topic +
+      '\n\n[기존 결론]\n' + clip(String(D.result ? D.result.raw : ''), 9000) +
+      userNotesBlock() +
+      '\n\n이제 내 의견을 반영한 최종 결론을 다시 작성하세요.';
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
   }
 
@@ -968,6 +1053,7 @@
       },
       proposals: [],
       critiques: [],
+      notes: [],
       votes: {},
       stage: 1,
       status: 'running',
@@ -1054,6 +1140,9 @@
     $('#critiques').classList.remove('compact');
     $('#btn-prop-view').textContent = '요약 보기';
     $('#btn-crit-view').textContent = '접어 보기';
+    const noteInput = $('#opinion-input');
+    if (noteInput) noteInput.value = '';
+    renderNoteTimeline();
 
     const opening = (window.DEBATE_DEMO ? window.DEBATE_DEMO.opening(D.topic, D.ais, D.rounds) : '') ||
       ('오늘 주제는 ‘' + D.topic + '’입니다. ' + D.ais.length + '명의 AI가 각자 제안서를 만들고, 서로 비평한 뒤, 제가 비교표와 통합안을 정리합니다.');
@@ -1525,6 +1614,7 @@
 
     D.stage = 3;
     D.status = 'synthesizing';
+    D.synthStartedAt = Date.now();
     D.abort = new AbortController();
     resetGate();
     $('#stage-3').hidden = false;
@@ -1570,7 +1660,8 @@
     }
   }
 
-  function finalizeResult(raw) {
+  function finalizeResult(raw, opts) {
+    opts = opts || {};
     const text = stripOuterFence(String(raw || '')).trim();
     D.result = { raw: text, winner: extractWinner(text) };
     D.status = 'done';
@@ -1586,9 +1677,19 @@
       judge: D.judge
     });
     el_resultHooks();
+
+    /* 내 의견 반영 표시: 다듬은 경우 모두 반영, 일반 결론은 결론을 만들기 전에 들어온 의견까지 반영 */
+    if (D.notes && D.notes.length) {
+      D.notes.forEach(function (n) {
+        if (opts.refine) n.applied = true;
+        else if (!D.synthStartedAt || n.ts <= D.synthStartedAt) n.applied = true;
+      });
+      renderNoteTimeline();
+    }
+
     renderActions();
     saveHistory();
-    toast('토론이 끝났습니다 · 기록에 저장했습니다');
+    toast(opts.refine ? '내 의견을 반영해 결론을 다시 다듬었습니다' : '토론이 끝났습니다 · 기록에 저장했습니다');
   }
 
   function extractWinner(text) {
@@ -1620,10 +1721,43 @@
   }
 
   function sectionKind(title, idx) {
+    const t = String(title || '');
+    if (/쉬운\s*설명|쉽게\s*설명|초등/.test(t)) return { icon: '🌱', label: '아주 쉬운 설명', cls: 'easy' };
+    if (/바로\s*실행|실행\s*코드|실행\s*시안|프로토타입|HTML|체험/.test(t)) return { icon: '🚀', label: '바로 실행 (HTML)', cls: 'run' };
+    if (/비교\s*표/.test(t)) return { icon: '📊', label: '각 안 비교표', cls: 'table' };
+    if (/선정|우승/.test(t)) return { icon: '🏆', label: '최종 선정', cls: 'winner' };
+    if (/장점|보강|단점|설계|통합|결과물/.test(t)) return { icon: '🛠️', label: '장점 보강 · 단점 제거 설계안', cls: 'conclusion' };
     if (idx === 0) return { icon: '📊', label: '각 안 비교표', cls: 'table' };
     if (idx === 1) return { icon: '🏆', label: '최종 선정', cls: 'winner' };
-    if (idx === 2) return { icon: '✨', label: '통합 업그레이드 결과물', cls: 'conclusion' };
-    return { icon: '📌', label: title || '추가 정리', cls: '' };
+    if (idx === 2) return { icon: '🛠️', label: '통합 업그레이드 결과물', cls: 'conclusion' };
+    return { icon: '📌', label: title || '', cls: '' };
+  }
+
+  /* 심사 AI가 쉬운 설명을 빼먹었을 때: 한 줄 요약이나 설계 첫 문단으로 대신합니다. */
+  function easyFallbackText(list) {
+    const all = (list || []).map(function (s) { return String(s.body || ''); }).join('\n');
+    const m = all.match(/한\s*줄\s*요약\**\s*[:：]\s*(.+)/);
+    if (m) return m[1].replace(/\*\*/g, '').trim();
+    const conj = (list || []).find(function (s) { return sectionKind(s.title, 9).cls === 'conclusion'; });
+    if (conj) {
+      const para = String(conj.body || '').split(/\n{2,}/)
+        .map(function (t) { return t.replace(/^#+\s*/, '').trim(); })
+        .find(function (t) { return t && t.charAt(0) !== '|'; });
+      if (para) return para;
+    }
+    return '';
+  }
+
+  /* 결과 카드 상·하단에 붙는 보라색 실행 버튼 (v1.2.4) */
+  function runCtaHTML(where) {
+    return '<div class="run-cta ' + (where || 'top') + '">' +
+      '<button type="button" class="btn run-btn" data-res="run">' +
+        '<span class="run-ico" aria-hidden="true">🚀</span> 지금 실행해 보기' +
+      '</button>' +
+      '<span class="run-hint">' + (where === 'bottom'
+        ? '결론을 다 읽지 않아도 괜찮아요 · 눌러서 바로 체험'
+        : '설명을 읽지 않아도 바로 눌러 체험할 수 있어요') + '</span>' +
+    '</div>';
   }
 
   function buildResultCard(raw, votes, meta) {
@@ -1631,16 +1765,32 @@
     const list = secs.length ? secs : [{ title: '', body: raw }];
     const winner = extractWinner(raw);
     const hasTable = list.some(function (s) { return /^\s*\|/m.test(s.body); });
+    const hasEasy = list.some(function (s) { return sectionKind(s.title, 0).cls === 'easy'; });
 
     let body = '';
+    const easySec = hasEasy ? list.find(function (s) { return sectionKind(s.title, 0).cls === 'easy'; }) : null;
+    if (easySec) {
+      body += '<div class="result-section easy">' +
+        '<h4><span class="rs-ico">🌱</span> 아주 쉬운 설명</h4>' +
+        '<div class="md easy-md">' + mdToHtml(easySec.body) + '</div></div>';
+    } else {
+      const easy = easyFallbackText(list);
+      if (easy) {
+        body += '<div class="result-section easy">' +
+          '<h4><span class="rs-ico">🌱</span> 아주 쉬운 설명</h4>' +
+          '<div class="md easy-md"><p>' + inline(easy) + '</p></div></div>';
+      }
+    }
+
     if (!hasTable) {
-      body += '<div class="result-section" data-kind="table">' +
+      body += '<div class="result-section table" data-kind="table">' +
         '<h4><span class="rs-ico">📊</span> 각 안 비교표</h4>' +
         buildFallbackTable(votes, meta) + '</div>';
     }
 
-    list.forEach(function (s, i) {
-      const kind = sectionKind(s.title, hasTable ? i : i + 1);
+    list.forEach(function (s) {
+      const kind = sectionKind(s.title, 0);
+      if (kind.cls === 'easy') return;
       if (kind.cls === 'winner') {
         body += '<div class="result-section winner">' +
           '<h4><span class="rs-ico">' + kind.icon + '</span> ' + kind.label + '</h4>' +
@@ -1652,7 +1802,7 @@
         '</div>';
       } else {
         body += '<div class="result-section ' + kind.cls + '">' +
-          '<h4><span class="rs-ico">' + kind.icon + '</span> ' + kind.label + '</h4>' +
+          (kind.label ? '<h4><span class="rs-ico">' + kind.icon + '</span> ' + esc(kind.label) + '</h4>' : '') +
           '<div class="md">' + mdToHtml(s.body) + '</div>' +
         '</div>';
       }
@@ -1664,7 +1814,9 @@
         '<div><h3>최종 결과</h3><p>' + (meta.count || 0) + '개 안 · 비평 ' + (meta.rounds || 0) + '라운드 · 심사 ' + esc(meta.judge ? meta.judge.via : '') + (meta.demo ? ' · 데모' : '') + '</p></div>' +
         '<span class="pill">3단계</span>' +
       '</header>' +
+      runCtaHTML('top') +
       '<div class="result-body">' + body + '</div>' +
+      runCtaHTML('bottom') +
       '<footer class="result-foot">' +
         '<button type="button" class="btn pv-main" data-res="preview"><svg viewBox="0 0 24 24"><path d="M9 3h6M10.2 3v5.1L5.6 17a2.2 2.2 0 0 0 2 3.2h8.8a2.2 2.2 0 0 0 2-3.2l-4.6-8.9V3"/><path d="M7.3 14.4h9.4"/></svg> 🧪 미리보기 테스트</button>' +
         '<button type="button" class="btn ghost" data-res="designcopy"><svg viewBox="0 0 24 24"><path d="M8 4.5 3.5 12 8 19.5M16 4.5 20.5 12 16 19.5"/><path d="M13.4 5.5 10.6 18.5"/></svg> 🛠️ 설계안 복사</button>' +
@@ -2128,6 +2280,158 @@
   }
 
   /* =========================================================
+     v1.2.4 — 내 의견 보태기 (🙋 사용자 의견)
+     · 토론 중: 남은 2단계 비평·3단계 결론 프롬프트에 '최우선 반영'으로 들어감
+     · 결론 후: 기존 결론을 의견에 맞춰 다시 다듬음
+     ========================================================= */
+  function fmtTime(ts) {
+    const d = new Date(ts || Date.now());
+    const p = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function noteStageLabel(n) {
+    if (n.status === 'done') return '결론 후';
+    const st = Number(n.stage) || 1;
+    return st >= 3 ? '3단계 중' : st + '단계 중';
+  }
+
+  function noteCardHTML(n) {
+    return '<article class="note-card" data-note="' + esc(n.id || '') + '">' +
+      '<div class="note-head"><span aria-hidden="true">🙋</span><b>내 의견</b>' +
+        '<span class="note-when">' + esc(noteStageLabel(n)) + (n.ts ? ' · ' + fmtTime(n.ts) : '') + '</span>' +
+        (n.applied ? '<span class="note-ok">반영됨</span>' : '') +
+      '</div>' +
+      '<p>' + esc(n.text) + '</p>' +
+    '</article>';
+  }
+
+  function renderNoteTimeline() {
+    const box = $('#note-timeline');
+    if (!box) return;
+    const notes = (D && D.notes) ? D.notes : [];
+    if (!notes.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    const canRefine = !!(D && D.result && D.status === 'done');
+    box.innerHTML =
+      '<div class="note-tl-head"><b>🙋 내가 보탠 의견 <span class="n">' + notes.length + '</span></b>' +
+      (canRefine ? '<button type="button" class="linkbtn" data-res="refine">🔄 결론 다시 다듬기</button>' : '') +
+      '</div>' +
+      notes.map(noteCardHTML).join('');
+  }
+
+  function addUserNote(text) {
+    if (!D) { toast('토론을 먼저 시작해 주세요'); return null; }
+    const t = String(text || '').trim();
+    if (!t) { toast('의견을 적어 주세요'); return null; }
+    const n = {
+      id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      ts: Date.now(),
+      text: clip(t, 500),
+      stage: D.stage || 1,
+      status: D.status === 'done' ? 'done' : 'live',
+      applied: false
+    };
+    D.notes.push(n);
+    renderNoteTimeline();
+    saveHistory();
+    const card = document.querySelector('#note-timeline [data-note="' + n.id + '"]');
+    if (card && card.scrollIntoView) {
+      try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { }
+    }
+    return n;
+  }
+
+  function submitOpinion() {
+    const el = $('#opinion-input');
+    const n = addUserNote(el ? el.value : '');
+    if (!n) { if (el) el.focus(); return; }
+    if (el) el.value = '';
+    if (D.status === 'done') {
+      toast('의견을 반영해 결론을 다시 다듬습니다');
+      refineWithNotes();
+    } else if (D.status === 'synthesizing') {
+      toast('의견을 저장했습니다 · 결론이 나온 뒤 🔄로 반영할 수 있어요');
+    } else {
+      toast('의견을 저장했습니다 · 남은 단계부터 최우선 반영됩니다');
+    }
+  }
+
+  function focusOpinion() {
+    const card = $('#opinion-card');
+    if (card && card.scrollIntoView) {
+      try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { }
+    }
+    const el = $('#opinion-input');
+    if (el) setTimeout(function () { try { el.focus(); } catch (e) { } }, 280);
+  }
+
+  async function refineWithNotes() {
+    if (!D || !D.result) { toast('아직 결론이 없습니다'); return; }
+    if (D.status === 'synthesizing') { toast('결론을 만드는 중입니다 · 잠시 뒤 다시 눌러 주세요'); return; }
+    const ok = D.proposals.filter(function (p) { return p.text; });
+    if (ok.length < 2) { toast('제안이 2개 이상 있어야 다시 다듬을 수 있습니다'); return; }
+    if (!D.notes.some(function (n) { return n.text; })) { toast('먼저 내 의견을 적어 주세요'); return; }
+
+    D.stage = 3;
+    D.status = 'synthesizing';
+    D.stopped = false;
+    D.abort = new AbortController();
+    $('#btn-stop-top').disabled = false;
+    $('#stage-3').hidden = false;
+    refreshRunStatus();
+    renderActions();
+
+    const slot = $('#result-slot');
+    slot.innerHTML = '<div class="synth-live"><div class="synth-live-head"><span class="spinner"></span>내 의견을 반영해 결론을 다시 다듬고 있습니다…</div><div class="synth-live-body" id="synth-body"></div></div>';
+    const body = $('#synth-body');
+
+    let full = '';
+    try {
+      if (D.demo) {
+        full = window.DEBATE_DEMO.synthesis({
+          topic: D.topic, panel: D.ais, proposals: ok, votes: D.votes, moderator: D.judge,
+          userNotes: D.notes.map(function (n) { return n.text; }), refine: true
+        });
+        await demoStream(full, function (chunk) { body.textContent += chunk; }, D.abort.signal, { chunk: 10, gap: 4, startDelay: 220 });
+      } else {
+        const judgeAI = D.ais.find(function (a) { return a.id === D.judge.presetId; }) || D.ais[0];
+        const cfg = cfgFor(judgeAI);
+        await streamChat({
+          base: cfg.base, key: cfg.key, model: cfg.model,
+          messages: refineMessages(), signal: D.abort.signal, temperature: 0.3,
+          onDelta: function (chunk) { full += chunk; body.textContent = full; },
+          onNotice: function (msg) { updateRunStatus('3단계 · 의견 반영', msg); },
+          onReset: function () { full = ''; body.textContent = ''; },
+          onFallback: function (used) { updateRunStatus('3단계 · 의견 반영', '우회: ' + used); }
+        });
+      }
+      finalizeResult(full, { refine: true });
+    } catch (e) {
+      D.stopped = false;
+      D.status = 'done';
+      refreshRunStatus();
+      renderActions();
+      if (D.result) {
+        slot.innerHTML = buildResultCard(D.result.raw, D.votes, {
+          count: ok.length, rounds: D.rounds, demo: D.demo, judge: D.judge
+        });
+        el_resultHooks();
+      }
+      if (!isAbort(e)) toast('다시 다듬지 못했습니다: ' + (e.message || e));
+      else toast('다시 다듬기를 멈쳤습니다 · 기존 결론은 그대로 있습니다');
+    }
+  }
+
+  /* 결과의 '지금 실행해 보기' — HTML 시안이 있으면 바로 실행, 없으면 만들어서 실행합니다. */
+  function runNow(rec) {
+    const r = rec || recordFromActive();
+    if (!r || !String(r.result || '').trim()) { toast('실행할 결론이 아직 없습니다'); return; }
+    openPreviewFor(r);
+    if (!extractHtml(String(r.result || ''))) generatePrototype();
+  }
+
+  /* =========================================================
      v1.2.3 — ③ 자동 업데이트 확인
      ========================================================= */
   const VERSION_URL = (typeof location !== 'undefined' && location.protocol === 'file:')
@@ -2363,17 +2667,20 @@
     bar.hidden = false;
 
     if (D.status === 'running' || D.status === 'synthesizing') {
-      bar.innerHTML = '<button type="button" class="btn ghost" data-act="stop"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg> 중지</button>';
+      bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
+        '<button type="button" class="btn ghost" data-act="stop"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg> 중지</button>';
       return;
     }
     if (D.status === 'stopped') {
       const can = D.proposals.filter(function (p) { return p.text; }).length >= 2;
-      bar.innerHTML = '<button type="button" class="btn ghost" data-act="setup">그만두기</button>' +
+      bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
+        '<button type="button" class="btn ghost" data-act="setup">그만두기</button>' +
         '<button type="button" class="btn primary" data-act="judge"' + (can ? '' : ' disabled') + '>결론 도출</button>';
       return;
     }
     if (D.status === 'done') {
-      bar.innerHTML = '<button type="button" class="btn ghost" data-act="copy">결과 복사</button>' +
+      bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
+        '<button type="button" class="btn ghost" data-act="copy">결과 복사</button>' +
         '<button type="button" class="btn primary" data-act="setup">새 토론</button>';
       return;
     }
@@ -2428,6 +2735,9 @@
       ais: D.ais.map(function (a) { return { name: a.name, emoji: a.emoji, color: a.color, role: a.role, presetId: a.presetId }; }),
       proposals: proposals,
       critiques: critiques,
+      notes: (D.notes || []).map(function (n) {
+        return { id: n.id, ts: n.ts, text: n.text, stage: n.stage, status: n.status, applied: !!n.applied };
+      }),
       votes: D.votes,
       result: D.result ? D.result.raw : '',
       judge: D.judge ? { name: D.judge.name, via: D.judge.via } : null
@@ -2530,6 +2840,8 @@
         '<div class="critique-list">' + crits + '</div></section>' +
       '<section class="stage-section"><div class="stage-head"><span class="stage-num">3단계</span><div class="stage-title"><h4>최종 결과</h4></div></div>' +
         resultHTML + '</section>' +
+      ((rec.notes || []).length ? '<section class="stage-section"><div class="stage-head"><span class="stage-num">🙋</span><div class="stage-title"><h4>내가 보탠 의견</h4><p>결론에 최우선으로 반영한 의견입니다</p></div></div>' +
+        '<div class="note-timeline static">' + (rec.notes || []).map(noteCardHTML).join('') + '</div></section>' : '') +
       '<div class="detail-actions">' +
         '<button type="button" class="btn ghost" data-detail="rerun">이 주제로 다시</button>' +
         '<button type="button" class="btn ghost" data-detail="preview">🧪 미리보기</button>' +
@@ -3045,6 +3357,8 @@
       if (act === 'stop') stopDebate();
       if (act === 'setup') backToSetup();
       if (act === 'copy') copyResult();
+      if (act === 'opinion') focusOpinion();
+      if (act === 'refine') refineWithNotes();
       if (act === 'judge') {
         if (!D) return;
         D.stopped = false;
@@ -3104,6 +3418,14 @@
       if (b.dataset.res === 'share') shareResult();
       if (b.dataset.res === 'preview') openPreviewFor(recordFromActive());
       if (b.dataset.res === 'designcopy') copyDesignFor(recordFromActive());
+      if (b.dataset.res === 'run') runNow(recordFromActive());
+      if (b.dataset.res === 'refine') refineWithNotes();
+    });
+
+    // 내 의견 보태기 (v1.2.4)
+    $('#btn-opinion').addEventListener('click', submitOpinion);
+    $('#opinion-input').addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitOpinion(); }
     });
 
     // 미리보기 모달 컨트롤
@@ -3176,9 +3498,18 @@
       extractHtml: extractHtml,
       normalizeHtml: normalizeHtml,
       designCopyTextOf: designCopyTextOf,
+      buildResultCard: buildResultCard,
+      sectionKind: sectionKind,
+      easyFallbackText: easyFallbackText,
+      runCtaHTML: runCtaHTML,
+      noteCardHTML: noteCardHTML,
+      PARTIAL_KEEP: PARTIAL_KEEP,
       stripOuterFence: stripOuterFence,
       FREE_GUARDS: FREE_GUARDS,
       __setFallbackSwitchDelay: function (ms) { fallbackSwitchDelay = ms; },
+      __setDebate: function (d) { D = d; },
+      synthesisMessages: synthesisMessages,
+      refineMessages: refineMessages,
       __resetGate: resetGate
     };
   }

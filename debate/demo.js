@@ -89,6 +89,22 @@
     custom: '근거가 추상적일 수 있다.'
   };
 
+  /* 각 안의 장점은 더 살리고 허점은 없애는 한 문장 보강안 (v1.2.4) */
+  const FIX = {
+    chatgpt: '4주 일정표에 담당자와 비용 숫자를 넣어 실행력을 보강',
+    claude: '결론 뒤에 "바로 할 일 1개"를 붙여 느린 판단을 보완',
+    gemini: '가중치를 내 상황에 맞게 한 번만 다시 정해 주관성을 줄임',
+    perplexity: '확인할 사실을 3개로 줄여 결정을 늦추지 않게 함',
+    grok: '실패 시나리오마다 "그럴 때 할 대안"을 짝지어 대안 부족을 보완',
+    openclaw: '자동화 뒤에 큰 그림 목표 한 줄을 붙여 확장성 보완',
+    kanana: '주말 2시간짜리 큰 단계를 따로 두어 규모 있는 판단도 가능하게 함',
+    sakana: '새 발상마다 2주 안에 검증할 지표를 하나씩 붙임',
+    llama: '성능이 필요한 부분만 유료로 올리는 기준을 미리 정함',
+    mistral: '민감 정보를 지우는 절차를 1장 체크리스트로 만들어 속도를 보완',
+    muse: '이야기마다 성공을 재는 숫자 하나를 추가',
+    custom: '제안마다 근거 1개와 검증 방법 1개를 붙임'
+  };
+
   const LENS = {
     chatgpt: '전체 균형과 실행 가능성을 기준으로 보면',
     claude: '논리적 완결성과 반론 검토를 기준으로 보면',
@@ -293,8 +309,8 @@
     opening: function (topic, panel, rounds) {
       const n = (panel || []).length;
       return '오늘 주제는 ‘' + topic + '’입니다. 1단계에서 ' + n +
-        '명의 AI가 서로 보지 않고 각자 제안서를 만듭니다. 2단계에서는 모든 제안을 읽고 장점과 허점을 비교한 뒤 ' +
-        rounds + '라운드에 걸쳐 추천안을 좁힙니다. 마지막 3단계에서 제가 비교표를 만들고, 가장 좋은 안에 다른 안의 장점을 합친 최종 결과물을 정리하겠습니다.';
+        '명의 AI가 서로 보지 않고 각자 제안서를 만듭니다. 2단계에서는 모든 제안을 읽고 장점을 더 살리고 단점을 없애는 보강안을 주고받으며 ' +
+        rounds + '라운드에 걸쳐 추천안을 좁힙니다. 마지막 3단계에서 비교표와 함께, 맨 앞에는 어려운 말 없는 쉬운 설명, 뒤에는 바로 실행해 볼 수 있는 화면까지 정리해 드립니다. 도중에 의견을 보태면 그 의견을 가장 먼저 반영합니다.';
     },
 
     proposal: function (opts) {
@@ -315,7 +331,8 @@
       const lines = proposals.map(function (p) {
         const plus = PLUS[p.presetId] || PLUS.custom;
         const minus = MINUS[p.presetId] || MINUS.custom;
-        return '[' + p.label + '] 장점: ' + plus + ' / 허점: ' + minus;
+        const fix = FIX[p.presetId] || FIX.custom;
+        return '[' + p.label + '] 장점: ' + plus + ' / 허점: ' + minus + ' / 보강: ' + fix;
       });
 
       const pick = round === 1 ? pickFor(pid, proposals) : aggregateLeader(proposals);
@@ -336,6 +353,11 @@
       const topic = opts.topic;
       const proposals = opts.proposals || [];
       const votes = opts.votes || {};
+      const notes = (opts.userNotes || []).map(function (n) {
+        return typeof n === 'string' ? n : ((n && n.text) || '');
+      }).map(function (t) { return String(t).replace(/\s+/g, ' ').trim(); })
+        .filter(function (t) { return !!t; });
+      const refine = !!opts.refine;
 
       let winner = proposals[0];
       proposals.forEach(function (p) {
@@ -348,11 +370,12 @@
       const second = ranked[1] || winner;
       const third = ranked[2] || second;
 
-      let table = '| 안 | AI · 제안 | 강점 | 약점 | 추천 수 |\n|---|---|---|---|---|\n';
+      let table = '| 안 | AI · 제안 | 강점 | 약점 | 보강 아이디어 | 추천 수 |\n|---|---|---|---|---|---|\n';
       proposals.forEach(function (p) {
         table += '| ' + p.label + ' | ' + p.name + ' · ' + p.title +
           ' | ' + (PLUS[p.presetId] || PLUS.custom) +
           ' | ' + (MINUS[p.presetId] || MINUS.custom) +
+          ' | ' + (FIX[p.presetId] || FIX.custom) +
           ' | ' + proposalVoteText(votes, p.label) + ' |\n';
       });
 
@@ -360,14 +383,33 @@
       const wMerge = CONTRIB[winner.presetId] || CONTRIB.custom;
       const sMerge = CONTRIB[second.presetId] || CONTRIB.custom;
       const tMerge = CONTRIB[third.presetId] || CONTRIB.custom;
+      const wFix = FIX[winner.presetId] || FIX.custom;
+      const sFix = FIX[second.presetId] || FIX.custom;
+      const tFix = FIX[third.presetId] || FIX.custom;
 
-      return '## 각 안 비교표\n' + table + '\n' +
-        '## 최종 선정\n**선정: ' + winner.label + ' — ' + winner.name + '의 「' + winner.title + '」**\n' +
+      const noteJoined = notes.slice(0, 2).join(' · ');
+      const easy = '여러 AI가 각자 아이디어를 낸 뒤, 서로 비판하며 좋은 점은 모으고 나쁜 점은 없앤 결과입니다. ' +
+        '그래서 "' + topic + '"을(를) 실제로 해보려면 무엇부터 하면 되는지가 이 한 장에 들어 있습니다. ' +
+        '아래 실행 단계의 맨 위 한 줄만 오늘 해보면 되고, 4주 뒤에 숫자를 보고 계속할지 그만둘지 정합니다.' +
+        (noteJoined ? (refine ? ' 다시 다듬은 이번 판에는 ' : ' 여기에 ') + '말씀하신 「' + noteJoined + '」도 함께 넣었습니다.' : '');
+
+      const noteDesign = notes.length
+        ? '**내 의견 반영**\n' + notes.map(function (t, i) {
+            return (i + 1) + '. 「' + t + '」 → 최종 설계와 실행 단계에 우선 반영했습니다.';
+          }).join('\n') + '\n\n'
+        : '';
+
+      return '## 🌱 아주 쉬운 설명\n' + easy + '\n\n' +
+        '## 📊 각 안 비교표\n' + table + '\n' +
+        '## 🏆 최종 선정\n**선정: ' + winner.label + ' — ' + winner.name + '의 「' + winner.title + '」**\n' +
         '이 안을 기본으로 삼습니다. ' +
         '가장 많은 추천을 받았고, ' + wPlus.replace(/\.$/, '') + '는 점이 다른 안과 비교해 결정적이었습니다. ' +
         '단독으로는 약한 부분이 있으므로 다음 두 안의 장점을 함께 살립니다: ' + second.label + '의 「' + sMerge + '」, ' + third.label + '의 「' + tMerge + '」.\n\n' +
-        '## 통합 업그레이드 결과물\n### ‘' + topic + '’ 통합 실행안 — "' + winner.title + ' 기반"\n' +
-        '**한 줄 요약**: 기본 뼈대는 「' + winner.title + '」입니다. 여기에 ' + second.title + '의 장점과 ' + third.title + '의 장점을 더해 실행력과 안전성을 함께 갖춘 결과물입니다.\n\n' +
+        '## 🛠️ 장점 보강 · 단점 제거 설계안\n### ‘' + topic + '’ 통합 실행안 — "' + winner.title + ' 기반"\n' +
+        '**한 줄 요약**: 기본 뼈대는 「' + winner.title + '」입니다. 여기에 ' + second.title + '의 장점과 ' + third.title + '의 장점을 더하고, 비교표에 적힌 약점은 보강 장치로 없앤 실행안입니다.\n\n' +
+        '**장점은 이렇게 합칩니다**: ' + wMerge + ' (기본 구조) + ' + sMerge + ' (보완 장치) + ' + tMerge + ' (검증 절차).\n' +
+        '**단점은 이렇게 없앱니다**: ' + winner.label + '은 ' + wFix + ', ' + second.label + '은 ' + sFix + ', ' + third.label + '은 ' + tFix + '.\n\n' +
+        noteDesign +
         '**핵심 구성**\n' +
         '1. **기본 구조**: ' + wMerge + ' — ' + wPlus + '\n' +
         '2. **보완 장치**: ' + sMerge + ' — ' + (PLUS[second.presetId] || '') + '\n' +
@@ -379,15 +421,16 @@
         '- 4주차: 중간 판단 — 계속, 수정, 중단 중 하나를 선택\n' +
         '- 5~12주: 남은 장점을 합쳐 확장하고, 최종 결과를 문서로 남김\n\n' +
         '**기대 효과와 리스크 관리**\n' +
-        '한 AI의 시각에 갇히지 않고 서로 다른 장점을 실제 결과물로 합쳤습니다. 리스크는 범위가 커지는 것이므로 매주 비용과 시간을 확인하고, 실패 기준을 넘으면 바로 멈춥니다.\n\n' +
-        '## 실행 시안 (HTML)\n' +
-        '이 설계안을 한 장으로 옮긴 데모 시안입니다. **🧪 미리보기 테스트**로 바로 실행해 볼 수 있습니다.\n\n' +
+        '한 AI의 시각에 갇히지 않고 서로 다른 장점을 실제 결과물로 합쳤습니다. 리스크는 범위가 커지는 것이므로 매주 비용과 시간을 확인하고, 실패 기준을 넘으면 바로 멈춥니다.' +
+        (noteJoined ? ' 말씀하신 의견은 실행 단계와 판단 기준에 먼저 넣었습니다.' : '') + '\n\n' +
+        '## 🚀 바로 실행 (HTML)\n' +
+        '이 설계안을 그대로 눌러볼 수 있는 단일 HTML 시안입니다. 위아래의 **🚀 지금 실행해 보기**를 누르면 바로 실행됩니다.\n\n' +
         '```html\n' + buildPrototype(topic, '‘' + topic + '’ 통합 실행안 — "' + winner.title + ' 기반"', {
-          summary: '기본 뼈대는 「' + winner.title + '」이고, ' + second.title + '의 장점과 ' + third.title + '의 장점을 더한 실행안입니다.',
+          summary: '기본 뼈대는 「' + winner.title + '」이고, ' + second.title + '의 장점과 ' + third.title + '의 장점을 더하고 약점은 없앤 실행안입니다.',
           items: [
-            '기본 구조 — ' + wMerge,
-            '보완 장치 — ' + sMerge,
-            '검증 절차 — ' + tMerge,
+            noteJoined ? '내 의견 반영 — ' + noteJoined : '기본 구조 — ' + wMerge,
+            noteJoined ? '기본 구조 — ' + wMerge : '보완 장치 — ' + sMerge,
+            noteJoined ? '보완 장치 — ' + sMerge : '검증 절차 — ' + tMerge,
             '판단 기준 — 4주 뒤 숫자로 계속·수정·중단 결정'
           ],
           steps: [
