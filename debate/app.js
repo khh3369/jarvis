@@ -2164,10 +2164,14 @@
 
   function showUpdateBanner(info) {
     updateInfo = info || {};
-    const v = updateInfo.version || APP_VERSION;
-    $('#ub-title').textContent = '새 버전 v' + v + ' 이 나왔어요!';
-    $('#ub-notes').textContent = updateInfo.notes || (updateInfo.web ? '새 웹앱 버전이 준비되었습니다' : '');
-    $('#ub-action').textContent = '지금 업데이트';
+    if (updateInfo.web && !updateInfo.version) {
+      $('#ub-title').textContent = '새 웹앱 버전이 준비되었습니다';
+      $('#ub-action').textContent = '지금 새로고침';
+    } else {
+      $('#ub-title').textContent = '새 버전 v' + (updateInfo.version || APP_VERSION) + ' 이 나왔어요!';
+      $('#ub-action').textContent = '지금 업데이트';
+    }
+    $('#ub-notes').textContent = updateInfo.notes || '';
     $('#update-banner').hidden = false;
   }
 
@@ -2186,7 +2190,7 @@
       lastVersionCheck = Date.now();
       if (isNewerVersion(info)) {
         showUpdateBanner(info);
-        if (manual) toast('새 버전 v' + info.version + '이 나왔어요');
+        if (manual) toast('새 버전 v' + info.version + ' 이 나왔어요');
       } else if (manual) {
         toast('최신 버전입니다 · v' + APP_VERSION);
       }
@@ -2247,13 +2251,18 @@
   function watchServiceWorker(reg) {
     swReg = reg;
     const hadController = !!navigator.serviceWorker.controller;
+    // 서비스워커가 새로 설치되어 제어권을 가져가도, 실제 서버 버전(version.json)이 더 높을 때만 안내합니다.
+    // 같은 버전에서 새 워커가 붙는 경우(첫 설치·강제 갱신)까지 "새 버전"으로 보이지 않게 하기 위함입니다.
+    function notifyWebUpdate() {
+      fetchVersionInfo().then(function (info) {
+        if (isNewerVersion(info)) showUpdateBanner(info);
+      }).catch(function () { /* 오프라인 무시 */ });
+    }
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!hadController) return;
-      showUpdateBanner({ version: APP_VERSION, notes: '새 웹앱 버전이 준비되었습니다 · 새로고침하면 적용됩니다', web: true });
+      notifyWebUpdate();
     });
-    if (reg.waiting) {
-      showUpdateBanner({ version: APP_VERSION, notes: '새 웹앱 버전이 준비되었습니다 · 새로고침하면 적용됩니다', web: true });
-    }
+    if (reg.waiting) notifyWebUpdate();
   }
 
   /* ---------------------------------------------------- 상태/중지 */
