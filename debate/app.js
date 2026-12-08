@@ -63,6 +63,11 @@
       id: 'mistral', name: 'Mistral', vendor: 'Mistral · 프랑스', emoji: '🌬️', color: '#ff7000',
       role: '규제·데이터 안전', modelHint: 'mistral-large-latest',
       prompt: '당신은 프랑스 Mistral AI의 Mistral입니다. 개인정보 보호와 규제 준수를 우선합니다. 필요한 데이터를 최소화하고, 민감 정보를 외부로 보내기 전에 지우는 절차와 안전한 범위를 먼저 제안합니다.'
+    },
+    {
+      id: 'muse', name: 'Muse', vendor: '뮤즈', emoji: '🎨', color: '#db2777',
+      role: '창의·콘텐츠', modelHint: '',
+      prompt: '당신은 뮤즈(Muse)입니다. 창의적 아이디어와 콘텐츠를 맡습니다. 이 주제를 사람들이 이해하고 기억할 이야기로 바꾸고, 메시지·채널·표현 방식을 제안합니다. 논리만으로는 남지 않는 설득의 지점을 찾습니다.'
     }
   ];
   const PRESET_MAP = {};
@@ -1765,9 +1770,7 @@
       if (!list.length) continue;
       crits += '<div class="round-divider"><span>' + r + '라운드 · 상호 비평</span></div>';
       crits += list.map(function (c) {
-        return critiqueCardHTML(c, {}).replace('<div class="crit-blocks" hidden></div>', '')
-          .replace('<div class="crit-summary" hidden></div>', '')
-          .replace('<div class="crit-status"></div>', '');
+        return critiqueCardHTML(c, {});
       }).join('');
     }
 
@@ -1797,16 +1800,16 @@
       if (!c) return;
       const blocks = parseCritiqueBlocks(c.text);
       const bodyEl = el.querySelector('.speech-body');
-      if (blocks.length >= 2) {
+      const bb = el.querySelector('.crit-blocks');
+      if (blocks.length >= 2 && bodyEl && bb) {
         bodyEl.hidden = true;
-        const bb = el.querySelector('.crit-blocks');
         bb.hidden = false;
         bb.innerHTML = blocks.map(function (b) {
           return '<div class="crit-block"><b>' + esc(b.label) + '</b><span>' + esc(b.text) + '</span></div>';
         }).join('');
       }
       const badge = el.querySelector('.rec-badge');
-      if (c.rec) { badge.hidden = false; badge.textContent = '→ ' + c.rec + ' 추천'; }
+      if (c.rec && badge) { badge.hidden = false; badge.textContent = '→ ' + c.rec + ' 추천'; }
     });
 
     openSheet('#sheet-detail');
@@ -2106,7 +2109,7 @@
         S.custom = [];
         S.judgeId = 'chatgpt';
       } else if (kind === 'all') {
-        S.ais.forEach(function (a) { a.enabled = true; });
+        S.ais.forEach(function (a, i) { a.enabled = i < 10; });
         S.custom.forEach(function (a) { a.enabled = false; });
         if (!S.ais.some(function (a) { return a.id === S.judgeId && a.enabled; })) S.judgeId = 'chatgpt';
       } else {
