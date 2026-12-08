@@ -128,6 +128,44 @@
     mistral: 'liquid/lfm-3-1.7b:free',
     muse: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'
   };
+  /* 429 자동 우회: 한 모델이 무료 한도(429)나 혼잡(502/503)에 걸리면
+     같은 모델을 계속 두드리지 않고, 여유 있는 다른 비중국계 무료 모델로 갈아타 재시도합니다.
+     실제 동작이 안정적인 NVIDIA 계열을 먼저 순회하고, 중국산 모델은 절대 쓰지 않습니다. */
+  const FALLBACK_PRIORITY = [
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'nvidia/nemotron-3.5-lightning:free',
+    'nvidia/nemotron-3.5-super-vl:free',
+    'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+    'google/gemma-4-31b-it:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'meta/muse-ember-1.1:free',
+    'recursive/flint-v1.1:free',
+    'liquid/lfm-3-1.7b:free',
+    'particle-ai/particle-1:free'
+  ];
+  const FALLBACK_BLOCKED = /(deepseek|qwen|moonshot|kimi|glm|chatglm|zhipu|minimax|baichuan|internlm|hunyuan|doubao|ernie|stepfun|sensetime|01-ai|yi-|ant-?group)/i;
+  const FALLBACK_MAX_SWITCH = 4;
+  let fallbackSwitchDelay = 900;
+
+  function isChineseModel(model) { return FALLBACK_BLOCKED.test(String(model || '')); }
+  function isFreeModelId(model) { return /:free\s*$/i.test(String(model || '').trim()); }
+  function canAutoFallback(base, model) {
+    if (String(base || '').toLowerCase().indexOf('openrouter.ai') === -1) return false;
+    return isFreeModelId(model) && !isChineseModel(model);
+  }
+  /* 지금 모델과 이미 시도한 모델을 빼고, 우선순위대로 다음 후보를 고릅니다. */
+  function fallbackCandidates(currentModel, tried) {
+    const skip = {};
+    const cur = String(currentModel || '').trim();
+    if (cur) skip[cur] = true;
+    (tried || []).forEach(function (m) { const t = String(m || '').trim(); if (t) skip[t] = true; });
+    return FALLBACK_PRIORITY.filter(function (m) {
+      if (skip[m]) return false;
+      if (!isFreeModelId(m) || isChineseModel(m)) return false;
+      return FREE_MODEL_LIST.indexOf(m) !== -1;
+    });
+  }
+
   /* 무료 주소는 분당 요청 한도가 있어 간격·동시 요청을 제한합니다. */
   const FREE_GUARDS = {
     openrouter: { id: 'openrouter', label: 'OpenRouter 무료', gap: 3200, retries: 4 },
@@ -621,20 +659,49 @@
     gateLastEnd = 0;
   }
 
-  /* 429·혼잡이면 기다렸다 다시 시도하고, 들고 있던 글자는 지운 뒤 새로 받습니다. */
+  /* 429·혼잡이면 다른 무료 모델로 갈아타 재시도하고,
+     갈아탈 모델이 없으면 기다렸다 다시 시도합니다. 들고 있던 글자는 지운 뒤 새로 받습니다. */
   async function streamChat(opts) {
     const g = freeGuardFor(opts.base);
     if (!g) return streamOnce(opts);
     return runInGate(opts.base, opts.signal, async function () {
+      const originalModel = String(opts.model || '').trim();
+      const tried = [];
+      let model = originalModel;
+      let active = Object.assign({}, opts, { model: model });
       let attempt = 0;
+      let switchedAny = false;
       for (;;) {
         try {
-          return await streamOnce(opts);
+          const text = await streamOnce(active);
+          if (model && originalModel && model !== originalModel && opts.onFallback) opts.onFallback(model, originalModel);
+          return text;
         } catch (e) {
           if (isAbort(e) || (opts.signal && opts.signal.aborted)) throw abortErr();
           const st = e && e.status;
           const retriable = st === 429 || st === 502 || st === 503 || st === 504;
-          if (retriable && attempt < g.retries) {
+          if (!retriable) throw e;
+
+          tried.push(model);
+          /* 429(또는 502/503) → 같은 모델 재시도 대신 여유 있는 다른 무료 모델로 전환 */
+          if (tried.length <= FALLBACK_MAX_SWITCH && canAutoFallback(active.base, model)) {
+            const next = fallbackCandidates(originalModel, tried)[0];
+            if (next) {
+              if (opts.onNotice) opts.onNotice(st === 429
+                ? '무료 한도(429) · 다른 무료 모델로 전환 중...'
+                : '서버 혼잡(' + st + ') · 다른 무료 모델로 전환 중...');
+              if (opts.onReset) opts.onReset();
+              if (fallbackSwitchDelay > 0) await sleep(fallbackSwitchDelay, opts.signal);
+              if (opts.signal && opts.signal.aborted) throw abortErr();
+              model = next;
+              active = Object.assign({}, opts, { model: model });
+              switchedAny = true;
+              attempt = 0;
+              continue;
+            }
+          }
+
+          if (attempt < g.retries) {
             attempt++;
             const waitMs = e.retryAfter ? Math.min(e.retryAfter, 45000) : Math.min(30000, 4000 * Math.pow(2, attempt - 1));
             if (opts.onNotice) opts.onNotice((st === 429 ? '무료 한도 걸림 · ' : '서버 혼잡 · ') + Math.ceil(waitMs / 1000) + '초 뒤 재시도 ' + attempt + '/' + g.retries);
@@ -643,7 +710,9 @@
             continue;
           }
           if (st === 429) {
-            const err = ApiError('http', '무료 요청 한도(HTTP 429)를 넘었습니다. 1~2분 뒤 다시 시도하거나, OpenRouter에서 크레딧을 한 번 충전하면 하루 한도가 크게 늘어납니다.', e.detail, 429);
+            const err = ApiError('http', '무료 요청 한도(HTTP 429)를 넘었습니다. ' +
+              (switchedAny ? '다른 무료 모델로도 받지 못했습니다. ' : '') +
+              '1~2분 뒤 다시 시도하거나, OpenRouter에서 크레딧을 한 번 충전하면 하루 한도가 크게 늘어납니다.', e.detail, 429);
             err.retryAfter = e.retryAfter;
             throw err;
           }
@@ -1035,6 +1104,7 @@
           '<div class="speech-name">' + esc(p.name) + (p.demo ? ' <span class="tag demo">데모</span>' : '') + '</div>' +
           '<div class="speech-sub"><span class="tag">' + esc(p.role) + '</span><span class="mdl">' + esc(model) + '</span></div>' +
         '</div>' +
+        '<span class="fallback-badge"' + (p.fallbackModel ? ' title="' + esc(p.model || '') + ' → ' + esc(p.fallbackModel) + '"' : ' hidden') + '>' + (p.fallbackModel ? '우회: ' + esc(p.fallbackModel) : '') + '</span>' +
         '<button type="button" class="fold-btn" aria-label="접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5"/></svg></button>' +
       '</header>' +
       '<div class="prop-title"' + (p.title ? '' : ' hidden') + '>' + esc(p.title || '') + '</div>' +
@@ -1110,7 +1180,8 @@
           messages: proposalMessages(p), signal: D.abort.signal,
           onDelta: function (chunk) { full += chunk; body.textContent = full; },
           onNotice: function (msg) { setCardStatus(el, msg); },
-          onReset: function () { full = ''; body.textContent = ''; }
+          onReset: function () { full = ''; body.textContent = ''; },
+          onFallback: function (used) { p.fallbackModel = used; markFallback(el, used); }
         });
       }
       finalizeProposal(i, el, full);
@@ -1177,6 +1248,7 @@
           '</div>' +
           '<div class="speech-sub"><span class="mdl">' + esc(c.model || '기본 모델') + '</span></div>' +
         '</div>' +
+        '<span class="fallback-badge"' + (c.fallbackModel ? ' title="' + esc(c.model || '') + ' → ' + esc(c.fallbackModel) + '"' : ' hidden') + '>' + (c.fallbackModel ? '우회: ' + esc(c.fallbackModel) : '') + '</span>' +
         '<span class="rec-badge"' + (c.rec ? '' : ' hidden') + '>' + (c.rec ? '→ ' + esc(c.rec) + ' 추천' : '') + '</span>' +
         '<button type="button" class="fold-btn" aria-label="접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5"/></svg></button>' +
       '</header>' +
@@ -1292,7 +1364,8 @@
           messages: critiqueMessages(c, ai), signal: D.abort.signal,
           onDelta: function (chunk) { full += chunk; body.textContent = full; },
           onNotice: function (msg) { setCardStatus(el, msg); },
-          onReset: function () { full = ''; body.textContent = ''; }
+          onReset: function () { full = ''; body.textContent = ''; },
+          onFallback: function (used) { c.fallbackModel = used; markFallback(el, used); }
         });
       }
       finalizeCritique(c, el, full);
@@ -1437,7 +1510,8 @@
           messages: synthesisMessages(), signal: D.abort.signal, temperature: 0.3,
           onDelta: function (chunk) { full += chunk; body.textContent = full; },
           onNotice: function (msg) { updateRunStatus('3단계 · 최종 정리', msg); },
-          onReset: function () { full = ''; body.textContent = ''; }
+          onReset: function () { full = ''; body.textContent = ''; },
+          onFallback: function (used) { updateRunStatus('3단계 · 최종 정리', '우회: ' + used); }
         });
       }
       finalizeResult(full);
@@ -1767,6 +1841,16 @@
     if (e) e.remove();
   }
 
+  /* 무료 모델 자동 우회 성공 → 카드 배지에 실제로 응답한 모델명 표시 */
+  function markFallback(el, model) {
+    if (!el || !model) return;
+    const badge = el.querySelector('.fallback-badge');
+    if (!badge) return;
+    badge.hidden = false;
+    badge.textContent = '우회: ' + model;
+    badge.title = '무료 한도로 다른 모델로 전환해 응답: ' + model;
+  }
+
   function showCardError(el, err, onRetry) {
     clearCardError(el);
     const isNet = err && err.kind === 'network';
@@ -1873,13 +1957,15 @@
     const proposals = D.proposals.filter(function (p) { return p.text; }).map(function (p) {
       return {
         label: p.label, aiId: p.aiId, presetId: p.presetId, name: p.name, emoji: p.emoji,
-        color: p.color, role: p.role, model: p.model, title: p.title, text: p.text, demo: p.demo
+        color: p.color, role: p.role, model: p.model, title: p.title, text: p.text, demo: p.demo,
+        fallbackModel: p.fallbackModel || ''
       };
     });
     const critiques = D.critiques.filter(function (c) { return c.text; }).map(function (c) {
       return {
         round: c.round, aiId: c.aiId, presetId: c.presetId, name: c.name, emoji: c.emoji,
-        color: c.color, role: c.role, model: c.model, text: c.text, rec: c.rec, demo: c.demo
+        color: c.color, role: c.role, model: c.model, text: c.text, rec: c.rec, demo: c.demo,
+        fallbackModel: c.fallbackModel || ''
       };
     });
     return {
@@ -2554,5 +2640,20 @@
     }
   }
 
-  init();
+  if (typeof document !== 'undefined') init();
+
+  /* 단위 테스트(node)에서만 쓰는 내부 노출 — 브라우저·앱 동작에는 영향이 없습니다. */
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      streamChat: streamChat,
+      streamOnce: streamOnce,
+      canAutoFallback: canAutoFallback,
+      fallbackCandidates: fallbackCandidates,
+      isChineseModel: isChineseModel,
+      FALLBACK_PRIORITY: FALLBACK_PRIORITY,
+      FREE_MODEL_LIST: FREE_MODEL_LIST,
+      __setFallbackSwitchDelay: function (ms) { fallbackSwitchDelay = ms; },
+      __resetGate: resetGate
+    };
+  }
 })();

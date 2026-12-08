@@ -1606,6 +1606,20 @@ svg { display: block; }
   border: 1px solid color-mix(in srgb, var(--rc) 26%, var(--line));
   white-space: nowrap;
 }
+
+/* 429 자동 우회로 다른 무료 모델이 응답했을 때 */
+.fallback-badge {
+  flex: none;
+  max-width: 150px;
+  font-size: 9px; font-weight: 800;
+  padding: 3px 7px; border-radius: 999px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.fallback-badge[hidden] { display: none; }
 .crit-blocks { margin-top: 8px; display: flex; flex-direction: column; gap: 5px; }
 .crit-blocks[hidden] { display: none; }
 .crit-block {

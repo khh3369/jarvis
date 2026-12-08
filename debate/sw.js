@@ -1,5 +1,5 @@
 /* AI TALK 서비스 워커 — 앱 껍데기만 캐시, API 요청은 가로채지 않음 */
-const CACHE = 'ai-debate-v1.2.1';
+const CACHE = 'ai-debate-v1.2.2';
 const ASSETS = [
   './',
   './index.html',
