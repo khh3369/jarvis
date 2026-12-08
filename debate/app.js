@@ -90,6 +90,57 @@
     custom: { label: '직접 입력', base: '', key: '', hint: '' }
   };
 
+  /* ---------------------------------------- 무료 모델 (결제 없이)
+     OpenRouter https://openrouter.ai/api/v1/models 를 2026-12-09에 조회해
+     실제로 존재하는 비중국계 ':free' 모델만 골랐습니다.
+     (DeepSeek·Qwen·Moonshot·GLM·MiniMax 등 중국산 모델은 넣지 않습니다.) */
+  const FREE_GEMINI = {
+    base: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    model: 'gemini-2.5-flash',
+    keyPage: 'https://aistudio.google.com/apikey'
+  };
+  const FREE_OPENROUTER = {
+    base: 'https://openrouter.ai/api/v1',
+    keyPage: 'https://openrouter.ai/settings/keys'
+  };
+  const FREE_MODEL_LIST = [
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'google/gemma-4-31b-it:free',
+    'nvidia/nemotron-3.5-super-vl:free',
+    'recursive/flint-v1.1:free',
+    'meta/muse-ember-1.1:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'nvidia/nemotron-3.5-lightning:free',
+    'liquid/lfm-3-1.7b:free',
+    'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+    'particle-ai/particle-1:free'
+  ];
+  const FREE_MODEL_MAP = {
+    chatgpt: 'nvidia/nemotron-3-ultra-550b-a55b:free',
+    claude: 'particle-ai/particle-1:free',
+    gemini: 'google/gemma-4-31b-it:free',
+    perplexity: 'nvidia/nemotron-3.5-super-vl:free',
+    grok: 'recursive/flint-v1.1:free',
+    openclaw: 'meta/muse-ember-1.1:free',
+    kanana: 'google/gemma-4-26b-a4b-it:free',
+    sakana: 'nvidia/nemotron-3.5-lightning:free',
+    llama: 'meta/muse-ember-1.1:free',
+    mistral: 'liquid/lfm-3-1.7b:free',
+    muse: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'
+  };
+  /* 무료 주소는 분당 요청 한도가 있어 간격·동시 요청을 제한합니다. */
+  const FREE_GUARDS = {
+    openrouter: { id: 'openrouter', label: 'OpenRouter 무료', gap: 3200, retries: 4 },
+    gemini: { id: 'gemini', label: 'Gemini 무료', gap: 6500, retries: 3 }
+  };
+  function freeGuardFor(base) {
+    const b = String(base || '').toLowerCase();
+    if (b.indexOf('openrouter.ai') !== -1) return FREE_GUARDS.openrouter;
+    if (b.indexOf('generativelanguage.googleapis.com') !== -1) return FREE_GUARDS.gemini;
+    return null;
+  }
+  function activeFreeGuard() { return freeGuardFor(S.connection.baseUrl); }
+
   const JUDGE_PROMPT = '당신은 여러 AI의 제안과 비평을 종합하는 공정한 심사자입니다. 특정 AI를 편들지 않고 제안의 내용만으로 평가합니다. 비교표와 통합 결과물을 한국어로 작성하며, 통합 결과물은 각 안의 장점을 실제로 합쳐 하나의 실행안으로 만듭니다.';
 
   /* ---------------------------------------------------- 유틸 */
@@ -380,6 +431,66 @@
     }).join('');
 
     updateEndpointHint();
+    renderFreeMap();
+  }
+
+  /* 무료 설정: 참여 AI에 배정된 모델을 보여 줍니다 */
+  function renderFreeMap() {
+    const box = $('#free-map');
+    if (!box) return;
+    const g = activeFreeGuard();
+    if (!g || S.demo) { box.hidden = true; box.innerHTML = ''; return; }
+    const rows = enabledAIs().map(function (a) {
+      const p = metaFor(a.id);
+      const m = (a.model || '').trim() || (S.connection.model || '').trim() || '모델 없음';
+      return '<span>' + esc(a.name || p.name) + ' → ' + esc(m) + '</span>';
+    }).join('');
+    box.hidden = false;
+    box.innerHTML = '<b>' + esc(g.label) + ' · 요청 간 ' + (g.gap / 1000).toFixed(1) + '초 간격으로 하나씩 보냅니다</b>' + rows;
+  }
+
+  function clearAIModels() {
+    allAIs().forEach(function (a) { a.model = ''; });
+    S.ais.forEach(function (a) { a.baseUrl = ''; });
+    S.custom.forEach(function (a) { a.baseUrl = ''; });
+  }
+
+  /* 프리셋 B — OpenRouter 무료 모델 세트를 참여 AI에 자동 배정 */
+  function applyFreeOpenRouter() {
+    S.demo = false;
+    S.connection.preset = 'openrouter';
+    S.connection.baseUrl = FREE_OPENROUTER.base;
+    S.connection.model = '';
+    S.ais.forEach(function (a) { a.baseUrl = ''; });
+    Object.keys(FREE_MODEL_MAP).forEach(function (id) {
+      const a = S.ais.find(function (x) { return x.id === id; });
+      if (a) a.model = FREE_MODEL_MAP[id];
+    });
+    S.custom.forEach(function (a, i) {
+      a.baseUrl = '';
+      a.model = FREE_MODEL_LIST[i % FREE_MODEL_LIST.length];
+    });
+    const n = enabledAIs().filter(function (a) { return (a.model || '').trim(); }).length;
+    renderAIList();
+    renderConnection();
+    renderJudgeSelect();
+    renderSummary();
+    saveSettings();
+    toast('무료 모델 자동 세팅 완료 · ' + n + '명에게 배정했습니다. 키를 넣고 연결 테스트를 눌러 주세요.');
+  }
+
+  /* 프리셋 A — Google Gemini 무료 */
+  function applyFreeGemini() {
+    S.demo = false;
+    S.connection.preset = 'gemini';
+    S.connection.baseUrl = FREE_GEMINI.base;
+    S.connection.model = FREE_GEMINI.model;
+    clearAIModels();
+    renderAIList();
+    renderConnection();
+    renderSummary();
+    saveSettings();
+    toast('Gemini 무료 설정 적용 · 기본 모델 ' + FREE_GEMINI.model + ' · 키를 넣고 연결 테스트를 눌러 주세요.');
   }
 
   function updateEndpointHint() {
@@ -391,10 +502,12 @@
 
   function renderSummary() {
     const n = enabledAIs().length;
+    const g = activeFreeGuard();
     $('#sum-title').textContent = (S.demo ? '데모' : '실제 AI') + ' · ' + n + '명 · 비평 ' + S.rounds + '라운드';
     $('#sum-sub').textContent = S.demo
       ? 'API 키 없이 바로 체험할 수 있습니다'
-      : (n > 4 ? '3개씩 병렬 요청 · 중간에 멈출 수 있습니다' : '요청은 3개씩 병렬로 보냅니다');
+      : (g ? g.label + ' · 한도 보호를 위해 하나씩 순서대로 보냅니다'
+        : (n > 4 ? '3개씩 병렬 요청 · 중간에 멈출 수 있습니다' : '요청은 3개씩 병렬로 보냅니다'));
     updateAICount();
   }
 
@@ -472,7 +585,69 @@
     return '';
   }
 
+  /* 무료 한도 보호: 요청을 한 번에 하나씩, 최소 간격을 두고 보내는 줄세우기 */
+  let gateTail = null;
+  let gateLastEnd = 0;
+
+  function runInGate(base, signal, fn) {
+    const g = freeGuardFor(base);
+    if (!g) return fn();
+    const prev = gateTail || Promise.resolve();
+    let release;
+    gateTail = new Promise(function (r) { release = r; });
+    return (async function () {
+      try {
+        if (signal && signal.aborted) throw abortErr();
+        await prev.catch(function () { });
+        const wait = gateLastEnd ? (g.gap - (Date.now() - gateLastEnd)) : 0;
+        if (wait > 0) await sleep(wait, signal);
+        if (signal && signal.aborted) throw abortErr();
+        return await fn();
+      } finally {
+        gateLastEnd = Date.now();
+        release();
+      }
+    })();
+  }
+
+  function resetGate() {
+    gateTail = null;
+    gateLastEnd = 0;
+  }
+
+  /* 429·혼잡이면 기다렸다 다시 시도하고, 들고 있던 글자는 지운 뒤 새로 받습니다. */
   async function streamChat(opts) {
+    const g = freeGuardFor(opts.base);
+    if (!g) return streamOnce(opts);
+    return runInGate(opts.base, opts.signal, async function () {
+      let attempt = 0;
+      for (;;) {
+        try {
+          return await streamOnce(opts);
+        } catch (e) {
+          if (isAbort(e) || (opts.signal && opts.signal.aborted)) throw abortErr();
+          const st = e && e.status;
+          const retriable = st === 429 || st === 502 || st === 503 || st === 504;
+          if (retriable && attempt < g.retries) {
+            attempt++;
+            const waitMs = e.retryAfter ? Math.min(e.retryAfter, 45000) : Math.min(30000, 4000 * Math.pow(2, attempt - 1));
+            if (opts.onNotice) opts.onNotice((st === 429 ? '무료 한도 걸림 · ' : '서버 혼잡 · ') + Math.ceil(waitMs / 1000) + '초 뒤 재시도 ' + attempt + '/' + g.retries);
+            await sleep(waitMs, opts.signal);
+            if (opts.onReset) opts.onReset();
+            continue;
+          }
+          if (st === 429) {
+            const err = ApiError('http', '무료 요청 한도(HTTP 429)를 넘었습니다. 1~2분 뒤 다시 시도하거나, OpenRouter에서 크레딧을 한 번 충전하면 하루 한도가 크게 늘어납니다.', e.detail, 429);
+            err.retryAfter = e.retryAfter;
+            throw err;
+          }
+          throw e;
+        }
+      }
+    });
+  }
+
+  async function streamOnce(opts) {
     const base = opts.base, key = opts.key, model = opts.model, messages = opts.messages;
     const signal = opts.signal, onDelta = opts.onDelta;
     const url = chatUrl(base);
@@ -492,10 +667,13 @@
 
     if (!res.ok) {
       const detail = await safeText(res);
+      const retryAfter = Number(res.headers.get('retry-after')) || 0;
       if (res.status === 400 && body.temperature != null && /temperature|stream|unsupported/i.test(detail)) {
-        return streamChat(Object.assign({}, opts, { temperature: null }));
+        return streamOnce(Object.assign({}, opts, { temperature: null }));
       }
-      throw httpError(res.status, detail);
+      const err = httpError(res.status, detail);
+      err.retryAfter = retryAfter ? retryAfter * 1000 : 0;
+      throw err;
     }
 
     const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -700,6 +878,11 @@
 
     if (!S.demo) {
       if (!(S.connection.baseUrl || '').trim()) { toast('API 주소를 입력해 주세요'); return; }
+      if (!(S.connection.apiKey || '').trim() && freeGuardFor(S.connection.baseUrl)) {
+        toast('무료 API 키가 비어 있습니다. 위 안내 링크에서 키를 받아 붙여넣어 주세요.');
+        $('#f-key').focus();
+        return;
+      }
       const missing = chosen.filter(function (a) {
         return !((a.model || '').trim() || (S.connection.model || '').trim());
       });
@@ -712,6 +895,7 @@
 
     S.topic = topic;
     saveSettings();
+    resetGate();
     D = buildDebate(topic);
     enterDebateView();
     runDebate();
@@ -918,7 +1102,9 @@
         await streamChat({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: proposalMessages(p), signal: D.abort.signal,
-          onDelta: function (chunk) { full += chunk; body.textContent = full; }
+          onDelta: function (chunk) { full += chunk; body.textContent = full; },
+          onNotice: function (msg) { setCardStatus(el, msg); },
+          onReset: function () { full = ''; body.textContent = ''; }
         });
       }
       finalizeProposal(i, el, full);
@@ -1098,7 +1284,9 @@
         await streamChat({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: critiqueMessages(c, ai), signal: D.abort.signal,
-          onDelta: function (chunk) { full += chunk; body.textContent = full; }
+          onDelta: function (chunk) { full += chunk; body.textContent = full; },
+          onNotice: function (msg) { setCardStatus(el, msg); },
+          onReset: function () { full = ''; body.textContent = ''; }
         });
       }
       finalizeCritique(c, el, full);
@@ -1217,6 +1405,7 @@
     D.stage = 3;
     D.status = 'synthesizing';
     D.abort = new AbortController();
+    resetGate();
     $('#stage-3').hidden = false;
     $('#btn-stop-top').disabled = false;
     refreshRunStatus();
@@ -1240,7 +1429,9 @@
         await streamChat({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: synthesisMessages(), signal: D.abort.signal, temperature: 0.3,
-          onDelta: function (chunk) { full += chunk; body.textContent = full; }
+          onDelta: function (chunk) { full += chunk; body.textContent = full; },
+          onNotice: function (msg) { updateRunStatus('3단계 · 최종 정리', msg); },
+          onReset: function () { full = ''; body.textContent = ''; }
         });
       }
       finalizeResult(full);
@@ -1982,12 +2173,17 @@
       const res = await fetch(modelsUrl(base), { headers: headers, signal: ctrl.signal });
       if (!res.ok) throw httpError(res.status, await safeText(res));
       const data = await res.json();
-      const list = (data.data || data.models || []).map(function (m) {
+      let list = (data.data || data.models || []).map(function (m) {
         return typeof m === 'string' ? m : (m.id || m.name || '');
       }).filter(Boolean);
+      const freeList = list.filter(function (id) { return /:free$/.test(id); });
+      if (freeList.length) {
+        list = freeList.concat(list.filter(function (id) { return !/:free$/.test(id); }));
+      }
 
       out.className = 'test-result ok';
-      out.textContent = '연결됐습니다' + (list.length ? ' · 모델 ' + list.length + '개' : ' · 모델 목록 없음');
+      out.textContent = '연결됐습니다' + (list.length ? ' · 모델 ' + list.length + '개' : ' · 모델 목록 없음') +
+        (freeList.length ? ' (무료 ' + freeList.length + '종)' : '');
       if (list.length) {
         chips.innerHTML = list.slice(0, 12).map(function (id) {
           return '<button type="button" class="chip" data-model="' + esc(id) + '">' + esc(id) + '</button>';
@@ -2002,6 +2198,8 @@
         out.textContent = '모델 목록 API가 없습니다. 주소는 정상일 수 있습니다.';
       } else if (e && e.kind === 'network') {
         out.textContent = '연결 실패 · 서버 실행, 주소, CORS 허용을 확인하세요.';
+      } else if (e && (e.status === 400 || e.status === 401 || e.status === 403)) {
+        out.textContent = e.message + ' 키를 다시 복사해 붙여넣고, 무료 키는 위 안내의 OpenRouter·Google AI Studio에서 받습니다.';
       } else {
         out.textContent = e.message || String(e);
       }
@@ -2178,6 +2376,8 @@
       this.textContent = show ? '숨기기' : '보기';
     });
     $('#btn-test').addEventListener('click', testConnection);
+    $('#btn-free-openrouter').addEventListener('click', applyFreeOpenRouter);
+    $('#btn-free-gemini').addEventListener('click', applyFreeGemini);
     $('#model-list').addEventListener('click', function (e) {
       const b = e.target.closest('[data-model]');
       if (!b) return;
