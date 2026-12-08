@@ -40,7 +40,7 @@
       prompt: '당신은 xAI의 Grok입니다. 직설적인 반론을 맡습니다. 모두가 피하는 불편한 질문을 먼저 던지고, 이 계획이 실패할 이유를 구체적으로 지적합니다. 다만 비난이 아니라 개선을 목표로 합니다.'
     },
     {
-      id: 'openclaw', name: 'OpenClaw', vendor: '오픈소스 에이전트', emoji: '🦾', color: '#f59e0b',
+      id: 'openclaw', name: 'OpenClaw', vendor: '오픈소스', emoji: '🦾', color: '#f59e0b',
       role: '자동화·실행', modelHint: '',
       prompt: '당신은 OpenClaw입니다. 실행형 자율 에이전트로서 자동화와 실행을 맡습니다. 반복 작업을 줄이고 4주 안에 돌아가는 최소 버전을 만드는 방법을 제안합니다.'
     },
@@ -60,7 +60,7 @@
       prompt: '당신은 Meta의 Llama입니다. 오픈웨이트 모델 진영을 대표합니다. 비용과 의존성을 낮추는 관점에서, 공개 도구로 먼저 검증하고 특정 업체에 묶이지 않는 현실적인 대안을 제시합니다.'
     },
     {
-      id: 'mistral', name: 'Mistral', vendor: 'Mistral AI · 프랑스', emoji: '🌬️', color: '#ff7000',
+      id: 'mistral', name: 'Mistral', vendor: 'Mistral · 프랑스', emoji: '🌬️', color: '#ff7000',
       role: '규제·데이터 안전', modelHint: 'mistral-large-latest',
       prompt: '당신은 프랑스 Mistral AI의 Mistral입니다. 개인정보 보호와 규제 준수를 우선합니다. 필요한 데이터를 최소화하고, 민감 정보를 외부로 보내기 전에 지우는 절차와 안전한 범위를 먼저 제안합니다.'
     }
@@ -733,7 +733,7 @@
       D.ais.length + '명',
       '비평 ' + D.rounds + '라운드',
       D.demo ? '데모' : '실제 AI',
-      D.judge ? '심사 · ' + esc(D.judge.via) : ''
+      D.judge ? '심사 ' + esc(D.judge.via) : ''
     ].filter(Boolean).join('<span class="dot-sep"></span>');
 
     $('#demo-banner').hidden = !D.demo;
@@ -746,6 +746,8 @@
     $('#result-slot').innerHTML = '';
     $('#proposals').classList.remove('summary');
     $('#critiques').classList.remove('compact');
+    $('#btn-prop-view').textContent = '요약 보기';
+    $('#btn-crit-view').textContent = '접어 보기';
 
     const opening = (window.DEBATE_DEMO ? window.DEBATE_DEMO.opening(D.topic, D.ais, D.rounds) : '') ||
       ('오늘 주제는 ‘' + D.topic + '’입니다. ' + D.ais.length + '명의 AI가 각자 제안서를 만들고, 서로 비평한 뒤, 제가 비교표와 통합안을 정리합니다.');
@@ -997,6 +999,10 @@
   async function runCritiques() {
     D.stage = 2;
     $('#stage-2').hidden = false;
+    if (D.ais.length > 6) {
+      $('#critiques').classList.add('compact');
+      $('#btn-crit-view').textContent = '펼쳐 보기';
+    }
     refreshRunStatus();
 
     for (let r = 1; r <= D.rounds; r++) {
@@ -1169,7 +1175,7 @@
       const m = line.match(/^\s*(?:[-•]\s*)?\*{0,2}\s*[\[\(]?\s*([A-J]안|내\s*추천|추천)\s*[\]\)]?\s*\*{0,2}\s*[:：]?\s*(.*)$/);
       if (m) {
         if (cur) blocks.push(cur);
-        cur = { label: m[1].replace(/\s/g, ''), text: m[2] };
+        cur = { label: m[1].replace(/\s+/g, ' '), text: m[2] };
       } else if (cur) {
         const t = line.trim();
         if (t) cur.text += (cur.text ? ' ' : '') + t;
@@ -1247,7 +1253,7 @@
   }
 
   function finalizeResult(raw) {
-    const text = String(raw || '').trim();
+    const text = String(raw || '').replace(/^\s*```[a-zA-Z]*\s*$/gm, '').trim();
     D.result = { raw: text, winner: extractWinner(text) };
     D.status = 'done';
     D.stage = 3;

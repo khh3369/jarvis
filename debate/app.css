@@ -938,7 +938,7 @@ svg { display: block; }
   background: var(--surface-2); border: 1px solid var(--line);
   border-radius: 5px; padding: 1px 5px;
 }
-.md h5 { font-size: 12.5px; margin: 8px 0 4px; }
+.md h5 { font-size: 14px; font-weight: 800; letter-spacing: -.02em; margin: 14px 0 6px; color: var(--text); }
 .md blockquote {
   margin: 0 0 8px; padding: 6px 0 6px 10px;
   border-left: 3px solid var(--accent-soft-2); color: var(--text-2);
@@ -1180,7 +1180,7 @@ svg { display: block; }
   border-radius: 14px;
   background: var(--surface-2);
   overflow: hidden;
-  opacity: .62;
+  opacity: .68;
   transition: opacity .15s, border-color .15s, background .15s;
 }
 .ai-card.on {
@@ -1230,7 +1230,7 @@ svg { display: block; }
 .ai-name:focus { border-bottom-color: var(--rc); }
 .ai-vendor {
   flex: none; font-size: 9.5px; color: var(--faint);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 104px;
 }
 .ai-role { font-size: 10.5px; color: var(--muted); margin-top: 1px; letter-spacing: -.01em; }
 
