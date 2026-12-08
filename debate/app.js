@@ -1,5 +1,5 @@
 /* =========================================================
-   AI 토론방 — 앱 로직
+   AI TALK — 앱 로직
    1단계 독립 제안 → 2단계 상호 비평·추천 → 3단계 비교표·통합안
    최대 10개 AI, 3개씩 병렬 요청, 중지·기록·데모 지원
    ========================================================= */
@@ -1677,7 +1677,7 @@
 
   function copyTextOf(rec) {
     const lines = [];
-    lines.push('[AI 토론방] ' + rec.topic);
+    lines.push('[AI TALK] ' + rec.topic);
     lines.push(rec.ais.map(function (a) { return a.name; }).join(' · ') + ' · 비평 ' + rec.rounds + '라운드' + (rec.demo ? ' · 데모' : ''));
     lines.push('');
     lines.push('■ 1단계 독립 제안');
@@ -1711,7 +1711,7 @@
     const text = copyTextOf(rec);
     if (navigator.share) {
       try {
-        await navigator.share({ title: 'AI 토론방 — ' + rec.topic, text: text });
+        await navigator.share({ title: 'AI TALK — ' + rec.topic, text: text });
         return;
       } catch (e) {
         if (e && e.name === 'AbortError') return;
