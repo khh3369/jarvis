@@ -2031,6 +2031,41 @@ svg { display: block; }
 .note-card .note-ok { margin-left: auto; font-size: 9.5px; font-weight: 800; color: var(--ok); background: var(--ok-soft); border-radius: 999px; padding: 2px 7px; }
 .note-card p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text); white-space: pre-wrap; word-break: break-word; }
 
+/* =========================================================
+   v1.2.7 — 🔄 새로고침(내 의견 반영해 설계·코드까지 다시)
+   ========================================================= */
+.btn.refresh-btn {
+  border: 1px solid var(--accent);
+  background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 72%, #000));
+  color: #fff;
+  font-weight: 850;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.btn.refresh-btn:active { transform: translateY(1px); }
+.opinion-refresh-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.opinion-refresh-row .refresh-btn { flex: 1; min-width: 190px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; white-space: normal; line-height: 1.35; }
+.opinion-applied { font-size: 10.5px; font-weight: 800; color: var(--ok); background: var(--ok-soft); border-radius: 999px; padding: 3px 8px; }
+.opinion-refresh-hint { margin: 6px 0 0; font-size: 10.5px; color: var(--muted); line-height: 1.4; }
+.refresh-cta { display: flex; flex-direction: column; gap: 4px; align-items: stretch; margin: 8px 0; }
+.refresh-cta .refresh-btn { width: 100%; padding: 11px 12px; border-radius: 12px; font-size: 13px; }
+.refresh-hint { text-align: center; font-size: 10.5px; color: var(--muted); }
+.note-tl-head .note-applied { font-size: 9.5px; font-weight: 800; color: var(--ok); background: var(--ok-soft); border-radius: 999px; padding: 2px 7px; margin-left: auto; }
+.note-tl-head .linkbtn { flex: none; }
+.note-card .note-tools { display: inline-flex; gap: 2px; margin-left: 6px; }
+.note-tool { border: 0; background: transparent; color: var(--muted); font-size: 11px; line-height: 1; padding: 3px 4px; border-radius: 6px; }
+.note-tool:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.note-card.editing { outline: 2px solid var(--accent); outline-offset: 1px; }
+.note-card .note-ok { margin-left: 0; }
+.result-applied { color: var(--ok); font-weight: 800; }
+.code-refresh-btn { margin-left: 6px; white-space: nowrap; }
+.code-final-error { margin-top: 10px; }
+.code-final-error .speech-error-actions { flex-wrap: wrap; }
+.code-final-error .btn { font-size: 12px; padding: 8px 10px; }
+.code-design-error { margin-top: 12px; }
+@media (max-width: 380px) {
+  .actionbar .btn.refresh-btn { flex: 1 1 100%; order: -1; }
+}
+
 /* 버튼이 3개인 액션바 */
 .actionbar .btn { white-space: nowrap; }
 

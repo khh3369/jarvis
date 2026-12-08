@@ -16,7 +16,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.2.6b">
+<link rel="stylesheet" href="app.css?v=1.2.7">
 </head>
 <body>
 
@@ -50,7 +50,7 @@
       </div>
     </div>
     <div class="appbar-actions">
-      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.6)">v1.2.6</button>
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.7)">v1.2.7</button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
         <svg viewBox="0 0 24 24" class="ico-moon" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
@@ -503,6 +503,11 @@
           placeholder="예: 예산은 50만 원 이하로, 주말에만 쓸 수 있게 해줘"></textarea>
         <button type="button" class="btn primary" id="btn-opinion">반영하기</button>
       </div>
+      <div class="opinion-refresh-row">
+        <button type="button" class="btn refresh-btn" id="btn-refresh-opinion">🔄 새로고침 · 의견 반영해 다시 고치기</button>
+        <span class="opinion-applied" id="opinion-applied" hidden></span>
+      </div>
+      <p class="opinion-refresh-hint">입력창에 쓰던 글까지 자동으로 담아 결론·설계·코드를 바로 다시 만듭니다</p>
       <div class="note-timeline" id="note-timeline" hidden></div>
     </section>
 
@@ -550,6 +555,7 @@
           <p>Claude·OpenClaw 초안 → 참여 AI 전원 교차 검증 → 완성 코드</p>
         </div>
         <span class="code-status" id="code-status" hidden></span>
+        <button type="button" class="btn ghost tiny code-refresh-btn" id="btn-code-refresh">🔄 새로고침 · 의견 반영</button>
       </div>
       <div id="code-slot"></div>
     </section>
@@ -741,7 +747,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.2.6b"></script>
-<script src="app.js?v=1.2.6b"></script>
+<script src="demo.js?v=1.2.7"></script>
+<script src="app.js?v=1.2.7"></script>
 </body>
 </html>

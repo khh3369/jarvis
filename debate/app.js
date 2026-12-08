@@ -12,8 +12,8 @@
   const LS_HISTORY = 'aiDebate.history.v1';
   const MAX_HISTORY = 15;
   const BATCH = 3;
-  const APP_VERSION = '1.2.6';
-  const APP_VERSION_CODE = 8;
+  const APP_VERSION = '1.2.7';
+  const APP_VERSION_CODE = 9;
   const IS_APP = typeof navigator !== 'undefined' && /AIDebateApp\//.test(navigator.userAgent || '');
   const APK_URL_FALLBACK = 'https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk';
   const GH_DEBATE_URL = 'https://khh3369.github.io/jarvis/debate/';
@@ -275,11 +275,12 @@
 
   const JUDGE_PROMPT = '당신은 여러 AI의 제안과 비평을 종합하는 공정한 심사자입니다. 특정 AI를 편들지 않고 제안의 내용만으로 평가합니다. 비교표와 통합 결과물을 한국어로 작성하며, 통합 결과물은 각 안의 장점을 실제로 합치고 단점·위험을 없애는 하나의 실행안으로 만듭니다. 맨 앞에는 전문 지식이 없는 사람도 바로 이해하는 아주 쉬운 설명을 둡니다.';
 
-  /* v1.2.5 — 모든 AI 대표가 공통으로 지키는 말투와 팀 구조 */
+  /* v1.2.5 — 모든 AI 대표가 공통으로 지키는 말투와 팀 구조 (v1.2.7 자연스러운 대화체 강화) */
   const VOICE_RULE = '[말투 · 꼭 지켜 주세요]\n' +
-    '딱딱한 보고서체(~합니다, ~하여야 합니다) 대신, 서로 존중하며 편하게 이야기하는 회의 대화체로 씁니다. ' +
-    '"~해요", "~해 보면 어떨까요?", "방금 말씀하신 아이디어 좋네요, 저희 팀에서 바로 챙겨 볼게요"처럼 부드러운 문장을 쓰고, ' +
-    '반말·과한 감탄·아부는 쓰지 않습니다. 결론은 분명하게, 이유는 짧고 다정하게.';
+    '옆에서 같이 이야기해 주는 사람처럼, 자연스럽고 다정한 한국어 해요체로 말합니다. 보고서·논문 말투(~한다, ~이다, ~함, 첫째로 …은, ~하여야 합니다)는 쓰지 않습니다. ' +
+    '"이건 이렇게 하면 훨씬 편할 것 같아요!", "오, 그 부분 좋네요. 저는 여기에 요것만 하나 보태 볼게요", "그건 이렇게 보면 어떨까요?"처럼 살아 있는 문장을 씁니다.\n' +
+    '비평·대화 단계에서는 상대 이름을 자연스럽게 부릅니다. "Claude 말대로 여기서 막히기 쉬워요", "Gemini가 짚은 저장 문제, 저도 같은 생각이에요"처럼 맞장구치고, 다른 생각에는 부드럽게 대안을 보탭니다. ' +
+    '단, 핵심 판단·장단점·근거·설계의 정확성은 그대로 살립니다. 과한 감탄·아부·반말은 쓰지 않고, 결론은 분명하게 이유는 짧고 다정하게 말합니다.';
 
   const TEAM_RULE = '[당신의 팀]\n' +
     '당신은 혼자 일하는 AI가 아니라 팀 대표입니다. 산하에 기획팀 · 개발팀 · 서칭(리서치)팀 · 오류탐지(QA)팀이 있고, ' +
@@ -1311,6 +1312,15 @@
     return e;
   }
 
+  /* 브라우저가 던지는 "Failed to fetch"·"Load failed"를 사용자에게 읽히는 말로 바꿉니다. */
+  function friendlyNetError(e) {
+    const m = String((e && e.message) || e || '');
+    if (/failed to fetch|network\s*error|load failed|fetch failed|networkerror/i.test(m)) {
+      return ApiError('network', '서버에 연결하지 못했습니다. 인터넷 연결이나 API 주소를 확인한 뒤 다시 시도해 주세요.', (e && e.detail) || m);
+    }
+    return e;
+  }
+
   function httpError(status, detail) {
     let msg;
     if (status === 400 && /api[\s_-]?key|invalid_argument|unauthenticated/i.test(String(detail || ''))) msg = 'API 키가 올바르지 않습니다(HTTP 400).';
@@ -1425,12 +1435,15 @@
     const g = freeGuardFor(opts.base);
     const originalModel = String(opts.model || '').trim();
     const maxRetries = (g && g.retries != null) ? g.retries : 2;
+    const allowPartial = opts.keepPartial !== false;
     const tried = [];
     let model = originalModel;
     let active = Object.assign({}, opts, { model: model });
+    let useNonStream = !!opts.nonStream;   /* v1.2.7 — 스트림이 끊기면 단발(비스트리밍) 호출로 폴백 */
     let attempt = 0;
     let netAttempt = 0;
     let switchedAny = false;
+    let nonStreamTried = useNonStream;
     let bestPartial = '';
 
     function keepPartial(e) {
@@ -1440,7 +1453,9 @@
 
     for (;;) {
       try {
-        const text = await runInGate(active.base, opts.signal, function () { return streamOnce(active); });
+        const text = await runInGate(active.base, opts.signal, function () {
+          return useNonStream ? chatOnce(active) : streamOnce(active);
+        });
         if (model && originalModel && model !== originalModel && opts.onFallback) opts.onFallback(model, originalModel);
         return text;
       } catch (e) {
@@ -1451,7 +1466,7 @@
 
         /* ① 이미 쓸 만한 글을 받은 뒤 끊겼으면: 한 번 더 이어 받고,
            그것도 끊기면 받은 글자를 결과로 돌려줍니다(에러로 덮지 않음). */
-        if (isNet && bestPartial.length >= PARTIAL_KEEP) {
+        if (isNet && allowPartial && bestPartial.length >= PARTIAL_KEEP) {
           netAttempt++;
           if (netAttempt <= 1) {
             if (opts.onNotice) opts.onNotice('연결이 끊겨 다시 이어 받는 중...');
@@ -1464,6 +1479,20 @@
           if (opts.onDelta) opts.onDelta(bestPartial);
           if (opts.onNotice) opts.onNotice('연결이 끊겨 받은 부분까지 저장했습니다');
           return bestPartial;
+        }
+
+        /* ①-b v1.2.7 — 스트림이 통째로 끊겼으면 같은 모델로 단발(비스트리밍) 호출을 먼저 시도합니다.
+           무료 모델이 긴 답변을 스트리밍하다 끊기는 경우가 잦아, 짧은 단발 요청이 더 안정적입니다. */
+        if (isNet && !useNonStream) {
+          useNonStream = true;
+          nonStreamTried = true;
+          attempt = 0;
+          netAttempt = 0;
+          if (opts.onNotice) opts.onNotice('연결이 끊겨 단발(비스트리밍) 호출로 다시 시도...');
+          if (opts.onReset) opts.onReset();
+          if (fallbackSwitchDelay > 0) await sleep(Math.min(fallbackSwitchDelay, 250), opts.signal);
+          if (opts.signal && opts.signal.aborted) throw abortErr();
+          continue;
         }
 
         const retriableStatus = st === 429 || st === 502 || st === 503 || st === 504;
@@ -1485,6 +1514,8 @@
             switchedAny = true;
             attempt = 0;
             netAttempt = 0;
+            /* 한 번 끊긴 뒤에는 대체 모델도 단발 호출로 받아 끊김을 피합니다. */
+            if (nonStreamTried) useNonStream = true;
             continue;
           }
         }
@@ -1517,6 +1548,78 @@
         throw e;
       }
     }
+  }
+
+  /* v1.2.7 — 스트림이 끊길 때 쓰는 단발(비스트리밍) 호출.
+     긴 코드 생성도 한 번에 JSON으로 받아 끊김 위험을 줄입니다. */
+  async function chatOnce(opts) {
+    const base = opts.base, key = opts.key, model = opts.model, messages = opts.messages;
+    const signal = opts.signal;
+    const url = chatUrl(base);
+    const headers = { 'Content-Type': 'application/json' };
+    if (key) headers.Authorization = 'Bearer ' + key;
+    const body = { model: model, messages: messages, stream: false };
+    if (opts.temperature != null) body.temperature = opts.temperature;
+
+    let res;
+    try {
+      res = await fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: signal });
+    } catch (e) {
+      if (isAbort(e) || (signal && signal.aborted)) throw abortErr();
+      throw ApiError('network', '서버에 연결하지 못했습니다.', String(e && e.message || e));
+    }
+
+    if (!res.ok) {
+      const detail = await safeText(res);
+      const retryAfter = Number(res.headers.get('retry-after')) || 0;
+      if (res.status === 400 && body.temperature != null && /temperature|stream|unsupported/i.test(detail)) {
+        return chatOnce(Object.assign({}, opts, { temperature: null }));
+      }
+      const err = httpError(res.status, detail);
+      err.retryAfter = retryAfter ? retryAfter * 1000 : 0;
+      throw err;
+    }
+
+    let data;
+    try { data = await res.json(); } catch (e) {
+      if (isAbort(e) || (signal && signal.aborted)) throw abortErr();
+      throw ApiError('network', '응답을 읽는 중 연결이 끊겼습니다.', String(e && e.message || e));
+    }
+    const text = extractText(data);
+    if (!text.trim()) throw ApiError('http', '응답에 텍스트가 없습니다.', JSON.stringify(data).slice(0, 600), res.status);
+    if (opts.onDelta) opts.onDelta(text);
+    return text;
+  }
+
+  /* v1.2.7 — 스트림이 모두 막힌 단계(3단계·4-3)를 단발 호출로 모델을 바꿔 가며 한 번 더 살립니다.
+     "Failed to fetch"·429·503이 나도 최대 4개 모델을 순서대로 시도합니다. */
+  async function chatOnceChain(opts) {
+    const chain = [String(opts.model || '').trim()]
+      .concat(fallbackCandidates(opts.model, []).slice(0, 3))
+      .filter(function (m, i, arr) { return m && arr.indexOf(m) === i; });
+    if (!chain.length) throw ApiError('http', 'AI 모델이 지정되지 않았습니다.', '', 0);
+    let lastErr = null;
+    for (let i = 0; i < chain.length; i++) {
+      if (opts.signal && opts.signal.aborted) throw abortErr();
+      try {
+        if (opts.onNotice) opts.onNotice(i === 0
+          ? '단발(비스트리밍) 호출로 다시 시도...'
+          : '다른 무료 모델로 재시도 ' + (i + 1) + '/' + chain.length + '...');
+        const t = await chatOnce({
+          base: opts.base, key: opts.key, model: chain[i],
+          messages: opts.messages, signal: opts.signal, temperature: opts.temperature
+        });
+        if (t && t.trim()) return t;
+        lastErr = ApiError('http', '빈 응답을 받았습니다.', '', 0);
+      } catch (e) {
+        if (isAbort(e)) throw e;
+        lastErr = e;
+      }
+      if (i < chain.length - 1) {
+        try { await sleep(i === 0 ? 900 : 1400, opts.signal); } catch (e) { throw abortErr(); }
+      }
+    }
+    throw lastErr || ApiError('network', '모든 무료 모델에서 응답을 받지 못했습니다.', '');
   }
 
   async function streamOnce(opts) {
@@ -1630,7 +1733,7 @@
     if (D.mode === 'reverse') return reverseProposalMessages(p);
     const sys = withPersona(p.prompt, p) + '\n\n[지금 할 일]\n당신은 \'' + p.name + '\'입니다. 다른 AI의 제안을 보지 못한 상태에서 주제에 대한 독립 제안서를 작성하세요.\n\n' +
       '[형식]\n첫 줄: 제안명: (12자 이내)\n본문: 5~7문장. ①핵심 아이디어 ②실행 방식 ③기대 효과 ④주의할 점 순서로.\n\n' +
-      '[규칙]\n- 한국어로만, 자연스러운 문장으로 씁니다.\n- 목록, 소제목, 이모지 없이 문단으로 씁니다.\n- 다른 참여자를 언급하지 않습니다.\n- 인사말 없이 바로 제안서를 씁니다.';
+      '[규칙]\n- 한국어로만, 친구에게 설명하듯 자연스러운 해요체로 씁니다.\n- 목록, 소제목, 이모지 없이 문단으로 씁니다.\n- 다른 참여자를 언급하지 않습니다.\n- 인사말 없이 바로 제안서를 씁니다.';
     const user = '[토론 주제]\n' + D.topic + '\n\n[내 역할]\n' + p.role + userNotesBlock() + '\n\n지금 독립 제안서를 작성하세요.';
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
   }
@@ -1641,7 +1744,7 @@
       '당신은 \'' + p.name + '\'으로서 분석가 역할을 맡았습니다. 다른 AI의 분석을 보지 못한 상태에서, 아래 대상 앱·서비스를 뜯어보듯 분석하세요.\n' +
       '첨부된 코드·텍스트가 있으면 그 구조를 근거로 삼고, 없으면 사용자가 적은 특징과 일반적인 구조로 판단하되 추측은 추측이라고 밝힙니다.\n\n' +
       '[형식]\n첫 줄: 제안명: (16자 이내)\n본문: 6~9문장. ①화면·정보 구조 ②핵심 기능 ③이 대상의 강점 ④약점·위험 ⑤오마주 포인트(살릴 것 / 버릴 것) 순서로.\n\n' +
-      '[규칙]\n- 한국어 문단으로 씁니다. 목록·소제목·이모지 없이.\n- 없는 사실을 지어내지 않습니다. 모르면 "확인 필요"라고 씁니다.\n- 다른 참여자를 언급하지 않습니다. 인사말 없이 바로.';
+      '[규칙]\n- 한국어 문단으로, 옆에서 같이 고민해 주는 사람처럼 자연스러운 해요체로 씁니다. 목록·소제목·이모지 없이.\n- 없는 사실을 지어내지 않습니다. 모르면 "확인 필요"라고 씁니다.\n- 다른 참여자를 언급하지 않습니다. 인사말 없이 바로.';
     const user = '[역설계 · 벤치마킹 브리프]\n' + reverseBriefBlock() +
       '\n\n[내 역할]\n' + p.role + userNotesBlock() +
       '\n\n지금 위 대상의 구조·기능·장단점을 분석하고 오마주 포인트를 정리하세요.';
@@ -1658,16 +1761,18 @@
 
     const sys = withPersona(ai.prompt, ai) + '\n\n[지금 할 일]\n1단계에서 나온 모든 ' + (reverse ? '분석' : '안') + '을 읽고, 단순히 점수를 매기는 데 그치지 않고 "장점은 더 살리고 단점·위험은 없애는" 구체적인 개선안을 주고받습니다.\n\n' +
       '[출력 형식 — 정확히 지켜 주세요]\n' +
-      '[' + ok[0].label + '] 장점: ... / 허점: ... / 보강: ...\n' +
-      (ok[1] ? '[' + ok[1].label + '] 장점: ... / 허점: ... / 보강: ...\n' : '') +
-      '...\n[내 추천] (' + labels + ' 중 하나) — 이유 2문장, 그리고 다른 안에서 합칠 장점 1가지\n\n' +
+      '[' + ok[0].label + '] (이 안을 낸 상대 이름을 부르며) 오, 여긴 좋네요 → 다만 이 부분이 걸려요 → 이렇게 보완하면 어떨까요? (구체적인 보강 1가지)\n' +
+      (ok[1] ? '[' + ok[1].label + '] (상대 이름) 좋았던 점 → 아쉬운 점 → 이렇게 바꿔 보면 어떨까요?\n' : '') +
+      '...\n[내 추천] (' + labels + ' 중 하나) — 왜 끌렸는지 1~2문장, 그리고 다른 안에서 합칠 장점 1가지\n\n' +
       '[규칙]\n- 모든 안(' + labels + ')을 하나씩 다룹니다.\n' +
-      '- 장점과 허점은 각각 한 문장으로, 구체적으로.\n' +
+      '- 각 안마다 장점·아쉬운 점·보강이 모두 들어가게, 친구와 이야기하듯 자연스럽게 이어서 씁니다. "장점:", "허점:" 같은 딱딱한 표제어 대신 대화로 쓰세요.\n' +
+      '- 상대 이름을 자연스럽게 부르고, 맞장구("오, 그건 정말 좋네요")나 부드러운 대안("여기는 이렇게 하면 어때요?")을 꼭 넣습니다.\n' +
+      '- 장점과 아쉬운 점은 각각 한 문장으로, 구체적으로.\n' +
       '- 보강은 ' + (reverse
         ? '그 분석의 오마주 포인트를 내 앱에 어떻게 살릴지, 무엇을 버릴지 실제로 바꿀 수 있는 한 문장으로 씁니다.'
         : '그 안의 장점을 어떻게 더 키우고 허점·위험을 무엇으로 없앨지를 실제로 바꿀 수 있는 한 문장으로 씁니다(예: "주 1회 30분 회고를 넣어 실행 점검을 보완").') + '\n' +
       '- 추천은 반드시 ' + labels + ' 중 하나를 고르고, 왜 그런지와 함께 다른 안에서 합칠 장점을 씁니다.\n' +
-      '- 한국어, 전체 15문장 이내. 인사말 없이 바로.';
+      '- 한국어, 전체 18문장 이내. 인사말 없이 바로.';
 
     const user = (reverse
       ? '[역설계 · 벤치마킹 브리프]\n' + reverseBriefBlock() + '\n\n[1단계 분석]\n' + list
@@ -1686,14 +1791,14 @@
   function synthFormat(ok, votesLine) {
     return '[출력 형식 — 아래 소제목을 순서대로, 글자까지 그대로 쓰세요]\n' +
       '## 🌱 아주 쉬운 설명\n' +
-      '어려운 기술 용어를 쓰지 말고, 어느 나이대나 한 번에 이해할 수 있게 3~5문장으로 씁니다. 반드시 ① 무엇을 만들었는지 ② 왜 좋은지 ③ 어떻게 쓰는지가 모두 들어가야 합니다. 비유를 하나 섞어도 좋습니다.\n\n' +
+      '어려운 기술 용어를 쓰지 말고, 어느 나이대나 한 번에 이해할 수 있게 3~5문장으로 씁니다. 반드시 ① 무엇을 만들었는지 ② 왜 좋은지 ③ 어떻게 쓰는지가 모두 들어가야 합니다. 비유를 하나 섞어도 좋고, "이렇게 쓰시면 돼요"처럼 사용자에게 직접 말하듯 다정한 해요체로 씁니다.\n\n' +
       '## 📊 각 안 비교표\n' +
       '| 안 | AI · 제안 | 강점 | 약점 | 보강 아이디어 | 추천 수 |\n' +
       '|---|---|---|---|---|---|\n' +
       '| ' + ok[0].label + ' | (AI · 제안명) | ... | ... | ... | n표 |\n' +
       '...\n\n' +
       '## 🏆 최종 선정\n' +
-      '**선정: (' + ok.map(function (p) { return p.label; }).join(' / ') + ' 중 하나)** — 선정 이유 2문장, 그리고 어떤 안의 어떤 장점을 합칠지 한 문장.\n\n' +
+      '**선정: (' + ok.map(function (p) { return p.label; }).join(' / ') + ' 중 하나)** — 왜 이 안을 골랐는지 친구에게 설명하듯 2문장, 그리고 어떤 AI의 어떤 장점을 합칠지 한 문장.\n\n' +
       '## 🛠️ 장점 보강 · 단점 제거 설계안\n' +
       '### 최종 설계: (이름)\n' +
       '**한 줄 요약**: ...\n' +
@@ -1708,27 +1813,36 @@
       '[규칙]\n- 비교표의 모든 칸을 채웁니다.\n- 추천 수는 아래 집계를 그대로 씁니다: ' + votesLine + '\n' +
       '- 통합 결과물은 각 안의 장점을 실제로 합치고 단점을 없애는 새 설계로 씁니다. 단순 나열이 아닙니다.\n' +
       '- 🌱 아주 쉬운 설명은 반드시 맨 처음에 옵니다.\n' +
-      '- 문장은 부드러운 회의체(~해요)로 씁니다. 딱딱한 보고서 말투 대신, 옆에서 설명해 주는 사람처럼 편하게.\n' +
+      '- 문장은 옆에서 같이 이야기해 주는 사람처럼 자연스럽고 다정한 해요체(~해요)로 씁니다. "~한다", "~이다", "첫째로 …은" 같은 보고서 말투는 쓰지 않습니다.\n' +
+      '- AI들의 이름을 자연스럽게 부르며, 누구의 어떤 생각을 살렸는지 이야기하듯 풀어 줍니다.\n' +
       '- 한국어로만 씁니다.';
   }
 
   function synthesisMessages() {
-    const ok = D.proposals.filter(function (p) { return p.text; });
-    const crits = D.critiques.filter(function (c) { return c.text; });
+    const allOk = D.proposals.filter(function (p) { return p.text; });
+    const allCrits = D.critiques.filter(function (c) { return c.text; });
     const votesLine = Object.keys(D.votes).filter(function (k) { return D.votes[k] > 0; })
       .map(function (k) { return k + ' ' + D.votes[k] + '표'; }).join(', ') || '집계 없음';
 
-    /* 무료 모델이 감당할 수 있게 제안은 560자, 비평은 280자까지만 넘깁니다 (v1.2.4) */
+    /* v1.2.7 — 무료 모델 입력 과부하를 막게 핵심만 압축합니다.
+       제안은 8개(추천 많은 순), 비평은 최근 12개까지만 넘기고 420·220자로 줄입니다. */
+    const ok = allOk.slice().sort(function (a, b) {
+      return (D.votes[b.label] || 0) - (D.votes[a.label] || 0);
+    }).slice(0, 8);
+    const crits = allCrits.length > 12 ? allCrits.slice(-12) : allCrits;
+    const skipped = (allOk.length > ok.length ? ' (그 외 ' + (allOk.length - ok.length) + '개 안은 표에만)' : '');
+    const skippedCrit = (allCrits.length > crits.length ? '\n(그 외 ' + (allCrits.length - crits.length) + '개 비평은 최신 순으로 생략)' : '');
+
     const proposalText = ok.map(function (p) {
-      return p.label + ' · ' + p.name + ' (' + p.role + ') — ' + p.title + '\n' + clip(p.text, 560);
-    }).join('\n\n');
+      return p.label + ' · ' + p.name + ' (' + p.role + ') — ' + p.title + '\n' + clip(p.text, 420);
+    }).join('\n\n') + skipped;
 
     const critText = crits.map(function (c) {
-      return '[2단계 ' + c.round + 'R] ' + c.name + ': ' + clip(c.text, 280);
-    }).join('\n');
+      return '[2단계 ' + c.round + 'R] ' + c.name + ': ' + clip(c.text, 220);
+    }).join('\n') + skippedCrit;
 
     const reverse = D.mode === 'reverse';
-    const sys = JUDGE_PROMPT + '\n\n' + VOICE_RULE + '\n\n' + (reverse ? synthFormatReverse(ok, votesLine) : synthFormat(ok, votesLine));
+    const sys = JUDGE_PROMPT + '\n\n' + VOICE_RULE + '\n\n' + (reverse ? synthFormatReverse(allOk, votesLine) : synthFormat(allOk, votesLine));
 
     const brief = reverse
       ? '[역설계 · 벤치마킹 브리프]\n' + reverseBriefBlock()
@@ -1748,7 +1862,7 @@
   function synthFormatReverse(ok, votesLine) {
     return '[출력 형식 — 아래 소제목을 순서대로, 글자까지 그대로 쓰세요]\n' +
       '## 🌱 아주 쉬운 설명\n' +
-      '어려운 기술 용어를 쓰지 말고, 어느 나이대나 한 번에 이해할 수 있게 3~5문장으로 씁니다. 반드시 ① 어떤 앱을 어떻게 벤치마킹했는지 ② 내 앱에서 무엇이 달라지는지 ③ 어떻게 쓰면 되는지가 모두 들어가야 합니다.\n\n' +
+      '어려운 기술 용어를 쓰지 말고, 어느 나이대나 한 번에 이해할 수 있게 3~5문장으로 씁니다. 반드시 ① 어떤 앱을 어떻게 벤치마킹했는지 ② 내 앱에서 무엇이 달라지는지 ③ 어떻게 쓰면 되는지가 모두 들어가야 합니다. "이렇게 쓰시면 돼요"처럼 사용자에게 직접 말하듯 다정한 해요체로 씁니다.\n\n' +
       '## 📊 벤치마킹 비교표\n' +
       '| 안 | AI · 분석 | 살릴 강점 | 버릴 약점 | 오마주 적용 | 추천 수 |\n' +
       '|---|---|---|---|---|---|\n' +
@@ -1770,7 +1884,8 @@
       '[규칙]\n- 비교표의 모든 칸을 채웁니다.\n- 추천 수는 아래 집계를 그대로 씁니다: ' + votesLine + '\n' +
       '- 남의 앱을 복제하지 않습니다. 구조·발상만 참고하고 이름·로고·문구·디자인은 새로 만든 내 앱으로 씁니다.\n' +
       '- 🌱 아주 쉬운 설명은 반드시 맨 처음에 옵니다.\n' +
-      '- 문장은 부드러운 회의체(~해요)로 씁니다. 딱딱한 보고서 말투 대신, 옆에서 설명해 주는 사람처럼 편하게.\n' +
+      '- 문장은 옆에서 같이 이야기해 주는 사람처럼 자연스럽고 다정한 해요체(~해요)로 씁니다. "~한다", "~이다", "첫째로 …은" 같은 보고서 말투는 쓰지 않습니다.\n' +
+      '- AI들의 이름을 자연스럽게 부르며, 누구의 어떤 분석을 살렸는지 이야기하듯 풀어 줍니다.\n' +
       '- 한국어로만 씁니다.';
   }
 
@@ -1780,7 +1895,7 @@
     const votesLine = Object.keys(D.votes).filter(function (k) { return D.votes[k] > 0; })
       .map(function (k) { return k + ' ' + D.votes[k] + '표'; }).join(', ') || '집계 없음';
     const sys = JUDGE_PROMPT + '\n\n' + VOICE_RULE + '\n\n' + (D.mode === 'reverse' ? synthFormatReverse(ok, votesLine) : synthFormat(ok, votesLine)) +
-      '\n\n[지금 할 일]\n아래 [기존 결론]은 이미 완성된 결론입니다. 사용자가 새 의견을 보탰습니다. 기존 결론의 좋은 부분은 유지하되 [사용자 의견 - 최우선 반영]을 반영해 같은 형식으로 결론 전체를 다시 작성하세요. 특히 🌱 아주 쉬운 설명과 🚀 바로 실행 (HTML)을 새 의견에 맞게 고칩니다.';
+      '\n\n[지금 할 일]\n아래 [기존 결론]은 이미 완성된 결론입니다. 사용자가 새 의견을 보탰습니다. 기존 결론의 좋은 부분은 유지하되 [사용자 의견 - 최우선 반영]을 반영해 같은 형식으로 결론 전체를 다시 작성하세요. 특히 🌱 아주 쉬운 설명과 🚀 바로 실행 (HTML)을 새 의견에 맞게 고칩니다. 친구에게 다시 설명해 주듯 "네, 그 부분은 이렇게 바꿨어요" 하는 자연스러운 해요체로, 이전에 살린 AI들의 장점을 누구 덕분인지 이름을 부르며 이어 줍니다.';
     const user = (D.mode === 'reverse' ? '[역설계 · 벤치마킹 브리프]\n' + reverseBriefBlock() : '[토론 주제]\n' + D.topic) +
       '\n\n[기존 결론]\n' + clip(String(D.result ? D.result.raw : ''), 9000) +
       userNotesBlock() +
@@ -2496,8 +2611,31 @@
         renderActions();
         return;
       }
-      slot.innerHTML = '';
-      showFatal(e);
+      /* v1.2.7 — 스트림이 끊기거나 "Failed to fetch"가 나도 단발 호출·다른 무료 모델로 한 번 더 시도합니다. */
+      try {
+        const judgeAI = D.ais.find(function (a) { return a.id === D.judge.presetId; }) || D.ais[0];
+        const cfg = cfgFor(judgeAI);
+        updateRunStatus('3단계 · 최종 정리', '연결이 끊겨 단발 호출로 다시 시도합니다');
+        const t = await chatOnceChain({
+          base: cfg.base, key: cfg.key, model: cfg.model,
+          messages: synthesisMessages(), signal: D.abort.signal, temperature: 0.3,
+          onNotice: function (msg) { updateRunStatus('3단계 · 최종 정리', msg); }
+        });
+        full = t;
+        if (body) body.textContent = t;
+        finalizeResult(t);
+        return;
+      } catch (e2) {
+        if (isAbort(e2) || D.stopped) {
+          slot.innerHTML = '<div class="synth-live stopped"><div class="synth-live-head">중지되었습니다</div><p class="hint">‘결론 도출’을 누르면 다시 정리합니다.</p></div>';
+          D.status = 'stopped';
+          refreshRunStatus();
+          renderActions();
+          return;
+        }
+        slot.innerHTML = '';
+        showFatal(friendlyNetError(e2));
+      }
     }
   }
 
@@ -2511,30 +2649,43 @@
     updateProgress();
     refreshRunStatus();
     $('#btn-stop-top').disabled = true;
+
+    /* 내 의견 반영 표시: 다듬은 경우 모두 반영, 일반 결론은 결론을 만들기 전에 들어온 의견까지 반영 */
+    if (D.notes && D.notes.length) {
+      let anyApplied = false;
+      D.notes.forEach(function (n) {
+        if (opts.refine) { n.applied = true; anyApplied = true; }
+        else if (!D.synthStartedAt || n.ts <= D.synthStartedAt) { n.applied = true; anyApplied = true; }
+      });
+      if (anyApplied) D.notesAppliedAt = Date.now();
+    }
+
     $('#result-slot').innerHTML = buildResultCard(text, D.votes, {
       count: D.proposals.filter(function (p) { return p.text; }).length,
       rounds: D.rounds,
       demo: D.demo,
       judge: D.judge,
-      code: !!(D.code && D.code.status === 'done')
+      code: !!(D.code && D.code.status === 'done'),
+      appliedAt: D.notesAppliedAt || 0
     });
     el_resultHooks();
-
-    /* 내 의견 반영 표시: 다듬은 경우 모두 반영, 일반 결론은 결론을 만들기 전에 들어온 의견까지 반영 */
-    if (D.notes && D.notes.length) {
-      D.notes.forEach(function (n) {
-        if (opts.refine) n.applied = true;
-        else if (!D.synthStartedAt || n.ts <= D.synthStartedAt) n.applied = true;
-      });
-      renderNoteTimeline();
-    }
+    if (D.notes && D.notes.length) renderNoteTimeline();
 
     renderActions();
     saveHistory();
     toast(opts.refine ? '내 의견을 반영해 결론을 다시 다듬었습니다' : '토론이 끝났습니다 · 기록에 저장했습니다');
 
-    /* v1.2.5 — 결론 후 코드 완성 자동 이어가기 */
-    if (D.codeAuto && !opts.noAutoCode && !(D.code && D.code.status === 'running')) {
+    /* 진행 중에 보탠 의견이 있으면 결론이 나온 즉시 자동으로 다시 고칩니다. */
+    if (D.pendingRefine && !opts.refine) {
+      D.pendingRefine = false;
+      setTimeout(function () {
+        if (!D || D.status !== 'done' || !D.result) return;
+        if (D.notes.some(function (n) { return n.text; })) refineWithNotes({ auto: true });
+      }, 1200);
+    }
+
+    /* v1.2.5 — 결론 후 코드 완성 자동 이어가기 (의견 반영 재생성은 scheduleCodeRefresh가 맡습니다) */
+    if (D.codeAuto && !opts.noAutoCode && !opts.refine && !(D.code && D.code.status === 'running')) {
       setTimeout(function () {
         if (!D || D.status !== 'done') return;
         runCodeStage();
@@ -2612,6 +2763,16 @@
     '</div>';
   }
 
+  /* v1.2.7 — 결과 카드 상·하단의 🔄 새로고침(의견 반영 수정) */
+  function refreshCtaHTML(where) {
+    return '<div class="refresh-cta ' + (where || 'top') + '">' +
+      '<button type="button" class="btn refresh-btn" data-res="refresh">' +
+        '<span aria-hidden="true">🔄</span> 새로고침 · 의견 반영해 다시 고치기' +
+      '</button>' +
+      '<span class="refresh-hint">입력창에 쓰던 글까지 모아 결론·설계·코드를 바로 다시 만듭니다</span>' +
+    '</div>';
+  }
+
   function buildResultCard(raw, votes, meta) {
     const secs = splitSections(raw);
     const list = secs.length ? secs : [{ title: '', body: raw }];
@@ -2663,12 +2824,15 @@
     return '<section class="result-card">' +
       '<header class="result-head">' +
         '<span class="rh-avatar">⚖️</span>' +
-        '<div><h3>최종 결과</h3><p>' + (meta.count || 0) + '개 안 · 비평 ' + (meta.rounds || 0) + '라운드 · 심사 ' + esc(meta.judge ? meta.judge.via : '') + (meta.demo ? ' · 데모' : '') + '</p></div>' +
+        '<div><h3>최종 결과</h3><p>' + (meta.count || 0) + '개 안 · 비평 ' + (meta.rounds || 0) + '라운드 · 심사 ' + esc(meta.judge ? meta.judge.via : '') + (meta.demo ? ' · 데모' : '') +
+          (meta.appliedAt ? ' · <b class="result-applied">✅ 최신 의견 반영 완료</b>' : '') + '</p></div>' +
         '<span class="pill">3단계</span>' +
       '</header>' +
       runCtaHTML('top') +
+      refreshCtaHTML('top') +
       '<div class="result-body">' + body + '</div>' +
       runCtaHTML('bottom') +
+      refreshCtaHTML('bottom') +
       codeCtaHTML(meta) +
       '<footer class="result-foot">' +
         '<button type="button" class="btn pv-main" data-res="preview"><svg viewBox="0 0 24 24"><path d="M9 3h6M10.2 3v5.1L5.6 17a2.2 2.2 0 0 0 2 3.2h8.8a2.2 2.2 0 0 0 2-3.2l-4.6-8.9V3"/><path d="M7.3 14.4h9.4"/></svg> 🧪 미리보기 테스트</button>' +
@@ -3152,11 +3316,22 @@
     return st >= 3 ? '3단계 중' : st + '단계 중';
   }
 
-  function noteCardHTML(n) {
-    return '<article class="note-card" data-note="' + esc(n.id || '') + '">' +
+  /* v1.2.7 — 의견을 다시 고치거나 지우기 쉽게 */
+  let editingNoteId = null;
+
+  function noteCardHTML(n, opts) {
+    const editable = !!(opts && opts.interactive);
+    const id = esc(n.id || '');
+    return '<article class="note-card' + (editable && editingNoteId === n.id ? ' editing' : '') + '" data-note="' + id + '">' +
       '<div class="note-head"><span aria-hidden="true">🙋</span><b>내 의견</b>' +
         '<span class="note-when">' + esc(noteStageLabel(n)) + (n.ts ? ' · ' + fmtTime(n.ts) : '') + '</span>' +
-        (n.applied ? '<span class="note-ok">반영됨</span>' : '') +
+        (n.applied ? '<span class="note-ok">✅ 반영 완료</span>' : '') +
+        (editable
+          ? '<span class="note-tools">' +
+              '<button type="button" class="note-tool" data-note-edit="' + id + '" aria-label="이 의견 고치기" title="고치기">✏️</button>' +
+              '<button type="button" class="note-tool" data-note-del="' + id + '" aria-label="이 의견 지우기" title="지우기">✕</button>' +
+            '</span>'
+          : '') +
       '</div>' +
       '<p>' + esc(n.text) + '</p>' +
     '</article>';
@@ -3166,14 +3341,54 @@
     const box = $('#note-timeline');
     if (!box) return;
     const notes = (D && D.notes) ? D.notes : [];
-    if (!notes.length) { box.hidden = true; box.innerHTML = ''; return; }
+    if (!notes.length) { box.hidden = true; box.innerHTML = ''; renderOpinionApplied(); return; }
     box.hidden = false;
     const canRefine = !!(D && D.result && D.status === 'done');
+    const applied = !!(D && D.notesAppliedAt && D.status === 'done');
     box.innerHTML =
       '<div class="note-tl-head"><b>🙋 내가 보탠 의견 <span class="n">' + notes.length + '</span></b>' +
-      (canRefine ? '<button type="button" class="linkbtn" data-res="refine">🔄 결론 다시 다듬기</button>' : '') +
+      (applied ? '<span class="note-applied">✅ 최신 의견 반영 완료</span>' : '') +
+      (canRefine ? '<button type="button" class="linkbtn" data-res="refine">🔄 반영해서 다시 고치기</button>' : '') +
       '</div>' +
-      notes.map(noteCardHTML).join('');
+      notes.map(function (n) { return noteCardHTML(n, { interactive: true }); }).join('');
+    renderOpinionApplied();
+  }
+
+  function renderOpinionApplied() {
+    const el = $('#opinion-applied');
+    if (!el) return;
+    const on = !!(D && D.notesAppliedAt && D.status === 'done' && D.notes && D.notes.length);
+    el.hidden = !on;
+    el.textContent = on ? '✅ 최신 의견 반영 완료 · ' + fmtTime(D.notesAppliedAt) : '';
+  }
+
+  function findNote(id) {
+    return (D && D.notes) ? D.notes.find(function (n) { return n.id === id; }) : null;
+  }
+
+  function editNote(id) {
+    const n = findNote(id);
+    if (!n) return;
+    editingNoteId = id;
+    const el = $('#opinion-input');
+    if (el) { el.value = n.text; }
+    renderNoteTimeline();
+    focusOpinion();
+    toast('의견을 고친 뒤 ‘반영하기’를 누르면 바로 다시 고칩니다');
+  }
+
+  function deleteNote(id) {
+    if (!D || !D.notes) return;
+    const idx = D.notes.findIndex(function (n) { return n.id === id; });
+    if (idx < 0) return;
+    const [gone] = D.notes.splice(idx, 1);
+    if (editingNoteId === id) editingNoteId = null;
+    if (gone && gone.applied) {
+      D.notesAppliedAt = D.notes.length ? D.notesAppliedAt : 0;
+    }
+    saveHistory();
+    renderNoteTimeline();
+    toast('의견을 지웠습니다 · 🔄 새로고침으로 다시 반영할 수 있어요');
   }
 
   function addUserNote(text) {
@@ -3202,19 +3417,146 @@
     const modal = $('#modal-opinion');
     const inModal = !!(modal && !modal.hidden);
     const el = inModal ? $('#opinion-modal-input') : $('#opinion-input');
-    const n = addUserNote(el ? el.value : '');
+    const raw = String(el ? el.value : '').trim();
+
+    /* 고치던 의견이면 새로 쌓지 않고 그 의견을 바꿉니다. */
+    if (editingNoteId) {
+      const n = findNote(editingNoteId);
+      if (!n) { editingNoteId = null; return submitOpinion(); }
+      if (!raw) { toast('의견을 적어 주세요'); if (el) { try { el.focus(); } catch (e) { } } return; }
+      n.text = clip(raw, 500);
+      n.ts = Date.now();
+      n.applied = false;
+      editingNoteId = null;
+      if (el) el.value = '';
+      if (inModal) closeOpinionModal();
+      saveHistory();
+      renderNoteTimeline();
+      if (D && D.status === 'done' && D.result) {
+        toast('의견을 고쳤습니다 · 결론·설계·코드에 다시 반영합니다');
+        refineWithNotes({ refresh: true });
+      } else {
+        toast('의견을 고쳤습니다 · 다음 단계부터 최우선 반영됩니다');
+      }
+      return;
+    }
+
+    const n = addUserNote(raw);
     if (!n) { if (el) { try { el.focus(); } catch (e) { } } return; }
     if (el) el.value = '';
     if (inModal) closeOpinionModal();
     if (!D) return;
     if (D.status === 'done') {
-      toast('의견을 반영해 결론을 다시 다듬습니다');
-      refineWithNotes();
+      toast('의견을 반영해 결론·설계·코드를 바로 다시 고칩니다');
+      refineWithNotes({ refresh: true });
     } else if (D.status === 'synthesizing') {
-      toast('의견을 저장했습니다 · 결론이 나온 뒤 🔄로 반영할 수 있어요');
+      D.pendingRefine = true;
+      toast('의견을 저장했습니다 · 결론이 나오는 즉시 반영해 다시 고칩니다');
+      renderActions();
     } else {
       toast('의견을 저장했습니다 · 남은 단계부터 최우선 반영됩니다');
     }
+  }
+
+  /* 입력창에 아직 ‘반영하기’를 안 누른 글까지 의견으로 담습니다. */
+  function pullPendingOpinion() {
+    const modal = $('#modal-opinion');
+    const inModal = !!(modal && !modal.hidden);
+    const el = inModal ? $('#opinion-modal-input') : $('#opinion-input');
+    if (!el) return null;
+    const t = String(el.value || '').trim();
+    if (!t) { if (editingNoteId) { editingNoteId = null; renderNoteTimeline(); } return null; }
+    /* 고치던 의견이면 새 의견을 쌓지 않고 그 의견을 갱신합니다. */
+    if (editingNoteId) {
+      const n = findNote(editingNoteId);
+      editingNoteId = null;
+      if (n) {
+        n.text = clip(t, 500);
+        n.ts = Date.now();
+        n.applied = false;
+        el.value = '';
+        if (inModal) closeOpinionModal();
+        saveHistory();
+        renderNoteTimeline();
+        return n;
+      }
+    }
+    const n = addUserNote(t);
+    if (n) {
+      el.value = '';
+      if (inModal) closeOpinionModal();
+    }
+    return n;
+  }
+
+  /* 🔄 새로고침이 무엇을 할지 정하는 순수 판단 (테스트 대상) */
+  function opinionRefreshPlan(d, hasPending) {
+    if (!d) return 'start';
+    const has = !!(hasPending || (d.notes && d.notes.some(function (n) { return n.text; })));
+    if (!has) return 'need-note';
+    if (d.status === 'running' || d.status === 'synthesizing') return 'queue';
+    if (!d.result) {
+      const ok = (d.proposals || []).filter(function (p) { return p.text; });
+      return ok.length >= 2 ? 'synthesize' : 'need-proposals';
+    }
+    return 'refine';
+  }
+
+  /* 🔄 새로고침 (의견 반영 수정) — 입력창 글까지 모아 결론·설계·코드를 다시 만듭니다. */
+  function refreshWithNotes() {
+    if (openSheetId === '#sheet-detail') {
+      toast('저장된 기록은 그대로 둡니다 · ‘이 주제로 다시’를 눌러 새 토론에서 반영해 주세요');
+      return;
+    }
+    if (!D) { toast('토론을 먼저 시작해 주세요'); focusOpinion(); return; }
+    const pending = pullPendingOpinion();
+    const plan = opinionRefreshPlan(D, !!(pending && pending.text));
+
+    if (plan === 'need-note') {
+      toast('먼저 의견을 적어 주세요 · 쓰던 글도 자동으로 담아 다시 고칩니다');
+      focusOpinion();
+      return;
+    }
+    if (plan === 'need-proposals') {
+      toast('제안이 2개 이상 모여야 의견을 반영해 결론을 만들 수 있습니다');
+      return;
+    }
+    if (plan === 'queue') {
+      D.pendingRefine = true;
+      saveHistory();
+      renderNoteTimeline();
+      renderActions();
+      toast(D.status === 'synthesizing'
+        ? '결론이 나오는 즉시 의견을 반영해 다시 고칩니다'
+        : '지금 단계가 끝나는 즉시 의견을 반영해 다시 고칩니다');
+      return;
+    }
+    if (plan === 'synthesize') {
+      toast('내 의견을 넣어 결론부터 다시 만듭니다');
+      runSynthesis();
+      return;
+    }
+
+    /* refine — 코드 4단계가 돌고 있으면 멈추고, 결론을 고친 뒤 코드까지 자동 재생성 */
+    if (D.code && D.code.status === 'running') {
+      abortCodeRun();
+      toast('진행 중이던 4단계를 멈추고 최신 의견으로 다시 만듭니다');
+    }
+    refineWithNotes({ refresh: true });
+  }
+
+  /* 4단계 카드의 🔄 — 결론은 그대로 두고 코드만 내 의견 반영해 다시 만듭니다. */
+  function refreshCodeOnly() {
+    if (!D) { toast('토론을 먼저 시작해 주세요'); return; }
+    if (!D.result) { toast('먼저 3단계 결론이 필요합니다'); return; }
+    pullPendingOpinion();
+    if (!D.notes.some(function (n) { return n.text; })) {
+      toast('반영할 의견이 없습니다 · 위 💬 입력창에 의견을 적어 주세요');
+      focusOpinion();
+      return;
+    }
+    if (D.code && D.code.status === 'running') abortCodeRun();
+    runCodeStage({ reason: 'notes' });
   }
 
   /* 모바일 WebView에서는 setTimeout 뒤 focus()가 사용자 제스처 만료로 먹히지 않을 수 있어
@@ -3259,12 +3601,15 @@
     if (!openSheetId) document.body.style.overflow = '';
   }
 
-  async function refineWithNotes() {
+  async function refineWithNotes(opts) {
+    opts = opts || {};
     if (!D || !D.result) { toast('아직 결론이 없습니다'); return; }
     if (D.status === 'synthesizing') { toast('결론을 만드는 중입니다 · 잠시 뒤 다시 눌러 주세요'); return; }
     const ok = D.proposals.filter(function (p) { return p.text; });
     if (ok.length < 2) { toast('제안이 2개 이상 있어야 다시 다듬을 수 있습니다'); return; }
     if (!D.notes.some(function (n) { return n.text; })) { toast('먼저 내 의견을 적어 주세요'); return; }
+    const hadCode = codeHasContent(D) || !!(D.code && D.code.status === 'running');
+    editingNoteId = null;
 
     D.stage = 3;
     D.status = 'synthesizing';
@@ -3305,20 +3650,57 @@
         });
       }
       finalizeResult(full, { refine: true });
+      if (hadCode) scheduleCodeRefresh();
     } catch (e) {
+      let err = e;
+      /* v1.2.7 — "Failed to fetch"·끊김·429면 단발 호출로 모델을 바꿔 가며 한 번 더 고칩니다. */
+      if (!isAbort(err) && !D.stopped) {
+        try {
+          const judgeAI = D.ais.find(function (a) { return a.id === D.judge.presetId; }) || D.ais[0];
+          const cfg = cfgFor(judgeAI);
+          updateRunStatus('3단계 · 의견 반영', '연결이 끊겨 단발 호출로 다시 시도합니다');
+          const t = await chatOnceChain({
+            base: cfg.base, key: cfg.key, model: cfg.model,
+            messages: refineMessages(), signal: D.abort.signal, temperature: 0.3,
+            onNotice: function (msg) { updateRunStatus('3단계 · 의견 반영', msg); }
+          });
+          finalizeResult(t, { refine: true });
+          if (hadCode) scheduleCodeRefresh();
+          return;
+        } catch (e2) {
+          err = e2;
+        }
+      }
       D.stopped = false;
       D.status = 'done';
       refreshRunStatus();
       renderActions();
       if (D.result) {
         slot.innerHTML = buildResultCard(D.result.raw, D.votes, {
-          count: ok.length, rounds: D.rounds, demo: D.demo, judge: D.judge
+          count: ok.length, rounds: D.rounds, demo: D.demo, judge: D.judge,
+          appliedAt: D.notesAppliedAt || 0
         });
         el_resultHooks();
       }
-      if (!isAbort(e)) toast('다시 다듬지 못했습니다: ' + (e.message || e));
+      if (!isAbort(err)) toast('다시 다듬지 못했습니다: ' + friendlyNetError(err).message);
       else toast('다시 다듬기를 멈쳤습니다 · 기존 결론은 그대로 있습니다');
     }
+  }
+
+  /* 의견을 반영한 뒤 4단계 코드를 자동으로 다시 만듭니다(이미 코드가 있던 경우). */
+  let codeRefreshTimer = null;
+  function scheduleCodeRefresh() {
+    if (!D) return;
+    D.pendingCodeRefresh = true;
+    setCodeBadge('🔄 의견 반영 대기');
+    clearTimeout(codeRefreshTimer);
+    codeRefreshTimer = setTimeout(function () {
+      if (!D || !D.pendingCodeRefresh) return;
+      if (D.status !== 'done') return;
+      D.pendingCodeRefresh = false;
+      if (D.code && D.code.status === 'running') return;
+      runCodeStage({ reason: 'notes' });
+    }, 1000);
   }
 
   /* 결과의 '지금 실행해 보기' — HTML 시안이 있으면 바로 실행, 없으면 만들어서 실행합니다. */
@@ -3349,6 +3731,29 @@
     if (!D) return null;
     if (!D.code) D.code = { status: 'idle', designs: [], reviews: [], final: null, error: '' };
     return D.code;
+  }
+
+  /* v1.2.7 — 같은 4단계가 겹쳐 돌지 않게 실행 번호를 붙입니다. 새로고침 때 이전 실행은 조용히 끝납니다. */
+  let codeRunSeq = 0;
+
+  /* 4-2 검증 동시 실행 수: 무료 OpenRouter는 429가 몰리지 않도록 2명까지만, 유료는 기존 3명 유지 */
+  function codeReviewConcurrency(base, total) {
+    const g = freeGuardFor(base);
+    const cap = g ? Math.min(2, g.concurrency) : BATCH;
+    return Math.max(1, Math.min(cap, total || cap));
+  }
+
+  function codeHasContent(d) {
+    const c = (d && d.code) || null;
+    if (!c) return false;
+    return !!((c.designs || []).some(function (x) { return x && x.html; }) || (c.final && (c.final.html || c.final.text)));
+  }
+
+  function codeDraftHtml() {
+    const c = D && D.code;
+    if (!c) return '';
+    const d = (c.designs || []).find(function (x) { return x && x.html; });
+    return d ? String(d.html || '') : '';
   }
 
   function codeCardHTML(i, ai, roleLine) {
@@ -3418,11 +3823,11 @@
 
   function codeDesignMessages(ai, which) {
     const sys = withPersona(ai.prompt, ai) + '\n\n[지금 할 일 — 4단계 코드 설계]\n' +
-      '당신은 3단계에서 합의된 설계안을 실제로 돌아가는 단일 HTML 파일로 만드는 프론트엔드 개발자입니다.\n' +
+      '당신은 3단계에서 합의된 설계안을 실제로 돌아가는 단일 HTML 파일로 만드는 프론트엔드 개발자입니다. 옆에서 같이 만드는 동료처럼 "여기는 이렇게 묶었어요" 하고 편하게 설명해 주세요.\n' +
       '[규칙]\n- 외부 라이브러리·이미지 파일 없이 HTML+CSS+JS 한 파일로 작성합니다.\n' +
       '- 한국어 UI, 모바일 360px 기준, 터치 버튼 높이 40px 이상.\n' +
       '- 예시 데이터를 넣어 처음 열자마자 실제로 조작되게 합니다.\n' +
-      '- 먼저 5~8줄로 구조·기능 명세·예외 처리를 적고, 그 아래에 ```html 코드 블록으로 전체 코드를 넣습니다.\n' +
+      '- 먼저 5~8줄로 구조·기능 명세·예외 처리를 다정한 해요체로 적고, 그 아래에 ```html 코드 블록으로 전체 코드를 넣습니다.\n' +
       (which === 0
         ? '- 당신은 전체 구조와 문구의 일관성을 책임집니다.\n'
         : '- 당신은 실행 구조와 예외 처리를 책임집니다. 상태를 한 곳에 모으고, 빈 입력·중복·연타·긴 입력을 막습니다.\n') +
@@ -3440,17 +3845,18 @@
     const sys = withPersona(ai.prompt, ai) + '\n\n[지금 할 일 — 4-2 교차 검증]\n' +
       '당신은 이번 토론에 함께 참여한 검증자입니다. 3단계에서 합의한 설계안과 두 개의 코드 초안을 대조해, 설계 의도에 맞게 구현됐는지·누락된 기능·오류·UX 문제를 찾아 주세요.\n' +
       '[출력 형식]\n' +
-      '· 설계 일치: (맞게 구현된 것 1~2가지)\n' +
-      '· 누락: (설계에 있는데 빠진 것)\n' +
-      '· 오류 위험: (문법·버튼 미작동·상태 꼬임·예외 처리)\n' +
-      '· UX: (모바일 레이아웃·문구·된돌리기)\n' +
-      '· 결론: (반드시 반영할 보완 1~2개)\n' +
-      '[규칙]\n- 8문장 이내. 한국어. 인사말 없이.\n- 설계에 없는 기능을 "누락"이라고 하지 않습니다.\n- 코드에 없는 것을 있는 것처럼 말하지 않습니다.';
-    const user = '[3단계 합의 설계안]\n' + clip(designBrief(), 4500) +
-      '\n\n[초안 A — ' + (d0.name || '설계자') + ']\n' + clip(String(d0.text || ''), 900) +
-      '\n```html\n' + clip(String(d0.html || ''), 2600) + '\n```' +
-      '\n\n[초안 B — ' + (d1.name || '설계자') + ']\n' + clip(String(d1.text || ''), 900) +
-      '\n```html\n' + clip(String(d1.html || ''), 2600) + '\n```' +
+      '짧게 인사한 뒤, 함께 만든 동료에게 말하듯 자연스러운 해요체로 이어서 씁니다.\n' +
+      '- "다들 수고했어요. 저는 Claude 초안부터 봤어요."처럼 시작\n' +
+      '- 설계와 맞게 잘된 점 1~2가지 (누구 초안인지 이름을 부르며)\n' +
+      '- 아쉬운 점: 설계에 있는데 빠진 것·오류 위험·UX 문제\n' +
+      '- "여기만 이렇게 고치면 좋겠어요" 하는 보완 1~2개\n' +
+      '[규칙]\n- 8문장 이내. 한국어. 딱딱한 보고서 말투 대신 대화로.\n- 설계에 없는 기능을 "누락"이라고 하지 않습니다.\n- 코드에 없는 것을 있는 것처럼 말하지 않습니다.';
+    const user = '[3단계 합의 설계안]\n' + clip(designBrief(), 3000) +
+      '\n\n[초안 A — ' + (d0.name || '설계자') + ']\n' + clip(String(d0.text || ''), 500) +
+      '\n```html\n' + clip(String(d0.html || ''), 1400) + '\n```' +
+      '\n\n[초안 B — ' + (d1.name || '설계자') + ']\n' + clip(String(d1.text || ''), 500) +
+      '\n```html\n' + clip(String(d1.html || ''), 1400) + '\n```' +
+      userNotesBlock() +
       '\n\n위 형식으로 ' + ai.name + '의 검증을 쓰세요.';
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
   }
@@ -3458,67 +3864,82 @@
   function codeFinalMessages(allReviews) {
     const c = D.code;
     const sys = JUDGE_PROMPT + '\n\n' + VOICE_RULE + '\n\n[지금 할 일 — 4-3 최종 완성]\n' +
-      '두 설계 초안과 참여 AI 전원의 검증을 종합해, 지적된 보완을 빠짐없이 반영한 완성 HTML을 만드세요.\n' +
+      '두 설계 초안과 참여 AI 전원의 검증을 종합해, 지적된 보완을 빠짐없이 반영한 완성 HTML을 만드세요. 함께 만든 동료들에게 "다들 짚어 준 덕분에 이렇게 정리했어요" 하듯 자연스러운 해요체로 짧게 말한 뒤 코드를 넣습니다.\n' +
       '[규칙]\n- 외부 라이브러리 없이 단일 HTML(HTML+CSS+JS).\n- 한국어 UI, 모바일 360px, 터치 40px 이상, 예시 데이터로 바로 동작.\n' +
       '- 빈 입력·중복·연타·삭제 확인·카운터 재계산 등 검증 지적을 모두 반영.\n' +
-      '- 맨 앞에 5줄 이내로 무엇을 고쳤는지 적고, 그 아래 ```html 코드 블록에 전체 코드만 넣습니다.';
-    const user = '[3단계 합의 설계안]\n' + clip(designBrief(), 5000) +
-      '\n\n[초안 A]\n```html\n' + clip(String((c.designs[0] || {}).html || ''), 3000) + '\n```' +
-      '\n\n[초안 B]\n```html\n' + clip(String((c.designs[1] || {}).html || ''), 3000) + '\n```' +
+      '- 맨 앞에 5줄 이내로 무엇을 고쳤는지 다정한 해요체로 적고, 그 아래 ```html 코드 블록에 전체 코드만 넣습니다.';
+    const user = '[3단계 합의 설계안]\n' + clip(designBrief(), 3500) +
+      '\n\n[초안 A]\n```html\n' + clip(String((c.designs[0] || {}).html || ''), 2000) + '\n```' +
+      '\n\n[초안 B]\n```html\n' + clip(String((c.designs[1] || {}).html || ''), 2000) + '\n```' +
       '\n\n[전원 검증]\n' + allReviews +
-      '\n\n위 지적을 모두 반영한 완성 HTML을 만드세요.';
+      userNotesBlock() +
+      '\n\n위 지적을 모두 반영한 완성 HTML을 만드세요. 검증이 비어 있으면 초안과 내 의견을 기준으로 완성하세요.';
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
   }
 
-  async function runCodeStage() {
+  async function runCodeStage(opts) {
+    opts = typeof opts === 'string' ? { reason: opts } : (opts || {});
     if (!D) return;
     if (D.code && D.code.status === 'running') { toast('4단계가 진행 중입니다'); return; }
     if (!String(D.result ? D.result.raw : '').trim()) {
       toast('먼저 3단계 결론을 만들어야 코드로 만들 수 있습니다');
       return;
     }
+    const myRun = ++codeRunSeq;
     const c = ensureCode();
+    /* 의견 반영 재생성 때는 이전 완성 코드를 지우지 않고 남겨 둡니다 (실패해도 잃지 않게) */
+    if (opts.reason === 'notes' && c.final && c.final.html) c.prevFinal = c.final;
     c.status = 'running';
     c.designs = [];
     c.reviews = [];
     c.final = null;
     c.error = '';
+    c.stale = false;
     D.abort = new AbortController();
     buildCodeSkeleton();
-    setCodeBadge('4-1 설계 중');
+    setCodeBadge(opts.reason === 'notes' ? '🔄 의견 반영 · 4-1 설계 중' : '4-1 설계 중');
     scrollToStage('#stage-4');
     renderActions();
+    if (opts.reason === 'notes') toast('내 의견을 반영해 4-1 설계부터 다시 만듭니다');
 
     const designers = codeDesigners();
-    await Promise.all([runCodeDesign(0, designers[0]), runCodeDesign(1, designers[1])]);
-    if (D.stopped) return;
+    await Promise.all([runCodeDesign(0, designers[0], myRun), runCodeDesign(1, designers[1], myRun)]);
+    if (D.stopped || myRun !== codeRunSeq) return;
 
     if (!c.designs.some(function (d) { return d && d.html; })) {
       c.status = 'error';
       setCodeBadge('설계 실패');
-      toast('코드 초안을 받지 못했습니다 · 연결을 확인하고 다시 시도해 주세요');
+      toast('코드 초안을 받지 못했습니다 · 연결을 확인하고 4-1 다시 시도해 주세요');
+      renderCodeDesignError();
+      renderActions();
       return;
     }
 
     $('#code-step-verify').hidden = false;
     setCodeBadge('4-2 전원 검증 중');
-    await runCodeReviews();
-    if (D.stopped) return;
+    await runCodeReviews(myRun);
+    if (D.stopped || myRun !== codeRunSeq) return;
+
+    const okReviews = c.reviews.filter(function (r) { return r && r.status === 'done' && r.text; });
+    if (!okReviews.length) {
+      setCodeBadge('4-2 검증 없이 4-3 진행');
+      toast('검증 응답을 받지 못했지만 초안 코드와 내 의견으로 완성 코드를 만듭니다');
+    }
 
     $('#code-step-final').hidden = false;
     setCodeBadge('4-3 완성 중');
-    await runCodeFinal();
-    if (D.stopped) return;
+    await runCodeFinal(myRun);
+    if (D.stopped || myRun !== codeRunSeq) return;
 
     c.status = c.final ? 'done' : 'error';
-    setCodeBadge(c.final ? '완성' : '완성 실패');
+    setCodeBadge(c.final ? (opts.reason === 'notes' ? '✅ 의견 반영 완료' : '완성') : '완성 실패');
     saveHistory();
     renderActions();
-    toast(c.final ? '4단계 완료 · 완성 앱을 바로 실행해 보세요' : '완성 코드를 받지 못했습니다');
+    toast(c.final ? (opts.reason === 'notes' ? '내 의견을 반영해 코드까지 새로 완성했습니다' : '4단계 완료 · 완성 앱을 바로 실행해 보세요') : '완성 코드를 받지 못했습니다 · 4-3 다시 시도할 수 있어요');
     if (D.result) {
       $('#result-slot').innerHTML = buildResultCard(D.result.raw, D.votes, {
         count: D.proposals.filter(function (p) { return p.text; }).length,
-        rounds: D.rounds, demo: D.demo, judge: D.judge, code: c.status === 'done'
+        rounds: D.rounds, demo: D.demo, judge: D.judge, code: c.status === 'done', appliedAt: D.notesAppliedAt || 0
       });
       el_resultHooks();
     }
@@ -3548,7 +3969,7 @@
     return clip(goal.replace(/\*\*/g, '').replace(/\s+/g, ' '), 90);
   }
 
-  async function runCodeDesign(i, ai) {
+  async function runCodeDesign(i, ai, myRun) {
     const c = D.code;
     const card = document.getElementById('code-d-' + i);
     const body = document.getElementById('code-d-body-' + i);
@@ -3572,6 +3993,7 @@
         await streamChat({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: codeDesignMessages(ai, i), signal: D.abort.signal, temperature: 0.25,
+          keepPartial: false,
           onDelta: function (chunk) { full += chunk; body.textContent = full; },
           onNotice: function (msg) { setCodeCard(i, 'design', 'running', msg); },
           onReset: function () { full = ''; body.textContent = ''; },
@@ -3589,26 +4011,51 @@
         note.textContent = '초안 코드 준비됨 · 4-2 검증에서 대조합니다';
       }
     } catch (e) {
-      if (isAbort(e) || D.stopped) { setCodeCard(i, 'design', 'error', '중지됨'); return; }
+      if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) { setCodeCard(i, 'design', 'error', '중지됨'); return; }
       c.designs[i].status = 'error';
       setCodeCard(i, 'design', 'error', '실패');
       if (card) card.setAttribute('title', e.message || String(e));
     }
   }
 
-  async function runCodeReviews() {
+  /* 4-1 초안을 둘 다 받지 못했을 때: 바로 다시 시도할 수 있게 */
+  function renderCodeDesignError() {
+    const slot = $('#code-slot');
+    if (!slot) return;
+    const old = slot.querySelector('.code-design-error');
+    if (old) old.remove();
+    const c = D && D.code;
+    const box = document.createElement('div');
+    box.className = 'speech-error code-design-error';
+    box.innerHTML = '<b>4-1 코드 초안을 받지 못했습니다</b>' +
+      '<p>무료 모델 한도·연결 끊김일 수 있습니다. 잠시 뒤 다시 시도해 주세요. 3단계 결론과 내 의견은 그대로 있습니다.</p>' +
+      '<div class="speech-error-actions">' +
+        '<button type="button" class="btn primary" data-res="codestage">🔄 4-1 다시 시도</button>' +
+        (c && c.prevFinal && c.prevFinal.html ? '<button type="button" class="btn ghost" data-res="codeprevrun">⏮ 이전 완성 코드 실행</button>' : '') +
+      '</div>';
+    slot.appendChild(box);
+  }
+
+  async function runCodeReviews(myRun) {
     const total = D.ais.length;
+    const base = (D.ais[0] && cfgFor(D.ais[0]).base) || S.connection.baseUrl;
+    const conc = codeReviewConcurrency(base, total);
+    const cooldown = freeGuardFor(base) ? 700 : 0;
     let cursor = 0;
     const workers = [];
     const done = function () {
       const n = D.code.reviews.filter(function (r) { return r && r.status !== 'running'; }).length;
       setCodeBadge('4-2 검증 ' + n + '/' + total);
     };
-    for (let w = 0; w < Math.min(BATCH, total); w++) {
+    for (let w = 0; w < conc; w++) {
       workers.push((async function () {
-        while (cursor < total && !D.stopped) {
+        while (cursor < total && !D.stopped && myRun === codeRunSeq) {
           const i = cursor++;
-          await runCodeReview(i, D.ais[i]);
+          if (i >= conc && cooldown) {
+            try { await sleep(cooldown, D.abort.signal); } catch (e) { return; }
+            if (D.stopped || myRun !== codeRunSeq) return;
+          }
+          await runCodeReview(i, D.ais[i], myRun);
           done();
         }
       })());
@@ -3616,7 +4063,7 @@
     await Promise.all(workers);
   }
 
-  async function runCodeReview(i, ai) {
+  async function runCodeReview(i, ai, myRun) {
     const c = D.code;
     const body = document.getElementById('code-r-body-' + i);
     const cfg = cfgFor(ai);
@@ -3638,6 +4085,7 @@
         await streamChat({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: codeReviewMessages(ai), signal: D.abort.signal, temperature: 0.2,
+          /* 검증은 짧은 글이라 받은 부분까지도 쓸 수 있습니다. */
           onDelta: function (chunk) { full += chunk; body.textContent = full; },
           onNotice: function (msg) { setCodeCard(i, 'review', 'running', msg); },
           onReset: function () { full = ''; body.textContent = ''; },
@@ -3648,56 +4096,123 @@
       c.reviews[i].status = 'done';
       setCodeCard(i, 'review', 'done', '검증 완료');
     } catch (e) {
-      if (isAbort(e) || D.stopped) { setCodeCard(i, 'review', 'error', '중지됨'); return; }
+      if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) { setCodeCard(i, 'review', 'error', '중지됨'); return; }
+      /* 4-2가 실패해도 4-3은 계속 진행합니다. 검증 카드에 이유만 남깁니다. */
       c.reviews[i].status = 'error';
-      setCodeCard(i, 'review', 'error', '실패');
+      c.reviews[i].text = '';
+      const why = (e && e.status === 429) ? '한도(429)' : (e && e.kind === 'network' ? '연결 끊김' : '실패');
+      setCodeCard(i, 'review', 'error', why);
     }
   }
 
-  async function runCodeFinal() {
+  async function runCodeFinal(myRun) {
     const c = D.code;
     const slot = $('#code-final');
     const designers = codeDesigners();
     const finals = c.reviews.filter(function (r) { return r && r.text; });
     const allReviews = finals.map(function (r) {
-      return '· ' + r.name + ': ' + clip(String(r.text).replace(/\s+/g, ' '), 320);
-    }).join('\n') || '(검증 없음)';
+      return '· ' + r.name + ': ' + clip(String(r.text).replace(/\s+/g, ' '), 300);
+    }).join('\n') || '(검증 없음 — 4-1 초안과 내 의견을 기준으로 완성)';
 
     slot.innerHTML = '<div class="code-final-live"><div class="synth-live-head"><span class="spinner"></span>' +
-      '완성 코드를 만들고 있습니다…</div><pre class="code-final-pre" id="code-final-pre"></pre></div>';
+      (finals.length ? '완성 코드를 만들고 있습니다…' : '검증 없이 초안 코드와 내 의견으로 완성하고 있습니다…') +
+      '</div><pre class="code-final-pre" id="code-final-pre"></pre></div>';
     const pre = $('#code-final-pre');
     let full = '';
     try {
       if (D.demo) {
         const demo = window.DEBATE_DEMO.codeFinal({
-          topic: D.topic, target: targetLabel() || D.topic, design: designBrief(), reviews: allReviews
+          topic: D.topic, target: targetLabel() || D.topic, design: designBrief(), reviews: allReviews,
+          notes: (D.notes || []).map(function (n) { return n.text; })
         });
         await demoStream(demo.text, function (chunk) { pre.textContent += chunk; }, D.abort.signal, { chunk: 6, gap: 5, startDelay: 180 });
         c.final = { text: demo.text, html: demo.html || '', via: '데모 완성' };
       } else {
         const judgeAI = D.ais.find(function (a) { return a.id === D.judge.presetId; }) || designers[0];
         const cfg = cfgFor(judgeAI);
-        await streamChat({
-          base: cfg.base, key: cfg.key, model: cfg.model,
-          messages: codeFinalMessages(allReviews), signal: D.abort.signal, temperature: 0.2,
-          onDelta: function (chunk) { full += chunk; pre.textContent = full; },
-          onNotice: function (msg) { setCodeBadge('4-3 ' + msg); },
-          onReset: function () { full = ''; pre.textContent = ''; },
-          onFallback: function (used) { setCodeBadge('4-3 우회: ' + used); }
-        });
+        try {
+          await streamChat({
+            base: cfg.base, key: cfg.key, model: cfg.model,
+            messages: codeFinalMessages(allReviews), signal: D.abort.signal, temperature: 0.2,
+            keepPartial: false,
+            onDelta: function (chunk) { full += chunk; pre.textContent = full; },
+            onNotice: function (msg) { setCodeBadge('4-3 ' + msg); },
+            onReset: function () { full = ''; pre.textContent = ''; },
+            onFallback: function (used) { setCodeBadge('4-3 우회: ' + used); }
+          });
+        } catch (e) {
+          if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) throw e;
+          /* v1.2.7 — 스트림·우회가 모두 실패하면, 단발 호출을 모델을 바꿔 가며 다시 시도합니다. */
+          setCodeBadge('4-3 단발 재시도');
+          pre.textContent = '';
+          full = '';
+          const chain = [cfg.model].concat(fallbackCandidates(cfg.model, []).slice(0, 3));
+          let lastErr = e;
+          for (let mi = 0; mi < chain.length; mi++) {
+            if (D.stopped || (myRun && myRun !== codeRunSeq)) throw abortErr();
+            try {
+              setCodeBadge('4-3 단발 재시도 ' + (mi + 1) + '/' + chain.length);
+              const t = await chatOnce({
+                base: cfg.base, key: cfg.key, model: chain[mi],
+                messages: codeFinalMessages(allReviews), signal: D.abort.signal, temperature: 0.2
+              });
+              if (t && extractHtml(t)) { full = t; pre.textContent = t; break; }
+              lastErr = ApiError('http', '완성 HTML이 없는 응답을 받았습니다.', String(t || '').slice(0, 400));
+            } catch (e2) {
+              if (isAbort(e2)) throw e2;
+              lastErr = e2;
+            }
+            if (mi === 0) {
+              try { await sleep(1500, D.abort.signal); } catch (err) { throw abortErr(); }
+            }
+          }
+          if (!full) throw lastErr;
+        }
         const html = extractHtml(full) || '';
         c.final = { text: String(full || '').trim(), html: html, via: judgeAI.name };
         if (!html) {
-          const alt = (c.designs.filter(function (d) { return d && d.html; })[0] || {}).html || '';
+          const alt = codeDraftHtml();
           if (alt) { c.final.html = alt; c.final.via = judgeAI.name + ' (초안 대체)'; }
         }
       }
       renderCodeFinalCard();
     } catch (e) {
-      if (isAbort(e) || D.stopped) { slot.innerHTML = '<p class="hint">완성 단계가 중지되었습니다.</p>'; return; }
-      slot.innerHTML = '<div class="speech-error"><b>완성 코드를 만들지 못했습니다</b><p>' +
-        esc(e.message || String(e)) + '</p></div>';
+      if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) {
+        slot.innerHTML = '<p class="hint">완성 단계가 중지되었습니다 · 4-3 다시 시도할 수 있어요</p>';
+        return;
+      }
+      c.final = null;
+      c.error = e && e.message ? e.message : String(e);
+      renderCodeFinalError(e);
     }
+  }
+
+  /* 4-3 실패 화면: 다시 시도 + 4-1 초안 실행/복사 + 이전 완성 코드 — 만든 것을 잃지 않게 */
+  function codeFinalErrorHTML(err, extra) {
+    const o = extra || {};
+    const fe = friendlyNetError(err);
+    const msg = (fe && (fe.message || String(fe))) || '알 수 없는 오류';
+    return '<div class="speech-error code-final-error">' +
+      '<b>완성 코드를 만들지 못했습니다</b>' +
+      '<p>' + esc(msg) + '</p>' +
+      '<p class="hint">4-1 초안 코드와 내 의견은 그대로 남아 있어요. 다시 시도하거나 초안을 바로 실행해 보세요.</p>' +
+      '<div class="speech-error-actions">' +
+        '<button type="button" class="btn primary" data-res="codefinalretry">🔄 4-3 다시 시도</button>' +
+        (o.draft ? '<button type="button" class="btn ghost" data-res="codedraftrun">▶ 4-1 초안 코드 바로 실행</button>' : '') +
+        (o.draft ? '<button type="button" class="btn ghost" data-res="codedraftcopy">📋 4-1 초안 복사</button>' : '') +
+        (o.prevFinal ? '<button type="button" class="btn ghost" data-res="codeprevrun">⏮ 이전 완성 코드 실행</button>' : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderCodeFinalError(err) {
+    const slot = $('#code-final');
+    if (!slot) return;
+    const c = D && D.code;
+    slot.innerHTML = codeFinalErrorHTML(err, {
+      draft: !!(D && codeDraftHtml()),
+      prevFinal: !!(c && c.prevFinal && c.prevFinal.html)
+    });
   }
 
   function renderCodeFinalCard() {
@@ -3713,10 +4228,56 @@
       (html
         ? '<div class="cf-actions">' +
             '<button type="button" class="btn run-btn" data-res="coderun"><span class="run-ico">🚀</span> 완성 앱 바로 실행하기</button>' +
+            '<button type="button" class="btn ghost" data-res="coderefresh">🔄 새로고침 · 내 의견 반영해 다시</button>' +
             '<button type="button" class="btn ghost" data-res="codecopy">🛠️ 설계 · 코드 복사</button>' +
           '</div>'
         : '<p class="hint">완성 HTML이 없습니다. 다시 실행하면 새로 만듭니다.</p>') +
       '</section>';
+  }
+
+  /* 4-3만 다시 시도 — 4-1·4-2 결과는 그대로 두고 마지막만 재생성 */
+  async function retryCodeFinal() {
+    if (!D || !D.code) { toast('먼저 4단계를 시작해 주세요'); return; }
+    if (D.code.status === 'running') { toast('이미 진행 중입니다 · 잠시만 기다려 주세요'); return; }
+    if (!D.code.reviews) D.code.reviews = [];
+    if (!codeDraftHtml()) { toast('4-1 초안 코드가 없습니다 · 4-1부터 다시 실행합니다'); runCodeStage(); return; }
+    const myRun = ++codeRunSeq;
+    D.stopped = false;
+    D.code.status = 'running';
+    D.abort = new AbortController();
+    $('#code-step-final').hidden = false;
+    setCodeBadge('4-3 다시 완성 중');
+    toast('4-3 완성 코드를 다시 만듭니다 · 초안·검증은 그대로');
+    await runCodeFinal(myRun);
+    if (D.stopped || myRun !== codeRunSeq) return;
+    D.code.status = D.code.final ? 'done' : 'error';
+    setCodeBadge(D.code.final ? '완성' : '완성 실패');
+    saveHistory();
+    renderActions();
+    if (D.result) {
+      $('#result-slot').innerHTML = buildResultCard(D.result.raw, D.votes, {
+        count: D.proposals.filter(function (p) { return p.text; }).length,
+        rounds: D.rounds, demo: D.demo, judge: D.judge,
+        code: D.code.status === 'done', appliedAt: D.notesAppliedAt || 0
+      });
+      el_resultHooks();
+    }
+  }
+
+  /* 진행 중인 4단계를 멈추고 새 실행으로 넘깁니다 (새로고침은 항상 최신 의견으로 다시 만듭니다) */
+  function abortCodeRun() {
+    if (!D || !D.code || D.code.status !== 'running') return false;
+    codeRunSeq++;
+    try { if (D.abort) D.abort.abort(); } catch (e) { /* ignore */ }
+    D.code.status = 'idle';
+    D.stopped = false;
+    return true;
+  }
+
+  async function copyCodeDraft() {
+    const html = codeDraftHtml();
+    if (!html) { toast('복사할 4-1 초안 코드가 없습니다'); return; }
+    await copyText(html, '4-1 초안 코드를 복사했어요! 피클 채팅에 붙여넣으면 이어서 만들어 드려요.');
   }
 
   /* 기록에 저장된 4단계를 그대로 다시 보여 줍니다 */
@@ -4029,6 +4590,7 @@
   }
 
   function showFatal(err) {
+    err = friendlyNetError(err);
     const slot = $('#result-slot');
     slot.innerHTML = '<div class="speech-error" style="margin-top:16px">' +
       '<b>최종 결과를 만들지 못했습니다</b>' +
@@ -4070,12 +4632,14 @@
     if (D.status === 'stopped') {
       const can = D.proposals.filter(function (p) { return p.text; }).length >= 2;
       bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
+        '<button type="button" class="btn ghost" data-act="refresh">🔄 새로고침</button>' +
         '<button type="button" class="btn ghost" data-act="setup">그만두기</button>' +
         '<button type="button" class="btn primary" data-act="judge"' + (can ? '' : ' disabled') + '>결론 도출</button>';
       return;
     }
     if (D.status === 'done') {
       bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
+        '<button type="button" class="btn refresh-btn" data-act="refresh">🔄 새로고침</button>' +
         '<button type="button" class="btn ghost" data-act="copy">결과 복사</button>' +
         '<button type="button" class="btn primary" data-act="setup">새 토론</button>';
       return;
@@ -4151,6 +4715,7 @@
       }),
       votes: D.votes,
       result: D.result ? D.result.raw : '',
+      notesAppliedAt: D.notesAppliedAt || 0,
       judge: D.judge ? { name: D.judge.name, via: D.judge.via } : null
     };
   }
@@ -4250,7 +4815,8 @@
     // 기록 카드의 비평 본문을 블록으로 바꿔 표시
     const resultHTML = rec.result ? buildResultCard(rec.result, rec.votes || {}, {
       count: (rec.proposals || []).length, rounds: rec.rounds, demo: rec.demo, judge: rec.judge,
-      code: !!(rec.code && rec.code.final && rec.code.final.html)
+      code: !!(rec.code && rec.code.final && rec.code.final.html),
+      appliedAt: rec.notesAppliedAt || 0
     }) : '<p class="hint">최종 결과가 저장되지 않았습니다.</p>';
 
     const body = $('#detail-body');
@@ -5424,6 +5990,7 @@
       if (act === 'setup') backToSetup();
       if (act === 'copy') copyResult();
       if (act === 'opinion') openOpinionModal();
+      if (act === 'refresh') refreshWithNotes();
       if (act === 'refine') refineWithNotes();
       if (act === 'judge') {
         if (!D) return;
@@ -5485,14 +6052,22 @@
       if (b.dataset.res === 'preview') openPreviewFor(recordFromActive());
       if (b.dataset.res === 'designcopy') copyDesignFor(recordFromActive());
       if (b.dataset.res === 'run') runNow(recordFromActive());
-      if (b.dataset.res === 'refine') refineWithNotes();
+      if (b.dataset.res === 'refine') refineWithNotes({ refresh: true });
+      if (b.dataset.res === 'refresh') refreshWithNotes();
       if (b.dataset.res === 'codestage') runCodeStage();
+      if (b.dataset.res === 'coderefresh') refreshCodeOnly();
+      if (b.dataset.res === 'codefinalretry') retryCodeFinal();
+      if (b.dataset.res === 'codedraftrun') openCodeRun(codeDraftHtml(), '4-1 초안 코드 · sandbox');
+      if (b.dataset.res === 'codedraftcopy') copyCodeDraft();
+      if (b.dataset.res === 'codeprevrun') openCodeRun((D && D.code && D.code.prevFinal && D.code.prevFinal.html) || '', '이전 완성 코드 · sandbox');
       if (b.dataset.res === 'coderun') openCodeRun((D && D.code && D.code.final && D.code.final.html) || '');
       if (b.dataset.res === 'codecopy') copyCodeFor(null);
     });
 
-    // 내 의견 보태기 (v1.2.4) · v1.2.6 입력 보강
+    // 내 의견 보태기 (v1.2.4) · v1.2.6 입력 보강 · v1.2.7 즉시 반영/새로고침
     $('#btn-opinion').addEventListener('click', submitOpinion);
+    if ($('#btn-refresh-opinion')) $('#btn-refresh-opinion').addEventListener('click', refreshWithNotes);
+    if ($('#btn-code-refresh')) $('#btn-code-refresh').addEventListener('click', refreshCodeOnly);
     $('#opinion-input').addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitOpinion(); }
     });
@@ -5515,6 +6090,15 @@
       $('#opinion-card').addEventListener('click', function (e) {
         if (e.target.closest('button, a, textarea, input, .note-timeline')) return;
         focusOpinion();
+      });
+    }
+    /* 의견 카드마다 ✏️ 고치기 · ✕ 지우기 */
+    if ($('#note-timeline')) {
+      $('#note-timeline').addEventListener('click', function (e) {
+        const ed = e.target.closest('[data-note-edit]');
+        if (ed) { editNote(ed.dataset.noteEdit); return; }
+        const del = e.target.closest('[data-note-del]');
+        if (del) deleteNote(del.dataset.noteDel);
       });
     }
 
@@ -5622,6 +6206,15 @@
       codeCopyTextOf: codeCopyTextOf,
       buildCodeSkeleton: buildCodeSkeleton,
       currentEntry: currentEntry,
+      /* v1.2.7 — 내 의견 즉시 설계·코드 수정 · 새로고침 · 4-2/4-3 복구 */
+      opinionRefreshPlan: opinionRefreshPlan,
+      refreshCtaHTML: refreshCtaHTML,
+      codeReviewConcurrency: codeReviewConcurrency,
+      codeHasContent: codeHasContent,
+      codeFinalErrorHTML: codeFinalErrorHTML,
+      chatOnce: chatOnce,
+      chatOnceChain: chatOnceChain,
+      friendlyNetError: friendlyNetError,
       /* v1.2.6 — 인원 제한 해제 · 계열사 · 신규 초대 · GitHub */
       letterFor: letterFor,
       partyLabel: partyLabel,

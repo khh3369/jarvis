@@ -715,13 +715,10 @@
       muse: ['첫 화면 문구가 행동을 먼저 말하는 점이 설계와 잘 맞아요.', '앱 이름과 약속 문장이 두 초안에 없어서 정체성이 약해요.', '완료했을 때의 성취감을 주는 표현이 부족해요.', '색이 기본 보라 하나라 기억에 잘 남지 않아요.', '이름·한 줄 소개·완료 축하 문구를 넣으면 같은 기능도 다르게 느껴져요.'],
       custom: ['설계의 핵심 흐름은 초안에 잘 들어가 있어요.', '설계에 있던 예외 처리 두 가지가 빠져 있어요.', '두 초안의 동작이 조금 달라서 어느 쪽이 맞는지 설계만으로는 판단이 어려워요.', '화면 밀도가 높아서 처음 쓰는 사람에게는 부담이에요.', '예외 처리와 동작 통일을 먼저 하고, 안내를 한 줄 더하면 좋아요.']
     }[pid] || null;
-    if (!share) return '저희 팀이 설계와 초안을 하나씩 대조해 봤어요. 핵심 기능은 들어가 있고, 예외 처리와 문구 통일이 남았어요.';
+    if (!share) return '다들 수고했어요. 저희 팀이 설계와 초안을 하나씩 대조해 봤는데, 핵심 기능은 잘 들어가 있고 예외 처리와 문구 통일만 남았어요. 그것만 맞추면 바로 써도 되겠어요.';
     return '[' + name + ' 검증]\n' +
-      '· 설계 일치: ' + share[0] + '\n' +
-      '· 누락: ' + share[1] + '\n' +
-      '· 오류 위험: ' + share[2] + '\n' +
-      '· UX: ' + share[3] + '\n' +
-      '· 결론: ' + share[4];
+      '다들 수고했어요. 저는 두 초안을 설계와 하나씩 맞춰 봤어요. ' + share[0] + ' ' +
+      share[1] + ' ' + share[2] + ' ' + share[3] + ' 그래서 ' + share[4];
   }
 
   /* 4단계 완성본 — 데모에서도 실제로 눌러 동작합니다 */
@@ -861,17 +858,18 @@
         const plus = RE_PLUS[p.presetId] || RE_PLUS.custom;
         const minus = RE_MINUS[p.presetId] || RE_MINUS.custom;
         const fix = RE_FIX[p.presetId] || RE_FIX.custom;
-        return '[' + p.label + '] 장점: ' + plus + ' / 허점: ' + minus + ' / 보강: ' + fix;
+        return '[' + p.label + '] ' + p.name + ' 쪽 「' + p.title + '」, 저는 좋게 봤어요. ' + plus +
+          ' 다만 ' + minus + ' 그래서 ' + fix + ', 이렇게 보완하면 어떨까요?';
       });
 
       const pick = round === 1 ? pickFor(pid, proposals) : aggregateLeader(proposals);
       const lens = RE_LENS[pid] || RE_LENS.custom;
       const second = proposals.find(function (p) { return p.label !== pick.label; });
       const mergeLine = second
-        ? '  오마주에 합칠 점: ' + second.label + '의 「' + (RE_CONTRIB[second.presetId] || RE_CONTRIB.custom) + '」.'
+        ? '  ' + second.name + '의 「' + (RE_CONTRIB[second.presetId] || RE_CONTRIB.custom) + '」도 같이 살리고 싶어요.'
         : '';
-      const lead = round === 1 ? lens : '앞선 비평에서 가장 자주 언급된 안이므로 ' + lens;
-      lines.push('[내 추천] ' + pick.label + ' — ' + lead + ' ' + pick.label + '(' + pick.title + ')을 뼈대로 삼는 게 좋아요.' + mergeLine);
+      const lead = round === 1 ? lens : '앞선 비평에서 가장 자주 언급된 안이어서 ' + lens;
+      lines.push('[내 추천] ' + pick.label + ' — ' + lead + ' ' + pick.name + '의 「' + pick.title + '」을 뼈대로 삼는 게 좋아요.' + mergeLine);
       return lines.join('\n');
     },
 
@@ -916,7 +914,7 @@
       const dirLine = direction || (noteJoined ? noteJoined : '이 앱의 장점은 살리고 단점은 없앤 내 앱');
 
       const easy = '‘' + tname + '’을(를) 그대로 베끼는 게 아니라, 잘 만든 부분을 골라 내 것으로 다시 짓는 작업이에요. ' +
-        '여러 AI가 구조와 기능을 뜯어보고, 살릴 장점과 버릴 단점을 나눈 뒤 하나의 설계로 합쳤어요. ' +
+        '여러 AI가 구조와 기능을 뜯어보고, "이건 살리면 좋겠어요", "이건 우리 앱엔 필요 없어요" 하면서 장단점을 나눈 뒤 하나의 설계로 합쳤어요. ' +
         '그래서 아래 설계에는 무엇을 가져오고 무엇을 바꿀지가 한눈에 들어옵니다. ' +
         '실행 단계의 맨 위 한 줄만 오늘 해보면 되고, 4주 뒤에 숫자를 보고 계속할지 정하면 돼요.' +
         (noteJoined ? ' 말씀하신 「' + noteJoined + '」도 설계에 넣었어요.' : '');
@@ -924,8 +922,9 @@
       const mdRev = '## 🌱 아주 쉬운 설명\n' + easy + '\n\n' +
         '## 📊 벤치마킹 비교표\n' + table + '\n' +
         '## 🏆 최종 선정\n**선정: ' + winner.label + ' — ' + winner.name + '의 「' + winner.title + '」**\n' +
-        '가장 많은 추천을 받았고, ' + String(wPlus).replace(/\.$/, '') + '는 점이 결정적이었어요. ' +
-        '혼자서는 약해서 ' + second.label + '의 「' + sMerge + '」와 ' + third.label + '의 「' + tMerge + '」도 같이 살립니다.\n\n' +
+        '저는 ' + winner.name + '의 이 분석이 제일 마음에 들었어요. ' +
+        '가장 많은 추천을 받았고, ' + String(wPlus).replace(/\.$/, '') + '는 점이 결정적이었거든요. ' +
+        '혼자서는 약해서 ' + second.name + '의 「' + sMerge + '」와 ' + third.name + '의 「' + tMerge + '」도 같이 살립니다.\n\n' +
         '## 🛠️ 오마주 최종 설계\n### 내 앱 이름: ‘' + clipText(tname, 16) + ' 오마주’\n' +
         '**한 줄 요약**: ' + dirLine + '\n\n' +
         '**이 장점은 살립니다**: ' + wMerge + ' (기본 구조) + ' + sMerge + ' (보완 장치) + ' + tMerge + ' (검증 절차).\n' +
@@ -971,9 +970,13 @@
       const o = opts || {};
       const t = String(o.target || o.topic || '내 앱');
       const design = String(o.design || '한 화면에서 끝내는 앱');
+      const notes = (o.notes || []).map(function (n) {
+        return typeof n === 'string' ? n : ((n && n.text) || '');
+      }).map(function (s) { return String(s).replace(/\s+/g, ' ').trim(); }).filter(Boolean);
       const text = '**최종 완성 확정**\n' +
         '· 두 초안의 공통 구조를 뼈대로 삼았어요.\n' +
         '· 전원 검증에서 나온 지적을 모두 반영: 빈 입력·중복 입력 차단, 삭제 확인, 남은 일 재계산, 문구 통일, 버튼 높이 44px 이상, 목록만 스크롤.\n' +
+        (notes.length ? '· 내 의견 「' + notes.slice(0, 2).join(' · ') + '」을(를) 화면 구성과 버튼 동작에 먼저 넣었어요.\n' : '') +
         '· 완성 코드는 외부 라이브러리 없는 단일 HTML이며, 모바일 360px에서 한 화면에 핵심이 들어옵니다.';
       return { text: text, html: buildCompletedApp(t, design, { which: 'final' }) };
     },
@@ -1012,19 +1015,20 @@
         const plus = PLUS[p.presetId] || PLUS.custom;
         const minus = MINUS[p.presetId] || MINUS.custom;
         const fix = FIX[p.presetId] || FIX.custom;
-        return '[' + p.label + '] 장점: ' + plus + ' / 허점: ' + minus + ' / 보강: ' + fix;
+        return '[' + p.label + '] ' + p.name + ' 쪽 「' + p.title + '」, 저는 좋게 봤어요. ' + plus +
+          ' 다만 ' + minus + ' 그래서 ' + fix + ', 이렇게 보완하면 어떨까요?';
       });
 
       const pick = round === 1 ? pickFor(pid, proposals) : aggregateLeader(proposals);
       const lens = LENS[pid] || LENS.custom;
       const second = proposals.find(function (p) { return p.label !== pick.label; });
       const mergeLine = second
-        ? '  보완점: ' + second.label + '의 「' + (CONTRIB[second.presetId] || CONTRIB.custom) + '」.'
+        ? '  ' + second.name + '의 「' + (CONTRIB[second.presetId] || CONTRIB.custom) + '」도 같이 살리고 싶어요.'
         : '';
       const lead = round === 1
         ? lens
-        : '앞선 비평에서 가장 많이 언급된 안이므로 ' + lens;
-      lines.push('[내 추천] ' + pick.label + ' — ' + lead + ' ' + pick.label + '(' + pick.title + ')이 가장 나아요.' + mergeLine);
+        : '앞선 비평에서 가장 많이 언급된 안이어서 ' + lens;
+      lines.push('[내 추천] ' + pick.label + ' — ' + lead + ' ' + pick.name + '의 「' + pick.title + '」이 제일 끌려요.' + mergeLine);
 
       return lines.join('\n');
     },
@@ -1068,7 +1072,8 @@
       const tFix = FIX[third.presetId] || FIX.custom;
 
       const noteJoined = notes.slice(0, 2).join(' · ');
-      const easy = '여러 AI가 각자 아이디어를 내고, 서로 비판하며 좋은 점은 모으고 나쁜 점은 없앤 결과예요. ' +
+      const who = (opts.panel || []).slice(0, 3).map(function (a) { return a.name; }).filter(Boolean).join('·');
+      const easy = (who ? who + ' 같은 친구들이' : '여러 AI가') + ' 각자 아이디어를 내고, 서로 "이건 좋네요, 저는 여기만 보태 볼게요" 하면서 좋은 점은 모으고 나쁜 점은 없앤 결과예요. ' +
         '그래서 "' + topic + '"을(를) 실제로 해보려면 무엇부터 하면 되는지가 이 한 장에 담겨 있어요. ' +
         '아래 실행 단계의 맨 위 한 줄만 오늘 해보면 되고, 4주 뒤에 숫자를 보고 계속할지 그만둘지 정하면 됩니다.' +
         (noteJoined ? (refine ? ' 다시 다듬은 이번 판에는 ' : ' 여기에 ') + '말씀하신 「' + noteJoined + '」도 함께 넣었어요.' : '');
@@ -1082,9 +1087,9 @@
       const mdNormal = '## 🌱 아주 쉬운 설명\n' + easy + '\n\n' +
         '## 📊 각 안 비교표\n' + table + '\n' +
         '## 🏆 최종 선정\n**선정: ' + winner.label + ' — ' + winner.name + '의 「' + winner.title + '」**\n' +
-        '저희는 이 안을 기본으로 잡았어요. ' +
-        '가장 많은 추천을 받았고, ' + wPlus.replace(/\.$/, '') + '는 점이 다른 안과 비교해 결정적이었고요. ' +
-        '혼자서는 약한 부분이 있어서 다음 두 안의 장점도 같이 살립니다: ' + second.label + '의 「' + sMerge + '」, ' + third.label + '의 「' + tMerge + '」.\n\n' +
+        '저는 ' + winner.name + '의 이 안이 제일 마음에 들었어요. ' +
+        '가장 많은 추천을 받았고, ' + wPlus.replace(/\.$/, '') + '는 점이 다른 안과 비교해 결정적이었거든요. ' +
+        '혼자서는 약한 부분이 있어서 ' + second.name + '의 「' + sMerge + '」, ' + third.name + '의 「' + tMerge + '」도 같이 살립니다.\n\n' +
         '## 🛠️ 장점 보강 · 단점 제거 설계안\n### ‘' + topic + '’ 통합 실행안 — "' + winner.title + ' 기반"\n' +
         '**한 줄 요약**: 기본 뼈대는 「' + winner.title + '」이고, 여기에 ' + second.title + '의 장점과 ' + third.title + '의 장점을 더하고 비교표의 약점은 보강 장치로 없앤 실행안이에요.\n\n' +
         '**장점은 이렇게 합칩니다**: ' + wMerge + ' (기본 구조) + ' + sMerge + ' (보완 장치) + ' + tMerge + ' (검증 절차).\n' +

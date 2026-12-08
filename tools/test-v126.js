@@ -47,17 +47,16 @@ function res(status, body) {
   console.log('AI TALK v1.2.6 테스트\n');
 
   console.log('[1] 버전 · 배포 파일');
-  eq(app.APP_VERSION, '1.2.6', 'APP_VERSION = 1.2.6');
-  eq(app.APP_VERSION_CODE, 8, 'APP_VERSION_CODE = 8');
-  eq(vjson.version, '1.2.6', 'version.json version');
-  eq(Number(vjson.versionCode), 8, 'version.json versionCode');
+  eq(app.APP_VERSION, vjson.version, 'APP_VERSION = version.json');
+  eq(app.APP_VERSION_CODE, Number(vjson.versionCode), 'APP_VERSION_CODE = version.json');
+  eq(Number(vjson.versionCode), 9, 'version.json versionCode');
   has(vjson.notes, '계열사', 'notes: 계열사');
   has(vjson.notes, '신규', 'notes: 신규 AI');
   has(vjson.notes, 'GitHub', 'notes: GitHub');
-  has(sw, 'ai-debate-v1.2.6b', 'sw.js 캐시 이름 v1.2.6');
-  has(indexHtml, 'app.js?v=1.2.6b', 'index.html app.js ?v=1.2.6');
-  has(indexHtml, 'app.css?v=1.2.6b', 'index.html app.css ?v=1.2.6');
-  has(indexHtml, 'demo.js?v=1.2.6b', 'index.html demo.js ?v=1.2.6');
+  has(sw, 'ai-debate-v' + vjson.version, 'sw.js 캐시 이름');
+  has(indexHtml, 'app.js?v=' + vjson.version, 'index.html app.js 버전 쿼리');
+  has(indexHtml, 'app.css?v=' + vjson.version, 'index.html app.css 버전 쿼리');
+  has(indexHtml, 'demo.js?v=' + vjson.version, 'index.html demo.js 버전 쿼리');
 
   console.log('\n[2] 참여 인원 10명 제한 해제 · A~Z·AA');
   eq(app.letterFor(0), 'A', '0 → A');
