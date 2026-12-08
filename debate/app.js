@@ -1493,14 +1493,23 @@
     return lines.join('\n');
   }
 
+  function activeRecordForCopy() {
+    if (D) return currentRecordForCopy();
+    if (detailId) {
+      const rec = getHistory().find(function (r) { return r.id === detailId; });
+      if (rec) return rec;
+    }
+    return null;
+  }
+
   async function copyResult() {
-    const rec = D ? currentRecordForCopy() : null;
+    const rec = activeRecordForCopy();
     if (!rec) return;
     await copyText(copyTextOf(rec));
   }
 
   async function shareResult() {
-    const rec = D ? currentRecordForCopy() : null;
+    const rec = activeRecordForCopy();
     if (!rec) return;
     const text = copyTextOf(rec);
     if (navigator.share) {
@@ -1939,7 +1948,7 @@
   function deleteCustomAI(id) {
     const c = S.custom.find(function (x) { return x.id === id; });
     if (!c) return;
-    if (!confirm('‘' + c.name + '’을(를) 목록에서 삭제할까요? 토론 기록은 그대로 남습니다.')) return;
+    if (!confirm('목록에서 ‘' + c.name + '’ AI를 삭제할까요?\n토론 기록은 그대로 남습니다.')) return;
     S.custom = S.custom.filter(function (x) { return x.id !== id; });
     if (S.judgeId === id) S.judgeId = 'chatgpt';
     if (enabledAIs().length < 2) {
@@ -2299,7 +2308,6 @@
     document.addEventListener('click', function (e) {
       const b = e.target.closest('[data-res]');
       if (!b) return;
-      if (b.closest('#detail-body')) return; // 상세는 자체 버튼 사용
       if (b.dataset.res === 'copy') copyResult();
       if (b.dataset.res === 'share') shareResult();
     });
