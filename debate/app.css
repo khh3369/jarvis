@@ -2491,3 +2491,24 @@ svg { display: block; }
 @media (min-width: 560px) {
   .code-cards.verify { display: grid; grid-template-columns: 1fr 1fr; }
 }
+
+/* v1.2.5 — 팀 대표 표시 */
+.ai-team {
+  display: flex; align-items: center; gap: 3px; flex-wrap: wrap;
+  margin: -2px 10px 8px 53px;
+  font-size: 8.5px; color: var(--faint);
+  letter-spacing: -.01em;
+}
+.ai-team span {
+  padding: 1px 5px; border-radius: 5px;
+  background: var(--surface-3); border: 1px solid var(--line);
+}
+.ai-team .at-lead { background: color-mix(in srgb, var(--rc) 12%, var(--surface)); border-color: color-mix(in srgb, var(--rc) 24%, var(--line)); color: var(--rc); font-weight: 800; }
+.ai-list.compact .ai-team { margin: 0 8px 8px; gap: 2px; font-size: 8px; }
+.ai-list.compact .ai-team span { padding: 1px 4px; }
+.tag.team {
+  background: var(--surface-2);
+  color: var(--text-2);
+  border-color: var(--line);
+  font-weight: 750;
+}

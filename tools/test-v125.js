@@ -220,7 +220,7 @@ function fakeDebate(extra) {
   has(finHtml, 'type="button"', '버튼 type 지정(폼 제출 방지)');
   has(finHtml, 'confirm(', '삭제 확인');
   has(finHtml, 's-left', '남은 일 카운터');
-  has(finHtml, '이미 있는 항목입니다', '중복 입력 차단');
+  has(finHtml, '이미 있는 항목이에요', '중복 입력 차단');
   has(finHtml, '<script', '동작 스크립트 포함');
   has(finHtml, 'env(safe-area-inset-bottom', '모바일 하단 안전영역');
 
@@ -305,6 +305,40 @@ function fakeDebate(extra) {
   ok(!!app.FREE_GUARDS.openrouter && app.FREE_GUARDS.openrouter.concurrency === 3, 'OpenRouter 병렬 3 유지');
   ok(app.canAutoFallback('https://openrouter.ai/api/v1', 'nvidia/nemotron-3.5-lightning:free'), '429 자동 우회 유지');
   ok(!app.canAutoFallback('https://openrouter.ai/api/v1', 'deepseek/deepseek-chat:free'), '중국산 모델 제외 유지');
+
+  console.log('\n[17] 팀 대표 · 부드러운 회의체');
+  app.__setDebate(fakeDebate());
+  const pm = app.reverseProposalMessages(PANEL[0]);
+  has(pm[0].content, '[당신의 팀]', '프롬프트에 팀 구조');
+  has(pm[0].content, '기획팀', '프롬프트에 기획팀');
+  has(pm[0].content, '서칭', '프롬프트에 서칭팀');
+  has(pm[0].content, '오류탐지', '프롬프트에 오류탐지팀');
+  has(pm[0].content, '[말투', '프롬프트에 말투 규칙');
+  has(pm[0].content, '보고서체', '말투 규칙: 보고서체 지양');
+  has(pm[0].content, '해 보면 어떨까요', '말투 규칙: 부드러운 예시');
+  app.__setDebate(Object.assign(fakeDebate(), { mode: 'normal', topic: '테스트 주제' }));
+  has(app.proposalMessages(PANEL[0])[0].content, '[당신의 팀]', '일반 제안 프롬프트에도 팀');
+  app.__setDebate(Object.assign(fakeDebate(), { mode: 'normal', topic: '테스트 주제',
+    proposals: [{ label: 'A안', presetId: 'claude', name: 'Claude', role: '논리·문장', title: 't', text: '내용' },
+                { label: 'B안', presetId: 'gemini', name: 'Gemini', role: '정보·비교', title: 't', text: '내용2' }] }));
+  has(app.critiqueMessages({ round: 1 }, PANEL[0])[0].content, '[당신의 팀]', '비평 프롬프트에도 팀');
+  has(app.synthesisMessages()[0].content, '[말투', '심사 프롬프트에도 말투');
+  has(app.codeDesignMessages(PANEL[0], 0)[0].content, '[당신의 팀]', '코드 설계 프롬프트에도 팀');
+  app.__setDebate(Object.assign(fakeDebate(), { mode: 'normal', topic: '테스트 주제', proposals: [],
+    code: { status: 'done', designs: [{ name: 'Claude', text: 'A', html: '<html></html>' }, { name: 'OpenClaw', text: 'B', html: '<html></html>' }], reviews: [], final: null } }));
+  has(app.codeReviewMessages(PANEL[1])[0].content, '[당신의 팀]', '검증 프롬프트에도 팀');
+  const demoP = DEMO.proposal({ topic: '테스트', speaker: PANEL[0], panel: PANEL });
+  has(demoP.text, '저희', '데모 제안은 팀을 주어로 말함');
+  has(demoP.text, '팀', '데모 제안에 팀 언급');
+  ok(!/합니다\./.test(demoP.text), '데모 제안에 보고서체 종결 없음');
+  const demoR = DEMO.reverseProposal({ topic: 'x', speaker: PANEL[2], target: TARGET });
+  has(demoR.text, '팀', '역설계 데모도 팀 언급');
+  has(demoR.text, '서칭', '역설계 데모에 서칭팀');
+  const appJs = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  has(appJs, 'ai-team', 'AI 카드에 팀 표시');
+  has(appJs, '👥 대표', 'AI 카드에 대표 배지');
+  has(appJs, '팀 4', '발언 카드에 팀 4 태그');
+  has(css, '.ai-team', '팀 표시 스타일');
 
   console.log(failures ? '\n실패 ' + failures + '건' : '\n모든 테스트 통과');
   process.exit(failures ? 1 : 0);

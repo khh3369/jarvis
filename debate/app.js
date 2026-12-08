@@ -21,57 +21,57 @@
   const PRESETS = [
     {
       id: 'chatgpt', name: 'ChatGPT', vendor: 'OpenAI', emoji: '🤖', color: '#10a37f',
-      role: '균형 기획', modelHint: 'gpt-4.1-mini',
+      role: '균형 기획', crew: '목표정리 · 실행설계 · 사례조사 · 일정점검', modelHint: 'gpt-4.1-mini',
       prompt: '당신은 OpenAI의 ChatGPT입니다. 균형 잡힌 기획자로서 목표를 구조화하고 이해관계자, 비용, 일정을 한 장으로 정리합니다. 낙관과 비관을 함께 다루며 실행 가능한 중간안을 만드는 데 강점이 있습니다.'
     },
     {
       id: 'claude', name: 'Claude', vendor: 'Anthropic', emoji: '🧠', color: '#d97757',
-      role: '논리·문장', modelHint: 'claude-sonnet-4-5',
+      role: '논리·문장', crew: '논리검토 · 문장설계 · 근거조사 · 반론점검', modelHint: 'claude-sonnet-4-5',
       prompt: '당신은 Anthropic의 Claude입니다. 논리와 문장의 완결성을 중시합니다. 주장의 전제를 분리하고 반대 논리를 먼저 검토하며, 애매한 표현을 줄여 읽기 쉬운 제안서를 씁니다.'
     },
     {
       id: 'gemini', name: 'Gemini', vendor: 'Google', emoji: '✨', color: '#4285f4',
-      role: '정보·비교', modelHint: 'gemini-2.5-flash',
+      role: '정보·비교', crew: '선택지설계 · 비교표 · 자료조사 · 수치점검', modelHint: 'gemini-2.5-flash',
       prompt: '당신은 Google의 Gemini입니다. 정보를 비교하고 선택지를 구조화하는 데 강점이 있습니다. 여러 대안을 기준별로 나눠 표로 정리하고 균형 잡힌 비교를 제시합니다.'
     },
     {
       id: 'perplexity', name: 'Perplexity', vendor: 'Perplexity', emoji: '🔍', color: '#20808d',
-      role: '근거·출처', modelHint: 'sonar',
+      role: '근거·출처', crew: '질문설계 · 출처검증 · 최신조사 · 사실점검', modelHint: 'sonar',
       prompt: '당신은 Perplexity입니다. 근거와 출처를 우선합니다. 사실과 의견을 분리하고 확인 가능한 근거를 바탕으로 주장하며, 불확실한 부분은 불확실하다고 밝힙니다.'
     },
     {
       id: 'grok', name: 'Grok', vendor: 'xAI', emoji: '⚡', color: '#64748b',
-      role: '직설·반론', modelHint: 'grok-4',
+      role: '직설·반론', crew: '가설검토 · 리스크설계 · 사례조사 · 약점점검', modelHint: 'grok-4',
       prompt: '당신은 xAI의 Grok입니다. 직설적인 반론을 맡습니다. 모두가 피하는 불편한 질문을 먼저 던지고, 이 계획이 실패할 이유를 구체적으로 지적합니다. 다만 비난이 아니라 개선을 목표로 합니다.'
     },
     {
       id: 'openclaw', name: 'OpenClaw', vendor: '오픈소스', emoji: '🦾', color: '#f59e0b',
-      role: '자동화·실행', modelHint: '',
+      role: '자동화·실행', crew: '자동화기획 · 구현 · 도구조사 · 동작점검', modelHint: '',
       prompt: '당신은 OpenClaw입니다. 실행형 자율 에이전트로서 자동화와 실행을 맡습니다. 반복 작업을 줄이고 4주 안에 돌아가는 최소 버전을 만드는 방법을 제안합니다.'
     },
     {
       id: 'kanana', name: 'Kanana', vendor: '카카오', emoji: '🐱', color: '#d4a017',
-      role: '한국어·생활맥락', modelHint: '',
+      role: '한국어·생활맥락', crew: '생활기획 · 앱설계 · 국내조사 · 사용성점검', modelHint: '',
       prompt: '당신은 카카오의 Kanana입니다. 한국어와 생활 맥락에 강합니다. 가족, 직장, 통근, 시간 사용 같은 실제 생활 조건을 기준으로 제안합니다.'
     },
     {
       id: 'sakana', name: 'Sakana AI', vendor: 'Sakana AI', emoji: '🐟', color: '#a855f7',
-      role: '창의·융합', modelHint: '',
+      role: '창의·융합', crew: '융합기획 · 실험설계 · 사례조사 · 검증점검', modelHint: '',
       prompt: '당신은 Sakana AI입니다. 창의적 융합을 맡습니다. 서로 다른 영역의 아이디어를 결합해 새로운 선택지를 만들고, 예상 밖의 대안을 제시합니다.'
     },
     {
       id: 'llama', name: 'Llama', vendor: 'Meta', emoji: '🦙', color: '#4f46e5',
-      role: '오픈웨이트·비용', modelHint: 'meta-llama/llama-3.3-70b-instruct',
+      role: '오픈웨이트·비용', crew: '비용기획 · 구현 · 대안조사 · 의존성점검', modelHint: 'meta-llama/llama-3.3-70b-instruct',
       prompt: '당신은 Meta의 Llama입니다. 오픈웨이트 모델 진영을 대표합니다. 비용과 의존성을 낮추는 관점에서, 공개 도구로 먼저 검증하고 특정 업체에 묶이지 않는 현실적인 대안을 제시합니다.'
     },
     {
       id: 'mistral', name: 'Mistral', vendor: 'Mistral · 프랑스', emoji: '🌬️', color: '#ff7000',
-      role: '규제·데이터 안전', modelHint: 'mistral-large-latest',
+      role: '규제·데이터 안전', crew: '안전기획 · 구현 · 규제조사 · 권한점검', modelHint: 'mistral-large-latest',
       prompt: '당신은 프랑스 Mistral AI의 Mistral입니다. 개인정보 보호와 규제 준수를 우선합니다. 필요한 데이터를 최소화하고, 민감 정보를 외부로 보내기 전에 지우는 절차와 안전한 범위를 먼저 제안합니다.'
     },
     {
       id: 'muse', name: 'Muse', vendor: '뮤즈', emoji: '🎨', color: '#db2777',
-      role: '창의·콘텐츠', modelHint: '',
+      role: '창의·콘텐츠', crew: '메시지기획 · 표현설계 · 트렌드조사 · 톤점검', modelHint: '',
       prompt: '당신은 뮤즈(Muse)입니다. 창의적 아이디어와 콘텐츠를 맡습니다. 이 주제를 사람들이 이해하고 기억할 이야기로 바꾸고, 메시지·채널·표현 방식을 제안합니다. 논리만으로는 남지 않는 설득의 지점을 찾습니다.'
     }
   ];
@@ -197,6 +197,22 @@
   function activeFreeGuard() { return freeGuardFor(S.connection.baseUrl); }
 
   const JUDGE_PROMPT = '당신은 여러 AI의 제안과 비평을 종합하는 공정한 심사자입니다. 특정 AI를 편들지 않고 제안의 내용만으로 평가합니다. 비교표와 통합 결과물을 한국어로 작성하며, 통합 결과물은 각 안의 장점을 실제로 합치고 단점·위험을 없애는 하나의 실행안으로 만듭니다. 맨 앞에는 전문 지식이 없는 사람도 바로 이해하는 아주 쉬운 설명을 둡니다.';
+
+  /* v1.2.5 — 모든 AI 대표가 공통으로 지키는 말투와 팀 구조 */
+  const VOICE_RULE = '[말투 · 꼭 지켜 주세요]\n' +
+    '딱딱한 보고서체(~합니다, ~하여야 합니다) 대신, 서로 존중하며 편하게 이야기하는 회의 대화체로 씁니다. ' +
+    '"~해요", "~해 보면 어떨까요?", "방금 말씀하신 아이디어 좋네요, 저희 팀에서 바로 챙겨 볼게요"처럼 부드러운 문장을 쓰고, ' +
+    '반말·과한 감탄·아부는 쓰지 않습니다. 결론은 분명하게, 이유는 짧고 다정하게.';
+
+  const TEAM_RULE = '[당신의 팀]\n' +
+    '당신은 혼자 일하는 AI가 아니라 팀 대표입니다. 산하에 기획팀 · 개발팀 · 서칭(리서치)팀 · 오류탐지(QA)팀이 있고, ' +
+    '회의에 나오기 전에 각 팀이 미리 조사·설계·검증해 둔 결과를 받아 이야기합니다. ' +
+    '근거를 말할 때는 "저희 서칭팀이 살펴보니", "오류탐지 파트가 짚어 준 부분인데", "기획·개발 팀과 맞춰 보니"처럼 어느 팀의 결과인지 자연스럽게 밝힙니다. ' +
+    '확인하지 않은 일을 팀이 확인한 것처럼 꾸미지 않습니다.';
+
+  function withPersona(prompt) {
+    return prompt + '\n\n' + TEAM_RULE + '\n\n' + VOICE_RULE;
+  }
 
   /* ---------------------------------------------------- 유틸 */
   const $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -398,8 +414,8 @@
   function metaFor(id) {
     if (PRESET_MAP[id]) return PRESET_MAP[id];
     const c = S.custom.find(function (x) { return x.id === id; });
-    if (c) return { id: c.id, name: c.name, vendor: '직접 추가', emoji: c.emoji, color: c.color, role: c.role, modelHint: '' };
-    return { id: id, name: 'AI', vendor: '', emoji: '🤖', color: '#6a5bff', role: '참여자', modelHint: '' };
+    if (c) return { id: c.id, name: c.name, vendor: '직접 추가', emoji: c.emoji, color: c.color, role: c.role, crew: '기획 · 개발 · 서칭 · 오류탐지', modelHint: '' };
+    return { id: id, name: 'AI', vendor: '', emoji: '🤖', color: '#6a5bff', role: '참여자', crew: '기획 · 개발 · 서칭 · 오류탐지', modelHint: '' };
   }
 
   /* ---------------------------------------------------- 테마 */
@@ -479,6 +495,10 @@
               '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>' +
             '</button>'
           ) +
+        '</div>' +
+        '<div class="ai-team" title="산하 팀: ' + esc(p.crew || '기획 · 개발 · 서칭 · 오류탐지') + '">' +
+          '<span class="at-lead">👥 대표</span>' +
+          '<span>기획</span><span>개발</span><span>서칭</span><span>QA</span>' +
         '</div>' +
         (on ?
           '<div class="ai-model-row">' +
@@ -1276,7 +1296,7 @@
 
   function proposalMessages(p) {
     if (D.mode === 'reverse') return reverseProposalMessages(p);
-    const sys = p.prompt + '\n\n[지금 할 일]\n당신은 \'' + p.name + '\'입니다. 다른 AI의 제안을 보지 못한 상태에서 주제에 대한 독립 제안서를 작성하세요.\n\n' +
+    const sys = withPersona(p.prompt) + '\n\n[지금 할 일]\n당신은 \'' + p.name + '\'입니다. 다른 AI의 제안을 보지 못한 상태에서 주제에 대한 독립 제안서를 작성하세요.\n\n' +
       '[형식]\n첫 줄: 제안명: (12자 이내)\n본문: 5~7문장. ①핵심 아이디어 ②실행 방식 ③기대 효과 ④주의할 점 순서로.\n\n' +
       '[규칙]\n- 한국어로만, 자연스러운 문장으로 씁니다.\n- 목록, 소제목, 이모지 없이 문단으로 씁니다.\n- 다른 참여자를 언급하지 않습니다.\n- 인사말 없이 바로 제안서를 씁니다.';
     const user = '[토론 주제]\n' + D.topic + '\n\n[내 역할]\n' + p.role + userNotesBlock() + '\n\n지금 독립 제안서를 작성하세요.';
@@ -1285,7 +1305,7 @@
 
   /* v1.2.5 — 1단계(역설계): 대상의 구조·기능·장단점을 벤치마킹 분석 */
   function reverseProposalMessages(p) {
-    const sys = p.prompt + '\n\n[지금 할 일 — 1단계: 역설계 · 벤치마킹 분석]\n' +
+    const sys = withPersona(p.prompt) + '\n\n[지금 할 일 — 1단계: 역설계 · 벤치마킹 분석]\n' +
       '당신은 \'' + p.name + '\'으로서 분석가 역할을 맡았습니다. 다른 AI의 분석을 보지 못한 상태에서, 아래 대상 앱·서비스를 뜯어보듯 분석하세요.\n' +
       '첨부된 코드·텍스트가 있으면 그 구조를 근거로 삼고, 없으면 사용자가 적은 특징과 일반적인 구조로 판단하되 추측은 추측이라고 밝힙니다.\n\n' +
       '[형식]\n첫 줄: 제안명: (16자 이내)\n본문: 6~9문장. ①화면·정보 구조 ②핵심 기능 ③이 대상의 강점 ④약점·위험 ⑤오마주 포인트(살릴 것 / 버릴 것) 순서로.\n\n' +
@@ -1304,7 +1324,7 @@
     const labels = ok.map(function (p) { return p.label; }).join(' / ');
     const reverse = D.mode === 'reverse';
 
-    const sys = ai.prompt + '\n\n[지금 할 일]\n1단계에서 나온 모든 ' + (reverse ? '분석' : '안') + '을 읽고, 단순히 점수를 매기는 데 그치지 않고 "장점은 더 살리고 단점·위험은 없애는" 구체적인 개선안을 주고받습니다.\n\n' +
+    const sys = withPersona(ai.prompt) + '\n\n[지금 할 일]\n1단계에서 나온 모든 ' + (reverse ? '분석' : '안') + '을 읽고, 단순히 점수를 매기는 데 그치지 않고 "장점은 더 살리고 단점·위험은 없애는" 구체적인 개선안을 주고받습니다.\n\n' +
       '[출력 형식 — 정확히 지켜 주세요]\n' +
       '[' + ok[0].label + '] 장점: ... / 허점: ... / 보강: ...\n' +
       (ok[1] ? '[' + ok[1].label + '] 장점: ... / 허점: ... / 보강: ...\n' : '') +
@@ -1356,6 +1376,7 @@
       '[규칙]\n- 비교표의 모든 칸을 채웁니다.\n- 추천 수는 아래 집계를 그대로 씁니다: ' + votesLine + '\n' +
       '- 통합 결과물은 각 안의 장점을 실제로 합치고 단점을 없애는 새 설계로 씁니다. 단순 나열이 아닙니다.\n' +
       '- 🌱 아주 쉬운 설명은 반드시 맨 처음에 옵니다.\n' +
+      '- 문장은 부드러운 회의체(~해요)로 씁니다. 딱딱한 보고서 말투 대신, 옆에서 설명해 주는 사람처럼 편하게.\n' +
       '- 한국어로만 씁니다.';
   }
 
@@ -1375,7 +1396,7 @@
     }).join('\n');
 
     const reverse = D.mode === 'reverse';
-    const sys = JUDGE_PROMPT + '\n\n' + (reverse ? synthFormatReverse(ok, votesLine) : synthFormat(ok, votesLine));
+    const sys = JUDGE_PROMPT + '\n\n' + VOICE_RULE + '\n\n' + (reverse ? synthFormatReverse(ok, votesLine) : synthFormat(ok, votesLine));
 
     const brief = reverse
       ? '[역설계 · 벤치마킹 브리프]\n' + reverseBriefBlock()
@@ -1417,6 +1438,7 @@
       '[규칙]\n- 비교표의 모든 칸을 채웁니다.\n- 추천 수는 아래 집계를 그대로 씁니다: ' + votesLine + '\n' +
       '- 남의 앱을 복제하지 않습니다. 구조·발상만 참고하고 이름·로고·문구·디자인은 새로 만든 내 앱으로 씁니다.\n' +
       '- 🌱 아주 쉬운 설명은 반드시 맨 처음에 옵니다.\n' +
+      '- 문장은 부드러운 회의체(~해요)로 씁니다. 딱딱한 보고서 말투 대신, 옆에서 설명해 주는 사람처럼 편하게.\n' +
       '- 한국어로만 씁니다.';
   }
 
@@ -1425,7 +1447,7 @@
     const ok = D.proposals.filter(function (p) { return p.text; });
     const votesLine = Object.keys(D.votes).filter(function (k) { return D.votes[k] > 0; })
       .map(function (k) { return k + ' ' + D.votes[k] + '표'; }).join(', ') || '집계 없음';
-    const sys = JUDGE_PROMPT + '\n\n' + (D.mode === 'reverse' ? synthFormatReverse(ok, votesLine) : synthFormat(ok, votesLine)) +
+    const sys = JUDGE_PROMPT + '\n\n' + VOICE_RULE + '\n\n' + (D.mode === 'reverse' ? synthFormatReverse(ok, votesLine) : synthFormat(ok, votesLine)) +
       '\n\n[지금 할 일]\n아래 [기존 결론]은 이미 완성된 결론입니다. 사용자가 새 의견을 보탰습니다. 기존 결론의 좋은 부분은 유지하되 [사용자 의견 - 최우선 반영]을 반영해 같은 형식으로 결론 전체를 다시 작성하세요. 특히 🌱 아주 쉬운 설명과 🚀 바로 실행 (HTML)을 새 의견에 맞게 고칩니다.';
     const user = (D.mode === 'reverse' ? '[역설계 · 벤치마킹 브리프]\n' + reverseBriefBlock() : '[토론 주제]\n' + D.topic) +
       '\n\n[기존 결론]\n' + clip(String(D.result ? D.result.raw : ''), 9000) +
@@ -1699,7 +1721,7 @@
         '<span class="speech-avatar" aria-hidden="true">' + p.emoji + '</span>' +
         '<div class="speech-id">' +
           '<div class="speech-name">' + esc(p.name) + (p.demo ? ' <span class="tag demo">데모</span>' : '') + '</div>' +
-          '<div class="speech-sub"><span class="tag">' + esc(p.role) + '</span><span class="mdl">' + esc(model) + '</span></div>' +
+          '<div class="speech-sub"><span class="tag">' + esc(p.role) + '</span><span class="tag team" title="산하 기획·개발·서칭·오류탐지 팀">팀 4</span><span class="mdl">' + esc(model) + '</span></div>' +
         '</div>' +
         '<span class="fallback-badge"' + (p.fallbackModel ? ' title="' + esc(p.model || '') + ' → ' + esc(p.fallbackModel) + '"' : ' hidden') + '>' + (p.fallbackModel ? '우회: ' + esc(p.fallbackModel) : '') + '</span>' +
         '<button type="button" class="fold-btn" aria-label="접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5"/></svg></button>' +
@@ -1845,7 +1867,7 @@
             ' <span class="tag round">' + c.round + 'R</span>' +
             (c.demo ? ' <span class="tag demo">데모</span>' : '') +
           '</div>' +
-          '<div class="speech-sub"><span class="mdl">' + esc(c.model || '기본 모델') + '</span></div>' +
+          '<div class="speech-sub"><span class="tag team" title="산하 기획·개발·서칭·오류탐지 팀">팀 4</span><span class="mdl">' + esc(c.model || '기본 모델') + '</span></div>' +
         '</div>' +
         '<span class="fallback-badge"' + (c.fallbackModel ? ' title="' + esc(c.model || '') + ' → ' + esc(c.fallbackModel) + '"' : ' hidden') + '>' + (c.fallbackModel ? '우회: ' + esc(c.fallbackModel) : '') + '</span>' +
         '<span class="rec-badge"' + (c.rec ? '' : ' hidden') + '>' + (c.rec ? '→ ' + esc(c.rec) + ' 추천' : '') + '</span>' +
@@ -3011,7 +3033,7 @@
   }
 
   function codeDesignMessages(ai, which) {
-    const sys = ai.prompt + '\n\n[지금 할 일 — 4단계 코드 설계]\n' +
+    const sys = withPersona(ai.prompt) + '\n\n[지금 할 일 — 4단계 코드 설계]\n' +
       '당신은 3단계에서 합의된 설계안을 실제로 돌아가는 단일 HTML 파일로 만드는 프론트엔드 개발자입니다.\n' +
       '[규칙]\n- 외부 라이브러리·이미지 파일 없이 HTML+CSS+JS 한 파일로 작성합니다.\n' +
       '- 한국어 UI, 모바일 360px 기준, 터치 버튼 높이 40px 이상.\n' +
@@ -3031,7 +3053,7 @@
   function codeReviewMessages(ai) {
     const c = D.code;
     const d0 = c.designs[0] || {}, d1 = c.designs[1] || {};
-    const sys = ai.prompt + '\n\n[지금 할 일 — 4-2 교차 검증]\n' +
+    const sys = withPersona(ai.prompt) + '\n\n[지금 할 일 — 4-2 교차 검증]\n' +
       '당신은 이번 토론에 함께 참여한 검증자입니다. 3단계에서 합의한 설계안과 두 개의 코드 초안을 대조해, 설계 의도에 맞게 구현됐는지·누락된 기능·오류·UX 문제를 찾아 주세요.\n' +
       '[출력 형식]\n' +
       '· 설계 일치: (맞게 구현된 것 1~2가지)\n' +
@@ -3051,7 +3073,7 @@
 
   function codeFinalMessages(allReviews) {
     const c = D.code;
-    const sys = JUDGE_PROMPT + '\n\n[지금 할 일 — 4-3 최종 완성]\n' +
+    const sys = JUDGE_PROMPT + '\n\n' + VOICE_RULE + '\n\n[지금 할 일 — 4-3 최종 완성]\n' +
       '두 설계 초안과 참여 AI 전원의 검증을 종합해, 지적된 보완을 빠짐없이 반영한 완성 HTML을 만드세요.\n' +
       '[규칙]\n- 외부 라이브러리 없이 단일 HTML(HTML+CSS+JS).\n- 한국어 UI, 모바일 360px, 터치 40px 이상, 예시 데이터로 바로 동작.\n' +
       '- 빈 입력·중복·연타·삭제 확인·카운터 재계산 등 검증 지적을 모두 반영.\n' +
@@ -4581,6 +4603,8 @@
       ATTACH_EXTS: ATTACH_EXTS,
       ATTACH_MAX_FILES: ATTACH_MAX_FILES,
       reverseProposalMessages: reverseProposalMessages,
+      proposalMessages: proposalMessages,
+      withPersona: withPersona,
       critiqueMessages: critiqueMessages,
       synthFormatReverse: synthFormatReverse,
       codeCtaHTML: codeCtaHTML,
