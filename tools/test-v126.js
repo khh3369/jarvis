@@ -54,10 +54,10 @@ function res(status, body) {
   has(vjson.notes, '계열사', 'notes: 계열사');
   has(vjson.notes, '신규', 'notes: 신규 AI');
   has(vjson.notes, 'GitHub', 'notes: GitHub');
-  has(sw, 'ai-debate-v1.2.6', 'sw.js 캐시 이름 v1.2.6');
-  has(indexHtml, 'app.js?v=1.2.6', 'index.html app.js ?v=1.2.6');
-  has(indexHtml, 'app.css?v=1.2.6', 'index.html app.css ?v=1.2.6');
-  has(indexHtml, 'demo.js?v=1.2.6', 'index.html demo.js ?v=1.2.6');
+  has(sw, 'ai-debate-v1.2.6b', 'sw.js 캐시 이름 v1.2.6');
+  has(indexHtml, 'app.js?v=1.2.6b', 'index.html app.js ?v=1.2.6');
+  has(indexHtml, 'app.css?v=1.2.6b', 'index.html app.css ?v=1.2.6');
+  has(indexHtml, 'demo.js?v=1.2.6b', 'index.html demo.js ?v=1.2.6');
 
   console.log('\n[2] 참여 인원 10명 제한 해제 · A~Z·AA');
   eq(app.letterFor(0), 'A', '0 → A');
