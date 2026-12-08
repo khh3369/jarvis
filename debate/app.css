@@ -2551,3 +2551,7 @@ svg { display: block; }
 @media (max-width: 400px) {
   .speech-sub .mdl { max-width: 86px; }
 }
+
+/* v1.2.5a — 결과 카드 배지 줄바꿈 방지 */
+.pill { white-space: nowrap; flex: none; }
+.result-head .pill { align-self: flex-start; }
