@@ -1991,7 +1991,6 @@ svg { display: block; }
   z-index: 2;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  -webkit-user-modify: read-write;
 }
 #opinion-modal-input {
   width: 100%;
