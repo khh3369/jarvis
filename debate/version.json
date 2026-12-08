@@ -1,6 +1,6 @@
 {
-  "version": "1.2.5",
-  "versionCode": 7,
+  "version": "1.2.6",
+  "versionCode": 8,
   "apkUrl": "https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk",
-  "notes": "카테고리 가로 탭 개편(토론·참여 AI·연결·도구·기록), 역설계·벤치마킹·오마주 모드, 역설계 도구 허브, 4단계 코드 설계·전원 검증·완성"
+  "notes": "참여 인원 10명 제한 해제(A~Z·AA·모두 선택), 🏢 계열사 구조(상위 총괄이 산하 자회사를 지휘·취합, 계열별 일괄 ON/OFF), 🆕 OpenRouter에서 신규 비중국계 AI 자동 찾아 초대, 🐙 GitHub 저장소에서 README·주요 소스 불러오기"
 }

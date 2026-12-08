@@ -2555,3 +2555,181 @@ svg { display: block; }
 /* v1.2.5a — 결과 카드 배지 줄바꿈 방지 */
 .pill { white-space: nowrap; flex: none; }
 .result-head .pill { align-self: flex-start; }
+
+/* =========================================================
+   v1.2.6 — 🏢 계열사 그룹 · 🆕 신규 AI 초대 · 🐙 GitHub 불러오기
+   ========================================================= */
+
+/* ---------- 계열사 안내 + 초대 버튼 ---------- */
+.invite-btn {
+  width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 10px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--accent-soft), color-mix(in srgb, var(--accent-soft) 55%, var(--surface)));
+  color: var(--text);
+  text-align: left;
+}
+.invite-btn:hover { border-color: var(--accent); }
+.invite-btn:active { transform: scale(.99); }
+.ib-ico { flex: none; font-size: 20px; }
+.ib-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ib-text b { font-size: 13px; font-weight: 850; letter-spacing: -.02em; color: var(--accent-ink); }
+.ib-text span { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+.ib-go { flex: none; font-size: 16px; font-weight: 800; color: var(--accent); }
+
+.group-guide {
+  margin: 0 0 9px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px dashed var(--line-2);
+  font-size: 10.5px; line-height: 1.55; color: var(--muted);
+}
+.group-guide b { color: var(--text-2); font-weight: 800; }
+
+/* ---------- 계열사 그룹 ---------- */
+.ai-group-list { display: flex; flex-direction: column; gap: 13px; }
+.ai-group {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--gc) 4%, var(--surface));
+  overflow: hidden;
+}
+.ai-group-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 9px 8px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--gc) 22%, var(--line));
+  background: color-mix(in srgb, var(--gc) 9%, var(--surface));
+}
+.ag-emoji { flex: none; font-size: 16px; line-height: 1; }
+.ag-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ag-id b { font-size: 12.5px; font-weight: 850; letter-spacing: -.025em; color: var(--text); }
+.ag-id span {
+  font-size: 9.5px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ag-count {
+  flex: none; font-size: 10px; font-weight: 800;
+  padding: 2px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--gc) 14%, var(--surface));
+  color: var(--gc);
+  font-variant-numeric: tabular-nums;
+}
+.switch.sm { width: 30px; height: 18px; }
+.switch.sm i::after { width: 14px; height: 14px; }
+.switch.sm input:checked + i::after { transform: translateX(12px); }
+
+.ai-group .ai-list.compact { padding: 7px; gap: 6px; }
+.ai-group .ai-card { background: var(--surface-2); }
+.ai-group .ai-card.is-hq { border-color: color-mix(in srgb, var(--rc) 46%, var(--line)); }
+
+/* ---------- 계열사 배지 ---------- */
+.ai-badge {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 8.5px; font-weight: 800; letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ai-badge.hq {
+  background: color-mix(in srgb, var(--rc) 16%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--rc) 34%, var(--line));
+  color: var(--rc);
+}
+.ai-badge.sub {
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.ai-list.compact .ai-badge { font-size: 8px; padding: 1px 4px; max-width: 116px; }
+.ai-group-select { font-size: 11.5px !important; padding: 7px 9px !important; }
+
+.toggle-row.mini { margin-top: 9px; padding: 9px 10px; }
+.toggle-row.mini .toggle-text b { font-size: 11.5px; }
+.toggle-row.mini .toggle-text span { font-size: 10px; }
+
+/* ---------- 🆕 신규 AI 초대 모달 ---------- */
+.invite-card { max-height: 90vh; }
+.invite-note {
+  font-size: 11px; line-height: 1.55; color: var(--muted);
+  margin: 0 0 8px;
+}
+.invite-note b { color: var(--text-2); }
+.invite-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.invite-tools .tiny-btn { flex: 1; min-width: 88px; }
+.invite-list { display: flex; flex-direction: column; gap: 6px; }
+.invite-empty {
+  padding: 22px 10px; text-align: center;
+  font-size: 11.5px; line-height: 1.6; color: var(--muted);
+}
+.inv-row {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.inv-row.on {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+  background: var(--accent-soft);
+}
+.inv-ck { flex: none; width: 17px; height: 17px; margin-top: 1px; accent-color: var(--accent); }
+.inv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.inv-line1 { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.inv-name { font-size: 12px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
+.inv-tag {
+  flex: none; font-size: 8.5px; font-weight: 850;
+  padding: 1px 4px; border-radius: 4px;
+}
+.inv-tag.free { background: var(--ok-soft); color: var(--ok); }
+.inv-tag.new { background: var(--accent-soft); color: var(--accent-ink); }
+.inv-tag.off { background: var(--surface-3); color: var(--muted); border: 1px solid var(--line); }
+.inv-id {
+  font-family: var(--mono); font-size: 9px; color: var(--faint);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.inv-meta {
+  display: flex; gap: 7px; flex-wrap: wrap;
+  font-size: 9px; color: var(--muted);
+}
+.inv-dest { color: var(--accent-ink); font-weight: 700; }
+.invite-more {
+  width: 100%; padding: 9px;
+  border: 1px dashed var(--line-2); border-radius: 10px;
+  background: transparent; color: var(--text-2);
+  font-size: 11.5px; font-weight: 750;
+}
+.invite-more:hover { border-color: var(--accent); color: var(--accent-ink); }
+.invite-hint { margin-top: 10px; }
+
+/* ---------- 🐙 GitHub 불러오기 ---------- */
+.gh-load {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-2);
+}
+.gh-load .field { margin-top: 0; }
+.gh-btn { white-space: nowrap; font-weight: 800; }
+.gh-status {
+  margin: 7px 2px 0;
+  font-size: 10.5px; line-height: 1.5; color: var(--muted);
+  word-break: break-word;
+}
+.gh-status.ok { color: var(--ok); }
+.gh-status.err { color: var(--danger); }
+.gh-status.busy { color: var(--accent-ink); }
+
+@media (max-width: 420px) {
+  .invite-btn { padding: 10px; gap: 8px; }
+  .ib-text b { font-size: 12.5px; }
+  .ib-text span { font-size: 10px; }
+  .ai-list.compact .ai-badge { max-width: 96px; }
+}

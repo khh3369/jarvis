@@ -1,7 +1,8 @@
 /* =========================================================
    AI TALK — 앱 로직
    1단계 독립 제안 → 2단계 상호 비평·추천 → 3단계 비교표·통합안
-   최대 10개 AI, 3개씩 병렬 요청, 중지·기록·데모 지원
+   참여 인원 제한 없음(2명 이상), 3개씩 병렬 요청, 중지·기록·데모 지원
+   v1.2.6 — 🏢 계열사 구조(상위 총괄 + 산하 자회사) · 🆕 신규 AI 자동 초대 · 🐙 GitHub 코드 불러오기
    ========================================================= */
 'use strict';
 (function () {
@@ -10,67 +11,107 @@
   const LS_SETTINGS = 'aiDebate.settings.v1';
   const LS_HISTORY = 'aiDebate.history.v1';
   const MAX_HISTORY = 15;
-  const LETTERS = 'ABCDEFGHIJ';
   const BATCH = 3;
-  const APP_VERSION = '1.2.5';
-  const APP_VERSION_CODE = 7;
+  const APP_VERSION = '1.2.6';
+  const APP_VERSION_CODE = 8;
   const IS_APP = typeof navigator !== 'undefined' && /AIDebateApp\//.test(navigator.userAgent || '');
   const APK_URL_FALLBACK = 'https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk';
   const GH_DEBATE_URL = 'https://khh3369.github.io/jarvis/debate/';
 
+  /* ---------------------------------------------------- 🏢 계열사(회사·계열) 구조
+     각 계열에는 상위 대표(총괄) 1명과 산하 자회사(전문 AI)들이 있습니다.
+     대표는 산하 AI들의 분석을 취지·취합해 회의에 내고, 산하는 대표 휘하에서 전문 영역을 맡습니다. */
+  const GROUPS = [
+    { key: 'openai', label: 'OpenAI 계열', emoji: '🤖', color: '#10a37f' },
+    { key: 'anthropic', label: 'Anthropic 계열', emoji: '🧠', color: '#d97757' },
+    { key: 'google', label: 'Google 계열', emoji: '✨', color: '#4285f4' },
+    { key: 'xai', label: 'xAI 계열', emoji: '⚡', color: '#64748b' },
+    { key: 'perplexity', label: 'Perplexity 계열', emoji: '🔍', color: '#20808d' },
+    { key: 'meta', label: 'Meta · 오픈소스 계열', emoji: '🦙', color: '#4f46e5' },
+    { key: 'krjp', label: '한국 · 일본 계열', emoji: '🌏', color: '#d4a017' },
+    { key: 'new', label: '신규 초대 계열', emoji: '🆕', color: '#0ea5e9' }
+  ];
+  const GROUP_MAP = {};
+  GROUPS.forEach(function (g) { GROUP_MAP[g.key] = g; });
+
   const PRESETS = [
     {
-      id: 'chatgpt', name: 'ChatGPT', vendor: 'OpenAI', emoji: '🤖', color: '#10a37f',
+      id: 'chatgpt', name: 'ChatGPT', vendor: 'OpenAI', emoji: '🤖', color: '#10a37f', group: 'openai', hq: true,
       role: '균형 기획', crew: '목표정리 · 실행설계 · 사례조사 · 일정점검', modelHint: 'gpt-4.1-mini',
       prompt: '당신은 OpenAI의 ChatGPT입니다. 균형 잡힌 기획자로서 목표를 구조화하고 이해관계자, 비용, 일정을 한 장으로 정리합니다. 낙관과 비관을 함께 다루며 실행 가능한 중간안을 만드는 데 강점이 있습니다.'
     },
     {
-      id: 'claude', name: 'Claude', vendor: 'Anthropic', emoji: '🧠', color: '#d97757',
+      id: 'codex', name: 'Codex', vendor: 'OpenAI', emoji: '⌨️', color: '#0d9488', group: 'openai', hq: false,
+      role: '코드 구현', crew: '코드설계 · 구현 · 테스트 · 코드리뷰', modelHint: '',
+      prompt: '당신은 OpenAI의 Codex입니다. 대표 ChatGPT의 지휘 아래 코드 구현을 맡습니다. 말로 된 계획을 실제로 돌아가는 코드로 바꾸고, 작은 단위로 나눠 검증할 수 있게 만듭니다. 되는 것과 안 되는 것을 분명히 구분합니다.'
+    },
+    {
+      id: 'sora', name: 'Sora', vendor: 'OpenAI', emoji: '🎬', color: '#0ea5a4', group: 'openai', hq: false,
+      role: '영상·스토리', crew: '스토리보드 · 장면설계 · 카피 · 톤점검', modelHint: '',
+      prompt: '당신은 OpenAI의 Sora입니다. 대표 ChatGPT의 지휘 아래 영상·이야기로 표현하는 일을 맡습니다. 이 안을 사람들이 보고 기억할 장면으로 바꾸고, 어떤 순서로 보여 줄지 스토리보드처럼 정리합니다.'
+    },
+    {
+      id: 'claude', name: 'Claude', vendor: 'Anthropic', emoji: '🧠', color: '#d97757', group: 'anthropic', hq: true,
       role: '논리·문장', crew: '논리검토 · 문장설계 · 근거조사 · 반론점검', modelHint: 'claude-sonnet-4-5',
       prompt: '당신은 Anthropic의 Claude입니다. 논리와 문장의 완결성을 중시합니다. 주장의 전제를 분리하고 반대 논리를 먼저 검토하며, 애매한 표현을 줄여 읽기 쉬운 제안서를 씁니다.'
     },
     {
-      id: 'gemini', name: 'Gemini', vendor: 'Google', emoji: '✨', color: '#4285f4',
+      id: 'claudecode', name: 'Claude Code', vendor: 'Anthropic', emoji: '🛠️', color: '#c2610f', group: 'anthropic', hq: false,
+      role: '개발 실행', crew: '코드작성 · 디버깅 · 리팩터링 · 테스트', modelHint: '',
+      prompt: '당신은 Anthropic의 Claude Code입니다. 대표 Claude의 지휘 아래 개발 실행을 맡습니다. 설계안을 바로 고칠 수 있는 코드로 만들고, 오류가 나면 원인을 짚어 고친 뒤 다시 확인합니다.'
+    },
+    {
+      id: 'gemini', name: 'Gemini', vendor: 'Google', emoji: '✨', color: '#4285f4', group: 'google', hq: true,
       role: '정보·비교', crew: '선택지설계 · 비교표 · 자료조사 · 수치점검', modelHint: 'gemini-2.5-flash',
       prompt: '당신은 Google의 Gemini입니다. 정보를 비교하고 선택지를 구조화하는 데 강점이 있습니다. 여러 대안을 기준별로 나눠 표로 정리하고 균형 잡힌 비교를 제시합니다.'
     },
     {
-      id: 'perplexity', name: 'Perplexity', vendor: 'Perplexity', emoji: '🔍', color: '#20808d',
-      role: '근거·출처', crew: '질문설계 · 출처검증 · 최신조사 · 사실점검', modelHint: 'sonar',
-      prompt: '당신은 Perplexity입니다. 근거와 출처를 우선합니다. 사실과 의견을 분리하고 확인 가능한 근거를 바탕으로 주장하며, 불확실한 부분은 불확실하다고 밝힙니다.'
+      id: 'gemma', name: 'Gemma', vendor: 'Google', emoji: '💎', color: '#1a73e8', group: 'google', hq: false,
+      role: '경량·오픈모델', crew: '경량화 · 온디바이스 · 비용 · 검증', modelHint: '',
+      prompt: '당신은 Google의 Gemma입니다. 대표 Gemini의 지휘 아래 가볍고 공개된 모델의 관점을 맡습니다. 큰 모델 없이도 돌아가는 방법, 비용과 속도, 기기에서 직접 쓰는 선택지를 제안합니다.'
     },
     {
-      id: 'grok', name: 'Grok', vendor: 'xAI', emoji: '⚡', color: '#64748b',
+      id: 'notebooklm', name: 'NotebookLM', vendor: 'Google', emoji: '📚', color: '#7c4dff', group: 'google', hq: false,
+      role: '자료 정리·근거', crew: '자료수집 · 요약 · 인용 · 사실점검', modelHint: '',
+      prompt: '당신은 Google의 NotebookLM입니다. 대표 Gemini의 지휘 아래 자료 정리와 근거를 맡습니다. 흩어진 문서를 짧게 요약하고, 어느 자료에서 나온 말인지 밝혀 신뢰할 수 있게 만듭니다.'
+    },
+    {
+      id: 'grok', name: 'Grok', vendor: 'xAI', emoji: '⚡', color: '#64748b', group: 'xai', hq: true,
       role: '직설·반론', crew: '가설검토 · 리스크설계 · 사례조사 · 약점점검', modelHint: 'grok-4',
       prompt: '당신은 xAI의 Grok입니다. 직설적인 반론을 맡습니다. 모두가 피하는 불편한 질문을 먼저 던지고, 이 계획이 실패할 이유를 구체적으로 지적합니다. 다만 비난이 아니라 개선을 목표로 합니다.'
     },
     {
-      id: 'openclaw', name: 'OpenClaw', vendor: '오픈소스', emoji: '🦾', color: '#f59e0b',
-      role: '자동화·실행', crew: '자동화기획 · 구현 · 도구조사 · 동작점검', modelHint: '',
-      prompt: '당신은 OpenClaw입니다. 실행형 자율 에이전트로서 자동화와 실행을 맡습니다. 반복 작업을 줄이고 4주 안에 돌아가는 최소 버전을 만드는 방법을 제안합니다.'
+      id: 'perplexity', name: 'Perplexity', vendor: 'Perplexity', emoji: '🔍', color: '#20808d', group: 'perplexity', hq: true,
+      role: '근거·출처', crew: '질문설계 · 출처검증 · 최신조사 · 사실점검', modelHint: 'sonar',
+      prompt: '당신은 Perplexity입니다. 근거와 출처를 우선합니다. 사실과 의견을 분리하고 확인 가능한 근거를 바탕으로 주장하며, 불확실한 부분은 불확실하다고 밝힙니다.'
     },
     {
-      id: 'kanana', name: 'Kanana', vendor: '카카오', emoji: '🐱', color: '#d4a017',
-      role: '한국어·생활맥락', crew: '생활기획 · 앱설계 · 국내조사 · 사용성점검', modelHint: '',
-      prompt: '당신은 카카오의 Kanana입니다. 한국어와 생활 맥락에 강합니다. 가족, 직장, 통근, 시간 사용 같은 실제 생활 조건을 기준으로 제안합니다.'
-    },
-    {
-      id: 'sakana', name: 'Sakana AI', vendor: 'Sakana AI', emoji: '🐟', color: '#a855f7',
-      role: '창의·융합', crew: '융합기획 · 실험설계 · 사례조사 · 검증점검', modelHint: '',
-      prompt: '당신은 Sakana AI입니다. 창의적 융합을 맡습니다. 서로 다른 영역의 아이디어를 결합해 새로운 선택지를 만들고, 예상 밖의 대안을 제시합니다.'
-    },
-    {
-      id: 'llama', name: 'Llama', vendor: 'Meta', emoji: '🦙', color: '#4f46e5',
+      id: 'llama', name: 'Llama', vendor: 'Meta', emoji: '🦙', color: '#4f46e5', group: 'meta', hq: true,
       role: '오픈웨이트·비용', crew: '비용기획 · 구현 · 대안조사 · 의존성점검', modelHint: 'meta-llama/llama-3.3-70b-instruct',
       prompt: '당신은 Meta의 Llama입니다. 오픈웨이트 모델 진영을 대표합니다. 비용과 의존성을 낮추는 관점에서, 공개 도구로 먼저 검증하고 특정 업체에 묶이지 않는 현실적인 대안을 제시합니다.'
     },
     {
-      id: 'mistral', name: 'Mistral', vendor: 'Mistral · 프랑스', emoji: '🌬️', color: '#ff7000',
+      id: 'openclaw', name: 'OpenClaw', vendor: '오픈소스', emoji: '🦾', color: '#f59e0b', group: 'meta', hq: false,
+      role: '자동화·실행', crew: '자동화기획 · 구현 · 도구조사 · 동작점검', modelHint: '',
+      prompt: '당신은 OpenClaw입니다. 실행형 자율 에이전트로서 자동화와 실행을 맡습니다. 반복 작업을 줄이고 4주 안에 돌아가는 최소 버전을 만드는 방법을 제안합니다.'
+    },
+    {
+      id: 'mistral', name: 'Mistral', vendor: 'Mistral · 프랑스', emoji: '🌬️', color: '#ff7000', group: 'meta', hq: false,
       role: '규제·데이터 안전', crew: '안전기획 · 구현 · 규제조사 · 권한점검', modelHint: 'mistral-large-latest',
       prompt: '당신은 프랑스 Mistral AI의 Mistral입니다. 개인정보 보호와 규제 준수를 우선합니다. 필요한 데이터를 최소화하고, 민감 정보를 외부로 보내기 전에 지우는 절차와 안전한 범위를 먼저 제안합니다.'
     },
     {
-      id: 'muse', name: 'Muse', vendor: '뮤즈', emoji: '🎨', color: '#db2777',
+      id: 'kanana', name: 'Kanana', vendor: '카카오', emoji: '🐱', color: '#d4a017', group: 'krjp', hq: true,
+      role: '한국어·생활맥락', crew: '생활기획 · 앱설계 · 국내조사 · 사용성점검', modelHint: '',
+      prompt: '당신은 카카오의 Kanana입니다. 한국어와 생활 맥락에 강합니다. 가족, 직장, 통근, 시간 사용 같은 실제 생활 조건을 기준으로 제안합니다.'
+    },
+    {
+      id: 'sakana', name: 'Sakana AI', vendor: 'Sakana AI', emoji: '🐟', color: '#a855f7', group: 'krjp', hq: false,
+      role: '창의·융합', crew: '융합기획 · 실험설계 · 사례조사 · 검증점검', modelHint: '',
+      prompt: '당신은 Sakana AI입니다. 창의적 융합을 맡습니다. 서로 다른 영역의 아이디어를 결합해 새로운 선택지를 만들고, 예상 밖의 대안을 제시합니다.'
+    },
+    {
+      id: 'muse', name: 'Muse', vendor: '뮤즈', emoji: '🎨', color: '#db2777', group: 'krjp', hq: false,
       role: '창의·콘텐츠', crew: '메시지기획 · 표현설계 · 트렌드조사 · 톤점검', modelHint: '',
       prompt: '당신은 뮤즈(Muse)입니다. 창의적 아이디어와 콘텐츠를 맡습니다. 이 주제를 사람들이 이해하고 기억할 이야기로 바꾸고, 메시지·채널·표현 방식을 제안합니다. 논리만으로는 남지 않는 설득의 지점을 찾습니다.'
     }
@@ -78,6 +119,30 @@
   const PRESET_MAP = {};
   PRESETS.forEach(function (p) { PRESET_MAP[p.id] = p; });
   const CORE_IDS = ['chatgpt', 'claude', 'gemini', 'grok'];
+
+  /* 모델 ID 앞자리(회사) → 계열사 키. 새로 초대한 AI를 어느 계열 밑에 넣을지 정합니다. */
+  const VENDOR_GROUP = {
+    openai: 'openai', anthropic: 'anthropic', google: 'google', 'x-ai': 'xai', xai: 'xai',
+    perplexity: 'perplexity', meta: 'meta', 'meta-llama': 'meta', mistralai: 'meta', mistral: 'meta',
+    qwen: 'new', sakana: 'krjp', kanana: 'krjp', kakao: 'krjp', upstage: 'krjp', naver: 'krjp'
+  };
+  const VENDOR_LABEL = {
+    nvidia: 'NVIDIA', liquid: 'Liquid AI', recursive: 'Recursive', 'particle-ai': 'Particle AI',
+    amazon: 'Amazon', cohere: 'Cohere', upstage: 'Upstage', thinkingmachines: 'Thinking Machines',
+    radixark: 'RadixArk', scaledown: 'ScaleDown', morph: 'Morph', rekaai: 'Reka', 'prism-ml': 'Prism',
+    perceptron: 'Perceptron', 'inference-net': 'Inference.net', elorian: 'Elorian', 'motif-technologies': 'Motif'
+  };
+  const VENDOR_STYLE = {
+    openai: { emoji: '🤖', color: '#10a37f' }, anthropic: { emoji: '🧠', color: '#d97757' },
+    google: { emoji: '✨', color: '#4285f4' }, 'x-ai': { emoji: '⚡', color: '#64748b' },
+    perplexity: { emoji: '🔍', color: '#20808d' }, meta: { emoji: '🦙', color: '#4f46e5' },
+    'meta-llama': { emoji: '🦙', color: '#4f46e5' }, mistralai: { emoji: '🌬️', color: '#ff7000' },
+    nvidia: { emoji: '🟩', color: '#76b900' }, liquid: { emoji: '💧', color: '#0ea5e9' },
+    recursive: { emoji: '🔁', color: '#8b5cf6' }, 'particle-ai': { emoji: '🧩', color: '#ec4899' },
+    amazon: { emoji: '📦', color: '#ff9900' }, cohere: { emoji: '🌊', color: '#39594d' },
+    upstage: { emoji: '🌞', color: '#f59e0b' }, thinkingmachines: { emoji: '🧠', color: '#0f172a' },
+    sakana: { emoji: '🐟', color: '#a855f7' }
+  };
 
   const EXAMPLES = [
     'AI 시대, 개발자 커리어 전략은?',
@@ -157,11 +222,22 @@
     'liquid/lfm-3-1.7b:free',
     'particle-ai/particle-1:free'
   ];
-  const FALLBACK_BLOCKED = /(deepseek|qwen|moonshot|kimi|glm|chatglm|zhipu|minimax|baichuan|internlm|hunyuan|doubao|ernie|stepfun|sensetime|01-ai|yi-|ant-?group)/i;
+  /* 중국산 계열은 철저히 제외합니다. (DeepSeek·Qwen·Moonshot/Kimi·GLM/Z.ai·MiniMax·Baichuan·Baidu·Tencent·ByteDance·StepFun·Xiaomi·InclusionAI·01.AI·InternLM 등) */
+  const CN_VENDORS = ['deepseek', 'qwen', 'qwenlm', 'z-ai', 'zhipu', 'zhipuai', 'moonshotai', 'moonshot',
+    'kimi', 'minimax', 'baichuan', 'baidu', 'tencent', 'bytedance', 'bytedance-seed', 'stepfun', 'xiaomi',
+    'inclusionai', 'ant-group', '01-ai', 'internlm', 'sensenova', 'sophnet', 'ernie', 'hunyuan', 'doubao',
+    'glm', 'chatglm', 'modelbest', 'openbmb', 'thudm', 'skywork', 'sensetime', 'iflytek', 'meituan', 'mimo'];
+  const FALLBACK_BLOCKED = /(deepseek|qwen|moonshot|kimi|glm|chatglm|zhipu|minimax|baichuan|internlm|hunyuan|doubao|ernie|stepfun|sensetime|baidu|tencent|bytedance|xiaomi|inclusionai|01-ai|ant-?group|yi-|skywork|modelbest|openbmb)/i;
   const FALLBACK_MAX_SWITCH = 4;
   let fallbackSwitchDelay = 400;
 
-  function isChineseModel(model) { return FALLBACK_BLOCKED.test(String(model || '')); }
+  function isChineseModel(model) {
+    const id = String(model || '').trim().toLowerCase();
+    if (!id) return false;
+    const vendor = id.split('/')[0] || '';
+    if (CN_VENDORS.indexOf(vendor) !== -1) return true;
+    return FALLBACK_BLOCKED.test(id);
+  }
   function isFreeModelId(model) { return /:free\s*$/i.test(String(model || '').trim()); }
   function canAutoFallback(base, model) {
     if (String(base || '').toLowerCase().indexOf('openrouter.ai') === -1) return false;
@@ -210,8 +286,36 @@
     '근거를 말할 때는 "저희 서칭팀이 살펴보니", "오류탐지 파트가 짚어 준 부분인데", "기획·개발 팀과 맞춰 보니"처럼 어느 팀의 결과인지 자연스럽게 밝힙니다. ' +
     '확인하지 않은 일을 팀이 확인한 것처럼 꾸미지 않습니다.';
 
-  function withPersona(prompt) {
-    return prompt + '\n\n' + TEAM_RULE + '\n\n' + VOICE_RULE;
+  /* 🏢 계열사 규칙 — 상위 대표는 산하를 거느리고 지휘·취합, 산하는 대표 밑에서 전문 영역을 맡습니다. */
+  function groupRule(ai) {
+    if (!ai) return '';
+    const key = ai.group || groupOf(ai.presetId || ai.id);
+    const gm = ai.groupLabel
+      ? { label: ai.groupLabel, emoji: ai.groupEmoji || '🏢' }
+      : groupMeta(key);
+    const kids = (ai.groupKids && ai.groupKids.length)
+      ? ai.groupKids
+      : groupMembers(key).filter(function (a) { return !a.hq; }).map(function (a) { return a.name; });
+    const headName = ai.hq ? ai.name : (ai.groupHead || ((groupHead(key) || {}).name) || '계열 대표');
+    if (ai.hq) {
+      return '[계열사 · ' + gm.label + ']\n' +
+        '당신은 이 계열의 상위 대표(계열사 총괄)입니다. ' +
+        (kids.length
+          ? '산하 자회사 AI: ' + kids.join(', ') + '. '
+          : '지금은 산하 자회사가 없지만, 새 AI가 초대되면 당신이 거느리게 됩니다. ') +
+        '발언 전에 산하 AI들의 관점을 미리 모아 하나의 회사 의견으로 정리해 내고, 근거를 말할 때 "산하 ' +
+        (kids[0] || '전문 AI') + ' 쪽 분석에 따르면"처럼 어느 자회사에서 나온 것인지 밝힙니다. ' +
+        '산하가 서로 다른 말을 하면 당신이 판단해 회의에 내보낼 하나로 좁힙니다.';
+    }
+    return '[계열사 · ' + gm.label + ']\n' +
+      '당신은 ' + gm.label + '의 산하 자회사 AI입니다. 대표 ' + headName + '의 지휘 아래 ' + (ai.role || '전문') +
+      ' 영역을 깊게 맡습니다. 대표가 쉽게 취합할 수 있도록 핵심 3가지와 근거(수치·사례·확인 필요 여부)를 짧게 보고하고, ' +
+      '다른 계열사 주장과 부딪히면 자기 계열의 강점을 분명히 밝힙니다.';
+  }
+
+  function withPersona(prompt, ai) {
+    const g = groupRule(ai);
+    return prompt + '\n\n' + TEAM_RULE + (g ? '\n\n' + g : '') + '\n\n' + VOICE_RULE;
   }
 
   /* ---------------------------------------------------- 유틸 */
@@ -270,6 +374,8 @@
         prompt: p.prompt,
         model: '',
         baseUrl: '',
+        group: p.group || 'new',
+        hq: !!p.hq,
         enabled: CORE_IDS.indexOf(p.id) !== -1
       };
     });
@@ -289,6 +395,7 @@
       connection: { preset: 'magpie', baseUrl: 'http://127.0.0.1:3425/v1', apiKey: 'magpie', model: '' },
       ais: defaultAIs(),
       custom: [],
+      groups: [],
       speedDefaultV123: true
     };
   }
@@ -362,12 +469,24 @@
         prompt: typeof a.prompt === 'string' && a.prompt.trim() ? a.prompt : p.prompt,
         model: typeof a.model === 'string' ? a.model : '',
         baseUrl: typeof a.baseUrl === 'string' ? a.baseUrl : '',
+        group: typeof a.group === 'string' && a.group ? a.group : (p.group || 'new'),
+        hq: a.hq !== undefined ? !!a.hq : !!p.hq,
         enabled: a.enabled !== undefined ? !!a.enabled : CORE_IDS.indexOf(p.id) !== -1
+      };
+    });
+    s.groups = (Array.isArray(raw.groups) ? raw.groups : []).filter(function (g) {
+      return g && g.key && !GROUP_MAP[g.key];
+    }).slice(0, 60).map(function (g) {
+      return {
+        key: String(g.key).slice(0, 40),
+        label: String(g.label || (g.key + ' 계열')).slice(0, 30),
+        emoji: String(g.emoji || '🆕').slice(0, 4),
+        color: String(g.color || '#0ea5e9').slice(0, 12)
       };
     });
     s.custom = (Array.isArray(raw.custom) ? raw.custom : []).filter(function (c) {
       return c && c.id && c.name;
-    }).slice(0, 10).map(function (c) {
+    }).slice(0, 60).map(function (c) {
       return {
         id: c.id,
         name: String(c.name).slice(0, 20),
@@ -377,8 +496,23 @@
         prompt: c.prompt || '당신은 사용자가 추가한 참여자입니다. 주제에 대해 자신의 관점을 분명히 제시하고, 다른 참여자의 제안을 반박하거나 보완합니다.',
         model: c.model || '',
         baseUrl: c.baseUrl || '',
+        group: typeof c.group === 'string' && c.group ? c.group : 'new',
+        hq: !!c.hq,
         enabled: !!c.enabled
       };
+    });
+
+    /* 계열마다 총괄은 한 명만 — 지정이 없으면 첫 번째를 총괄로 삼습니다. */
+    s.ais.concat(s.custom).forEach(function (a) {
+      if (!a.group) a.group = 'new';
+    });
+    const groupKeys = {};
+    s.ais.concat(s.custom).forEach(function (a) { groupKeys[a.group] = true; });
+    Object.keys(groupKeys).forEach(function (k) {
+      const list = s.ais.concat(s.custom).filter(function (a) { return a.group === k; });
+      const heads = list.filter(function (a) { return a.hq; });
+      if (heads.length > 1) heads.slice(1).forEach(function (a) { a.hq = false; });
+      if (!heads.length && list.length) list[0].hq = true;
     });
 
     if (s.ais.filter(function (a) { return a.enabled; }).length + s.custom.filter(function (a) { return a.enabled; }).length < 2) {
@@ -414,9 +548,112 @@
   function metaFor(id) {
     if (PRESET_MAP[id]) return PRESET_MAP[id];
     const c = S.custom.find(function (x) { return x.id === id; });
-    if (c) return { id: c.id, name: c.name, vendor: '직접 추가', emoji: c.emoji, color: c.color, role: c.role, crew: '기획 · 개발 · 서칭 · 오류탐지', modelHint: '' };
+    if (c) return { id: c.id, name: c.name, vendor: '직접 추가', emoji: c.emoji, color: c.color, role: c.role, crew: '기획 · 개발 · 서칭 · 오류탐지', modelHint: '', group: c.group };
     return { id: id, name: 'AI', vendor: '', emoji: '🤖', color: '#6a5bff', role: '참여자', crew: '기획 · 개발 · 서칭 · 오류탐지', modelHint: '' };
   }
+
+  /* ---------------------------------------------------- 🏢 계열사 헬퍼 */
+  function groupMeta(key) {
+    const k = String(key || 'new');
+    if (GROUP_MAP[k]) return GROUP_MAP[k];
+    const c = (S.groups || []).find(function (g) { return g.key === k; });
+    if (c) return c;
+    if (k.indexOf('v:') === 0) {
+      const v = k.slice(2);
+      const style = VENDOR_STYLE[v] || {};
+      return {
+        key: k,
+        label: (VENDOR_LABEL[v] || (v ? v.charAt(0).toUpperCase() + v.slice(1) : '새 회사')) + ' 계열',
+        emoji: style.emoji || '🆕',
+        color: style.color || '#0ea5e9'
+      };
+    }
+    return { key: k, label: k + ' 계열', emoji: '🆕', color: '#0ea5e9' };
+  }
+
+  /* 기존에 저장된 설정(계열 정보가 없는 v1.2.5 이전)도 계열을 알아냅니다. */
+  function groupOf(ai) {
+    if (!ai) return 'new';
+    const a = typeof ai === 'string' ? aiById(ai) : ai;
+    if (!a) return 'new';
+    if (a.group) return a.group;
+    const p = PRESET_MAP[a.id];
+    if (p && p.group) return p.group;
+    return 'new';
+  }
+
+  function groupMembers(key) {
+    return allAIs().filter(function (a) { return groupOf(a) === key; });
+  }
+
+  function groupHead(key) {
+    const list = groupMembers(key);
+    return list.find(function (a) { return a.hq; }) || null;
+  }
+
+  /* 화면에 보여 줄 계열 순서: 기본 카탈로그 → 사용자가 만든 계열 → 나머지 */
+  function groupOrder() {
+    const keys = GROUPS.map(function (g) { return g.key; });
+    (S.groups || []).forEach(function (g) { if (keys.indexOf(g.key) === -1) keys.push(g.key); });
+    allAIs().forEach(function (a) {
+      const k = groupOf(a);
+      if (keys.indexOf(k) === -1) keys.push(k);
+    });
+    return keys;
+  }
+
+  function repairGroupHeads() {
+    const all = allAIs();
+    groupOrder().forEach(function (k) {
+      const list = all.filter(function (a) { return groupOf(a) === k; });
+      if (!list.length) return;
+      const heads = list.filter(function (a) { return a.hq; });
+      if (heads.length > 1) heads.slice(1).forEach(function (a) { a.hq = false; });
+      if (!heads.length) list[0].hq = true;
+    });
+  }
+
+  function ensureGroup(key, label, emoji, color) {
+    const k = String(key || '').trim();
+    if (!k || GROUP_MAP[k]) return;
+    if (!S.groups) S.groups = [];
+    let g = S.groups.find(function (x) { return x.key === k; });
+    if (!g) {
+      S.groups.push({ key: k, label: label || (k + ' 계열'), emoji: emoji || '🆕', color: color || '#0ea5e9' });
+    } else {
+      if (label) g.label = label;
+      if (emoji) g.emoji = emoji;
+      if (color) g.color = color;
+    }
+  }
+
+  function modelVendor(modelId) {
+    return String(modelId || '').trim().toLowerCase().split('/')[0] || '';
+  }
+
+  /* 새 모델을 어느 계열 밑에 넣을지 — 있는 회사는 그 계열로, 처음 보는 회사는 새 계열을 만듭니다. */
+  function groupTargetForModel(modelId) {
+    const v = modelVendor(modelId);
+    const mapped = VENDOR_GROUP[v];
+    if (mapped) return groupMeta(mapped);
+    const label = (VENDOR_LABEL[v] || (v ? v.charAt(0).toUpperCase() + v.slice(1) : '새 회사')) + ' 계열';
+    const style = VENDOR_STYLE[v] || { emoji: '🆕', color: '#0ea5e9' };
+    return { key: 'v:' + (v || 'unknown'), label: label, emoji: style.emoji, color: style.color };
+  }
+
+  /* 참여 번호 → A, B, … Z, AA, AB, … (10명 제한이 없어졌습니다) */
+  function letterFor(i) {
+    let n = Number(i) + 1;
+    if (!(n > 0)) return 'A';
+    let s = '';
+    while (n > 0) {
+      const r = (n - 1) % 26;
+      s = String.fromCharCode(65 + r) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  }
+  function partyLabel(i) { return letterFor(i) + '안'; }
 
   /* ---------------------------------------------------- 테마 */
   function applyTheme() {
@@ -469,9 +706,11 @@
     const p = metaFor(a.id);
     const on = a.enabled;
     const custom = isCustom(a.id);
+    const gm = groupMeta(groupOf(a));
+    const isHead = !!a.hq;
     const modelPlaceholder = p.modelHint ? ('예: ' + p.modelHint) : '모델 ID · 비우면 기본 모델';
     return '' +
-      '<div class="ai-card' + (on ? ' on' : '') + '" data-id="' + a.id + '" style="--rc:' + p.color + '">' +
+      '<div class="ai-card' + (on ? ' on' : '') + (isHead ? ' is-hq' : '') + '" data-id="' + a.id + '" style="--rc:' + p.color + '">' +
         '<div class="ai-row">' +
           '<label class="switch" title="' + (on ? '참여 해제' : '참여') + '">' +
             '<input type="checkbox" class="ai-toggle"' + (on ? ' checked' : '') + ' aria-label="' + esc(a.name) + ' 참여">' +
@@ -484,6 +723,9 @@
               '<span class="ai-vendor">' + esc(p.vendor) + '</span>' +
             '</div>' +
             '<div class="ai-role">' + esc(p.role) + '</div>' +
+            '<span class="ai-badge ' + (isHead ? 'hq' : 'sub') + '" title="' +
+              esc(isHead ? gm.label + ' 상위 대표 · 산하 AI를 지휘·취합' : gm.label + ' 산하 자회사') + '">' +
+              (isHead ? '🏢 계열사 총괄' : '└ 산하 자회사') + '</span>' +
           '</div>' +
           (custom ?
             '<button type="button" class="ai-edit" data-edit="' + a.id + '" aria-label="' + esc(a.name) + ' 편집">' +
@@ -497,7 +739,7 @@
           ) +
         '</div>' +
         '<div class="ai-team" title="산하 팀: ' + esc(p.crew || '기획 · 개발 · 서칭 · 오류탐지') + '">' +
-          '<span class="at-lead">👥 대표</span>' +
+          '<span class="at-lead">' + (isHead ? '🏢 총괄' : '👥 팀') + '</span>' +
           '<span>기획</span><span>개발</span><span>서칭</span><span>QA</span>' +
         '</div>' +
         (on ?
@@ -515,20 +757,92 @@
             '<span class="label">전용 엔드포인트 <small>선택</small></span>' +
             '<input class="ai-base" value="' + esc(a.baseUrl) + '" placeholder="비우면 위 AI 연결 주소 사용" autocomplete="off" spellcheck="false">' +
           '</label>' +
+          (custom ?
+            '<label class="field sm">' +
+              '<span class="label">소속 계열사</span>' +
+              '<select class="ai-group-select" aria-label="' + esc(a.name) + ' 소속 계열사">' +
+                groupOptionsHTML(groupOf(a)) +
+              '</select>' +
+            '</label>' : '') +
         '</div>' +
       '</div>';
   }
 
-  function renderAIList() {
-    $('#ai-list').innerHTML = allAIs().map(function (a) {
-      return aiCardHTML(aiById(a.id));
+  function groupOptionsHTML(selected) {
+    return groupOrder().map(function (k) {
+      const g = groupMeta(k);
+      return '<option value="' + esc(k) + '"' + (k === selected ? ' selected' : '') + '>' +
+        g.emoji + ' ' + esc(g.label) + '</option>';
     }).join('');
+  }
+
+  function groupSectionHTML(key) {
+    const members = groupMembers(key);
+    if (!members.length) return '';
+    const g = groupMeta(key);
+    const on = members.filter(function (a) { return a.enabled; }).length;
+    const allOn = on === members.length;
+    const head = members.find(function (a) { return a.hq; }) || null;
+    const kids = members.filter(function (a) { return !a.hq; }).map(function (a) { return a.name; });
+    const structure = head
+      ? (esc(head.name) + (kids.length ? ' → ' + kids.slice(0, 6).map(esc).join(' · ') + (kids.length > 6 ? ' 외 ' + (kids.length - 6) : '') : ' · 산하 없음'))
+      : (kids.slice(0, 6).map(esc).join(' · ') || '비어 있음');
+    return '<section class="ai-group" data-group="' + esc(key) + '" style="--gc:' + g.color + '">' +
+      '<header class="ai-group-head">' +
+        '<span class="ag-emoji" aria-hidden="true">' + g.emoji + '</span>' +
+        '<div class="ag-id">' +
+          '<b>' + esc(g.label) + '</b>' +
+          '<span>' + structure + '</span>' +
+        '</div>' +
+        '<span class="ag-count">' + on + '/' + members.length + '</span>' +
+        '<label class="switch sm" style="--rc:' + g.color + '" title="' + esc(g.label) + ' 전체 참여/해제">' +
+          '<input type="checkbox" class="group-toggle" data-group="' + esc(key) + '"' + (allOn ? ' checked' : '') +
+            ' aria-label="' + esc(g.label) + ' 전체 참여">' +
+          '<i></i>' +
+        '</label>' +
+      '</header>' +
+      '<div class="ai-list compact">' + members.map(function (a) { return aiCardHTML(aiById(a.id)); }).join('') + '</div>' +
+    '</section>';
+  }
+
+  function renderAIList() {
+    const box = $('#ai-list');
+    if (!box) return;
+    box.innerHTML = groupOrder().map(groupSectionHTML).join('');
     updateAICount();
   }
 
   function updateAICount() {
     const n = enabledAIs().length;
-    $('#ai-count').textContent = n + ' / 10';
+    const total = allAIs().length;
+    const el = $('#ai-count');
+    if (el) el.textContent = n + ' / ' + total + '명';
+  }
+
+  /* 계열 일괄 켜기/끄기 — 상위 대표와 산하를 한 번에 */
+  function setGroupEnabled(key, on) {
+    const members = groupMembers(key);
+    if (!members.length) return;
+    if (on) {
+      members.forEach(function (a) { a.enabled = true; });
+    } else {
+      const others = enabledAIs().filter(function (a) { return groupOf(a) !== key; }).length;
+      if (others < 2) {
+        toast('계열을 통째로 끄면 참여 AI가 2명보다 적어집니다 · 다른 계열을 먼저 켜 주세요');
+        renderAIList();
+        return;
+      }
+      members.forEach(function (a) { a.enabled = false; });
+    }
+    if (!enabledAIs().some(function (a) { return a.id === S.judgeId; })) {
+      const first = enabledAIs()[0];
+      if (first) S.judgeId = first.id;
+    }
+    saveSettings();
+    renderAIList();
+    renderJudgeSelect();
+    renderSummary();
+    toast(groupMeta(key).label + (on ? ' 전체 참여' : ' 전체 해제') + ' · ' + enabledAIs().length + '명 참여');
   }
 
   /* 카드 펼치기 · 컴팩트 그리드에서는 한 줄을 다 차지합니다 (v1.2.5) */
@@ -1311,7 +1625,7 @@
 
   function proposalMessages(p) {
     if (D.mode === 'reverse') return reverseProposalMessages(p);
-    const sys = withPersona(p.prompt) + '\n\n[지금 할 일]\n당신은 \'' + p.name + '\'입니다. 다른 AI의 제안을 보지 못한 상태에서 주제에 대한 독립 제안서를 작성하세요.\n\n' +
+    const sys = withPersona(p.prompt, p) + '\n\n[지금 할 일]\n당신은 \'' + p.name + '\'입니다. 다른 AI의 제안을 보지 못한 상태에서 주제에 대한 독립 제안서를 작성하세요.\n\n' +
       '[형식]\n첫 줄: 제안명: (12자 이내)\n본문: 5~7문장. ①핵심 아이디어 ②실행 방식 ③기대 효과 ④주의할 점 순서로.\n\n' +
       '[규칙]\n- 한국어로만, 자연스러운 문장으로 씁니다.\n- 목록, 소제목, 이모지 없이 문단으로 씁니다.\n- 다른 참여자를 언급하지 않습니다.\n- 인사말 없이 바로 제안서를 씁니다.';
     const user = '[토론 주제]\n' + D.topic + '\n\n[내 역할]\n' + p.role + userNotesBlock() + '\n\n지금 독립 제안서를 작성하세요.';
@@ -1320,7 +1634,7 @@
 
   /* v1.2.5 — 1단계(역설계): 대상의 구조·기능·장단점을 벤치마킹 분석 */
   function reverseProposalMessages(p) {
-    const sys = withPersona(p.prompt) + '\n\n[지금 할 일 — 1단계: 역설계 · 벤치마킹 분석]\n' +
+    const sys = withPersona(p.prompt, p) + '\n\n[지금 할 일 — 1단계: 역설계 · 벤치마킹 분석]\n' +
       '당신은 \'' + p.name + '\'으로서 분석가 역할을 맡았습니다. 다른 AI의 분석을 보지 못한 상태에서, 아래 대상 앱·서비스를 뜯어보듯 분석하세요.\n' +
       '첨부된 코드·텍스트가 있으면 그 구조를 근거로 삼고, 없으면 사용자가 적은 특징과 일반적인 구조로 판단하되 추측은 추측이라고 밝힙니다.\n\n' +
       '[형식]\n첫 줄: 제안명: (16자 이내)\n본문: 6~9문장. ①화면·정보 구조 ②핵심 기능 ③이 대상의 강점 ④약점·위험 ⑤오마주 포인트(살릴 것 / 버릴 것) 순서로.\n\n' +
@@ -1339,7 +1653,7 @@
     const labels = ok.map(function (p) { return p.label; }).join(' / ');
     const reverse = D.mode === 'reverse';
 
-    const sys = withPersona(ai.prompt) + '\n\n[지금 할 일]\n1단계에서 나온 모든 ' + (reverse ? '분석' : '안') + '을 읽고, 단순히 점수를 매기는 데 그치지 않고 "장점은 더 살리고 단점·위험은 없애는" 구체적인 개선안을 주고받습니다.\n\n' +
+    const sys = withPersona(ai.prompt, ai) + '\n\n[지금 할 일]\n1단계에서 나온 모든 ' + (reverse ? '분석' : '안') + '을 읽고, 단순히 점수를 매기는 데 그치지 않고 "장점은 더 살리고 단점·위험은 없애는" 구체적인 개선안을 주고받습니다.\n\n' +
       '[출력 형식 — 정확히 지켜 주세요]\n' +
       '[' + ok[0].label + '] 장점: ... / 허점: ... / 보강: ...\n' +
       (ok[1] ? '[' + ok[1].label + '] 장점: ... / 허점: ... / 보강: ...\n' : '') +
@@ -1472,7 +1786,7 @@
   }
 
   /* ---------------------------------------------------- 토론 시작 */
-  function selectedAIs() { return S.ais.filter(function (a) { return a.enabled; }); }
+  function selectedAIs() { return enabledAIs(); }
 
   function snapshotReverse() {
     const r = S.reverse || defaultReverse();
@@ -1507,13 +1821,24 @@
       conn: Object.assign({}, S.connection),
       ais: chosen.map(function (a) {
         const p = metaFor(a.id);
+        const gk = groupOf(a);
+        const gm = groupMeta(gk);
+        const peers = groupMembers(gk);
+        const head = peers.find(function (x) { return x.hq; }) || null;
         return {
           id: a.id, presetId: a.id,
           name: (a.name || p.name).trim() || p.name,
           emoji: p.emoji, color: p.color, role: p.role, vendor: p.vendor,
           prompt: a.prompt || p.prompt,
           model: (a.model || '').trim(),
-          baseUrl: (a.baseUrl || '').trim()
+          baseUrl: (a.baseUrl || '').trim(),
+          group: gk,
+          groupLabel: gm.label,
+          groupEmoji: gm.emoji,
+          hq: !!a.hq,
+          groupHead: head ? ((head.name || metaFor(head.id).name) || '') : '',
+          groupKids: peers.filter(function (x) { return !x.hq; })
+            .map(function (x) { return (x.name || metaFor(x.id).name) || ''; })
         };
       }),
       judge: {
@@ -1758,9 +2083,11 @@
     D.stage = 1;
     D.proposals = D.ais.map(function (ai, i) {
       return {
-        label: LETTERS[i] + '안', idx: i,
+        label: partyLabel(i), idx: i,
         aiId: ai.id, presetId: ai.presetId,
         name: ai.name, emoji: ai.emoji, color: ai.color, role: ai.role, model: ai.model,
+        group: ai.group, groupLabel: ai.groupLabel, groupEmoji: ai.groupEmoji,
+        hq: ai.hq, groupHead: ai.groupHead, groupKids: ai.groupKids,
         title: '', text: '', demo: D.demo, counted: false, error: null
       };
     });
@@ -3050,7 +3377,7 @@
   }
 
   function codeDesignMessages(ai, which) {
-    const sys = withPersona(ai.prompt) + '\n\n[지금 할 일 — 4단계 코드 설계]\n' +
+    const sys = withPersona(ai.prompt, ai) + '\n\n[지금 할 일 — 4단계 코드 설계]\n' +
       '당신은 3단계에서 합의된 설계안을 실제로 돌아가는 단일 HTML 파일로 만드는 프론트엔드 개발자입니다.\n' +
       '[규칙]\n- 외부 라이브러리·이미지 파일 없이 HTML+CSS+JS 한 파일로 작성합니다.\n' +
       '- 한국어 UI, 모바일 360px 기준, 터치 버튼 높이 40px 이상.\n' +
@@ -3070,7 +3397,7 @@
   function codeReviewMessages(ai) {
     const c = D.code;
     const d0 = c.designs[0] || {}, d1 = c.designs[1] || {};
-    const sys = withPersona(ai.prompt) + '\n\n[지금 할 일 — 4-2 교차 검증]\n' +
+    const sys = withPersona(ai.prompt, ai) + '\n\n[지금 할 일 — 4-2 교차 검증]\n' +
       '당신은 이번 토론에 함께 참여한 검증자입니다. 3단계에서 합의한 설계안과 두 개의 코드 초안을 대조해, 설계 의도에 맞게 구현됐는지·누락된 기능·오류·UX 문제를 찾아 주세요.\n' +
       '[출력 형식]\n' +
       '· 설계 일치: (맞게 구현된 것 1~2가지)\n' +
@@ -3992,6 +4319,9 @@
       $('#new-prompt').value = c.prompt || '';
       $('#new-model').value = c.model || '';
       $('#new-base').value = c.baseUrl || '';
+      $('#new-group').innerHTML = groupOptionsHTML(groupOf(c));
+      $('#new-group').value = groupOf(c);
+      $('#new-hq').checked = !!c.hq;
     } else {
       $('#modal-ai-title').textContent = '새 AI 추가';
       $('#new-name').value = '';
@@ -4001,6 +4331,9 @@
       $('#new-prompt').value = '당신은 사용자가 추가한 참여자입니다. 주제에 대해 자신의 관점을 분명히 제시하고, 다른 참여자의 제안을 반박하거나 보완합니다.';
       $('#new-model').value = '';
       $('#new-base').value = '';
+      $('#new-group').innerHTML = groupOptionsHTML('new');
+      $('#new-group').value = 'new';
+      $('#new-hq').checked = false;
     }
     $('#modal-ai').hidden = false;
     $('#modal-ai').setAttribute('aria-hidden', 'false');
@@ -4023,24 +4356,33 @@
     const prompt = ($('#new-prompt').value || '').trim() || '당신은 사용자가 추가한 참여자입니다. 주제에 대해 자신의 관점을 분명히 제시하고, 다른 참여자의 제안을 반박하거나 보완합니다.';
     const model = ($('#new-model').value || '').trim();
     const baseUrl = ($('#new-base').value || '').trim();
+    const groupSel = $('#new-group') ? ($('#new-group').value || 'new') : 'new';
+    const wantHq = $('#new-hq') ? !!$('#new-hq').checked : false;
 
     if (!name) { toast('AI 이름을 입력해 주세요'); $('#new-name').focus(); return; }
 
     if (editingAIId) {
       const c = S.custom.find(function (x) { return x.id === editingAIId; });
       if (!c) return;
-      Object.assign(c, { name: name, emoji: emoji, color: color, role: role, prompt: prompt, model: model, baseUrl: baseUrl });
-      toast('AI를 수정했습니다');
+      const hadHead = groupHead(groupSel);
+      Object.assign(c, { name: name, emoji: emoji, color: color, role: role, prompt: prompt, model: model, baseUrl: baseUrl, group: groupSel });
+      if (wantHq) c.hq = true;
+      else if (!hadHead) c.hq = true;
+      else c.hq = false;
+      repairGroupHeads();
+      toast('AI를 수정했습니다 · ' + groupMeta(groupSel).label);
     } else {
-      if (S.custom.length >= 10) { toast('직접 추가 AI는 최대 10개까지 저장됩니다'); return; }
-      const enabledCount = enabledAIs().length;
+      if (S.custom.length >= 60) { toast('직접 추가 AI는 최대 60개까지 저장됩니다'); return; }
       const item = {
         id: newCustomId(), name: name, emoji: emoji, color: color, role: role,
-        prompt: prompt, model: model, baseUrl: baseUrl,
-        enabled: enabledCount < 10
+        prompt: prompt, model: model, baseUrl: baseUrl, group: groupSel,
+        hq: wantHq || !groupHead(groupSel),
+        enabled: true
       };
+      if (item.hq) groupMembers(groupSel).forEach(function (m) { m.hq = false; });
       S.custom.push(item);
-      toast(enabledCount < 10 ? 'AI를 추가하고 참여시켰습니다' : 'AI를 추가했습니다 · 최대 10명이라 직접 켜 주세요');
+      repairGroupHeads();
+      toast('AI를 ' + groupMeta(groupSel).label + '에 추가하고 참여시켰습니다' + (item.hq ? ' · 🏢 계열사 총괄' : ''));
     }
 
     saveSettings();
@@ -4056,6 +4398,7 @@
     if (!confirm('목록에서 ‘' + c.name + '’ AI를 삭제할까요?\n토론 기록은 그대로 남습니다.')) return;
     S.custom = S.custom.filter(function (x) { return x.id !== id; });
     if (S.judgeId === id) S.judgeId = 'chatgpt';
+    repairGroupHeads();
     if (enabledAIs().length < 2) {
       S.ais.forEach(function (a) { if (CORE_IDS.indexOf(a.id) !== -1) a.enabled = true; });
     }
@@ -4064,6 +4407,503 @@
     renderJudgeSelect();
     renderSummary();
     toast('삭제했습니다');
+  }
+
+  /* =========================================================
+     v1.2.6 — 🆕 OpenRouter에서 신규 AI 자동 찾아서 초대
+     공개 목록(키 없이)을 읽어, 앱에 없는 비중국계 새 모델만 골라
+     해당 회사(계열사) 밑으로 한 번에 초대합니다.
+     ========================================================= */
+  const OR_MODELS_URL = 'https://openrouter.ai/api/v1/models';
+  const INVITE_PAGE = 40;            // 모달에 한 번에 보여 주는 수
+  const OR_NEW_DAYS = 180;           // 이 기간 안에 나온 모델에 NEW 배지
+
+  /* 같은 모델의 변형(:free·:batch·:tee …)은 한 모델로 봅니다. */
+  function modelKey(id) {
+    return String(id || '').trim().toLowerCase()
+      .replace(/:(free|batch|tee|extended|thinking|nitro|online|floor|self-moderated)$/i, '');
+  }
+
+  /* 이미 앱에 있는 모델(기본 AI·무료 세트·초대된 AI) */
+  function knownModelKeys() {
+    const set = {};
+    function add(id) { const k = modelKey(id); if (k) set[k] = true; }
+    S.ais.forEach(function (a) {
+      add(a.model);
+      const p = PRESET_MAP[a.id];
+      if (p && p.modelHint) add(p.modelHint);
+    });
+    S.custom.forEach(function (c) { add(c.model); });
+    FREE_MODEL_LIST.forEach(add);
+    return set;
+  }
+
+  function modelDisplayName(m) {
+    const raw = String((m && m.name) || (m && m.id) || '').trim();
+    const i = raw.indexOf(':');
+    const after = i !== -1 ? raw.slice(i + 1).trim() : raw;
+    return (after || raw).replace(/\((free|batch|tee)\)/gi, '').replace(/\s+/g, ' ').trim();
+  }
+
+  /* 토른에 쓸 수 있는 글 답변 모델만 (임베딩·이미지·음성 전용 제외) */
+  function isChatModel(m) {
+    const arch = (m && m.architecture) || {};
+    const out = arch.output_modalities || [];
+    if (out.length && (out.indexOf('text') === -1 || out.indexOf('image') !== -1 || out.indexOf('audio') !== -1 || out.indexOf('video') !== -1)) return false;
+    const id = String((m && m.id) || '').toLowerCase();
+    if (/embed|moderation|guard|rerank|tts|whisper|transcribe|dall-e|stable-diffusion|\/flux/.test(id)) return false;
+    return true;
+  }
+
+  /* OpenRouter 목록 → “초대 후보” 목록 (순수 함수 — 테스트에도 사용) */
+  function pickNewModels(catalog, opts) {
+    opts = opts || {};
+    const known = opts.known || knownModelKeys();
+    const now = opts.now || Date.now();
+    const out = [];
+    const seen = {};
+    (Array.isArray(catalog) ? catalog : []).forEach(function (m) {
+      if (!m || !m.id) return;
+      const id = String(m.id);
+      if (id.charAt(0) === '~') return;                       // OpenRouter 동적 별칭
+      if (/:(batch|tee|extended|thinking|nitro|online|floor|self-moderated)$/i.test(id)) return;
+      if (isChineseModel(id)) return;                         // 중국산 계열은 철저히 제외
+      if (!isChatModel(m)) return;
+      const key = modelKey(id);
+      if (known[key] || seen[key]) return;
+      seen[key] = true;
+      const created = Number(m.created) || 0;
+      out.push({
+        id: id,
+        key: key,
+        name: modelDisplayName(m),
+        vendor: modelVendor(id),
+        group: groupTargetForModel(id),
+        free: isFreeModelId(id),
+        created: created,
+        isNew: created ? (now - created * 1000) < (opts.newDays || OR_NEW_DAYS) * 86400000 : false,
+        context: Number(m.context_length) || 0,
+        promptPrice: Number((m.pricing && m.pricing.prompt)) || 0,
+        offline: !!opts.offline
+      });
+    });
+    out.sort(function (a, b) {
+      if (a.free !== b.free) return a.free ? -1 : 1;
+      if (a.isNew !== b.isNew) return a.isNew ? -1 : 1;
+      return b.created - a.created;
+    });
+    return out;
+  }
+
+  /* 공개 모델 목록 조회 — 키가 필요 없습니다. 실패는 그대로 던집니다. */
+  async function fetchOpenRouterCatalog(fetchImpl, timeoutMs) {
+    const f = fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
+    if (!f) throw new Error('네트워크를 쓸 수 없습니다');
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) { } }, timeoutMs || 15000) : null;
+    try {
+      const res = await f(OR_MODELS_URL, { headers: { Accept: 'application/json' }, signal: ctrl ? ctrl.signal : undefined });
+      if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : '?'));
+      const data = await res.json();
+      const list = (data && (data.data || data.models)) || [];
+      return Array.isArray(list) ? list : [];
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  /* 네트워크가 막힌 곳(오프라인·회사망)에서도 고를 수 있는 기본 후보 */
+  const OR_OFFLINE_SEED = [
+    { id: 'scaledown/toolcall:free', name: 'ScaleDown: Toolcall (free)', created: 1796083200, context_length: 1000000, architecture: { output_modalities: ['text'] }, pricing: { prompt: '0' } },
+    { id: 'amazon/ergo-1.0', name: 'Amazon: Ergo', created: 1796083200, context_length: 262144, architecture: { output_modalities: ['text'] }, pricing: { prompt: '0.000001' } },
+    { id: 'upstage/solar-mini-4-5', name: 'Upstage: Solar Mini 4.5', created: 1795564800, context_length: 131072, architecture: { output_modalities: ['text'] }, pricing: { prompt: '0.00000001' } },
+    { id: 'thinkingmachines/inkling-2-mini', name: 'Thinking Machines: Inkling 2 Mini', created: 1795305600, context_length: 262144, architecture: { output_modalities: ['text'] }, pricing: { prompt: '0.00000006' } },
+    { id: 'radixark/daisyrose-27b', name: 'RadixArk: DaisyRose 27B', created: 1795305600, context_length: 131072, architecture: { output_modalities: ['text'] }, pricing: { prompt: '0.00000015' } },
+    { id: 'google/gemini-4-neon', name: 'Google: Gemini 4 Neon', created: 1794960000, context_length: 1048576, architecture: { output_modalities: ['text'] }, pricing: { prompt: '0.000003' } },
+    { id: 'openai/gpt-6.2-astra', name: 'OpenAI: GPT-6.2 Astra', created: 1794873600, context_length: 1048576, architecture: { output_modalities: ['text'] }, pricing: { prompt: '0.000008' } },
+    { id: 'cohere/command-a-reasoning', name: 'Cohere: Command A Reasoning', created: 1794240000, context_length: 262144, architecture: { output_modalities: ['text'] }, pricing: { prompt: '0.0000025' } }
+  ];
+
+  let inviteRows = [];
+  let inviteShown = INVITE_PAGE;
+  let inviteBusy = false;
+
+  function vendorLabelOf(v) { return VENDOR_LABEL[v] || (v ? v.charAt(0).toUpperCase() + v.slice(1) : '새 회사'); }
+
+  function uniqueAIName(base) {
+    let name = String(base || '새 AI').replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (!name) name = '새 AI';
+    const taken = {};
+    allAIs().forEach(function (a) { taken[String(a.name || '').toLowerCase()] = true; });
+    if (!taken[name.toLowerCase()]) return name;
+    for (let i = 2; i < 90; i++) {
+      const suffix = ' ' + i;
+      const cand = name.slice(0, 20 - suffix.length) + suffix;
+      if (!taken[cand.toLowerCase()]) return cand;
+    }
+    return name.slice(0, 16) + ' ' + Math.random().toString(36).slice(2, 4);
+  }
+
+  function invitePromptFor(row) {
+    const v = vendorLabelOf(row.vendor);
+    return '당신은 ' + v + '의 ' + row.name + '입니다. ' + (row.free ? '무료로 공개된 ' : '새로 나온 ') +
+      '모델로서, 자기 회사·계열의 강점(속도·비용·전문 분야·언어)을 근거로 삼아 제안합니다. ' +
+      '같은 계열 대표의 지휘 아래 전문 영역을 맡고, 확인하지 않은 사실은 확인이 필요하다고 밝힙니다. ' +
+      '다른 계열사 주장과 부딪히면 자기 계열이 왜 더 나은지 짧게 설명합니다.';
+  }
+
+  /* 선택한 모델을 실제 AI로 초대합니다. */
+  function inviteModel(row) {
+    if (!row) return null;
+    const g = row.group || groupTargetForModel(row.id);
+    ensureGroup(g.key, g.label, g.emoji, g.color);
+    const style = VENDOR_STYLE[row.vendor] || { emoji: g.emoji || '🆕', color: g.color || '#0ea5e9' };
+    const willHead = !groupHead(g.key);
+    const item = {
+      id: newCustomId(),
+      name: uniqueAIName(row.name),
+      emoji: style.emoji || '🆕',
+      color: style.color || '#0ea5e9',
+      role: (row.free ? '무료 모델' : '신규 모델') + ' · ' + vendorLabelOf(row.vendor),
+      prompt: invitePromptFor(row),
+      model: row.id,
+      baseUrl: '',
+      group: g.key,
+      hq: willHead,
+      enabled: true
+    };
+    if (willHead) groupMembers(g.key).forEach(function (m) { m.hq = false; });
+    S.custom.push(item);
+    return item;
+  }
+
+  function updateInviteCount() {
+    const n = inviteRows.filter(function (r) { return r.sel; }).length;
+    const btn = $('#invite-apply');
+    if (btn) {
+      btn.textContent = n ? '선택한 ' + n + '개 초대' : '선택한 0개 초대';
+      btn.disabled = !n || inviteBusy;
+    }
+    const sum = $('#invite-sum');
+    if (sum) sum.textContent = inviteRows.length + '개 후보 · ' + n + '개 선택';
+  }
+
+  function inviteRowHTML(r) {
+    const ctx = r.context ? (r.context >= 1000000 ? Math.round(r.context / 1000000) + 'M' : Math.round(r.context / 1000) + 'K') : '';
+    return '<label class="inv-row' + (r.sel ? ' on' : '') + '" data-key="' + esc(r.key) + '">' +
+      '<input type="checkbox" class="inv-ck"' + (r.sel ? ' checked' : '') + ' aria-label="' + esc(r.name) + ' 선택">' +
+      '<span class="inv-main">' +
+        '<span class="inv-line1">' +
+          '<b class="inv-name">' + esc(r.name) + '</b>' +
+          (r.free ? '<span class="inv-tag free">무료</span>' : '') +
+          (r.isNew ? '<span class="inv-tag new">NEW</span>' : '') +
+          (r.offline ? '<span class="inv-tag off">기본 목록</span>' : '') +
+        '</span>' +
+        '<span class="inv-id">' + esc(r.id) + '</span>' +
+        '<span class="inv-meta">' +
+          '<span class="inv-dest">' + (r.group.emoji || '🏢') + ' ' + esc(r.group.label) + '</span>' +
+          (ctx ? '<span>' + ctx + ' 컨텍스트</span>' : '') +
+        '</span>' +
+      '</span>' +
+    '</label>';
+  }
+
+  function renderInviteList() {
+    const box = $('#invite-list');
+    if (!box) return;
+    if (!inviteRows.length) {
+      box.innerHTML = '<p class="invite-empty">새로 초대할 비중국계 모델이 없습니다.<br>이미 앱에 있는 모델은 목록에서 뺐고, 중국산 계열은 철저히 제외합니다.</p>';
+      updateInviteCount();
+      return;
+    }
+    const shown = inviteRows.slice(0, inviteShown);
+    box.innerHTML = shown.map(inviteRowHTML).join('') +
+      (inviteRows.length > inviteShown
+        ? '<button type="button" class="invite-more" id="invite-more">더 보기 (' + (inviteRows.length - inviteShown) + '개 남음)</button>'
+        : '');
+    updateInviteCount();
+  }
+
+  async function openInviteModal() {
+    if (!$('#modal-invite')) return;
+    $('#modal-invite').hidden = false;
+    $('#modal-invite').setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    $('#invite-list').innerHTML = '';
+    $('#invite-note').textContent = 'OpenRouter 공개 목록을 확인하는 중…';
+    inviteRows = [];
+    inviteShown = INVITE_PAGE;
+    inviteBusy = true;
+    updateInviteCount();
+    let offline = false;
+    let catalog = [];
+    try {
+      catalog = await fetchOpenRouterCatalog();
+    } catch (e) {
+      offline = true;
+      catalog = OR_OFFLINE_SEED;
+    }
+    inviteRows = pickNewModels(catalog, { offline: offline });
+    inviteBusy = false;
+    $('#invite-note').innerHTML = offline
+      ? '⚠️ OpenRouter 목록을 지금 읽지 못해 <b>기본 후보</b>를 보여 줍니다. 연결이 되면 <b>다시 조회</b>를 눌러 주세요.'
+      : 'OpenRouter 공개 목록 ' + catalog.length + '개에서 <b>앱에 없는 비중국계 새 모델</b>만 골랐습니다. 무료 모델을 앞에 두었습니다.';
+    renderInviteList();
+  }
+
+  function closeInviteModal() {
+    const m = $('#modal-invite');
+    if (!m) return;
+    m.hidden = true;
+    m.setAttribute('aria-hidden', 'true');
+    if (!openSheetId) document.body.style.overflow = '';
+  }
+
+  function applyInvites() {
+    const picked = inviteRows.filter(function (r) { return r.sel; });
+    if (!picked.length) { toast('초대할 AI를 먼저 골라 주세요'); return; }
+    const groups = {};
+    picked.forEach(function (r) { const it = inviteModel(r); if (it) groups[it.group] = true; });
+    repairGroupHeads();
+    saveSettings();
+    closeInviteModal();
+    renderAIList();
+    renderJudgeSelect();
+    renderSummary();
+    toast('신규 AI ' + picked.length + '개를 ' + Object.keys(groups).length + '개 계열사에 초대했습니다 · 참여 ' + enabledAIs().length + '명');
+  }
+
+  /* =========================================================
+     v1.2.6 — 🐙 GitHub 저장소에서 README·주요 소스 불러오기
+     공개 저장소면 토큰 없이 GitHub 공개 API로 읽습니다(시간당 60회 한도).
+     ========================================================= */
+  const GH_API = 'https://api.github.com';
+  const GH_MAX_FILES = 5;
+  const GH_FILE_BYTES = 200 * 1024;
+  const GH_FILE_EXTS = ['md', 'markdown', 'js', 'mjs', 'cjs', 'ts', 'jsx', 'tsx', 'json', 'py', 'kt', 'java', 'swift', 'go', 'rs', 'rb', 'html', 'htm', 'css', 'yml', 'yaml', 'gradle', 'kts', 'toml', 'txt', 'xml'];
+  const GH_NAME_BONUS = {
+    'readme.md': 100, 'package.json': 90, 'build.gradle.kts': 88, 'build.gradle': 86, 'settings.gradle.kts': 84,
+    'index.html': 82, 'app.js': 80, 'main.js': 78, 'main.py': 76, 'app.py': 74, 'main.kt': 72,
+    'main.java': 70, 'pyproject.toml': 68, 'requirements.txt': 66, 'cargo.toml': 64, 'go.mod': 62,
+    'dockerfile': 60, 'readme': 58
+  };
+
+  /* github.com/owner/repo, /tree/main/…, owner/repo, git@github.com:… 모두 받습니다. */
+  function parseGitHubUrl(input) {
+    let s = String(input || '').trim();
+    if (!s) return null;
+    s = s.replace(/^git@github\.com:/i, 'https://github.com/').replace(/[?#].*$/, '').replace(/\.git$/i, '');
+    let owner = '';
+    let repo = '';
+    let rest = '';
+    const m = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^\/\s]+)\/([^\/\s]+)(.*)$/i);
+    if (m) {
+      owner = m[1]; repo = m[2]; rest = m[3] || '';
+    } else {
+      const m2 = s.match(/^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/);
+      if (!m2) return null;
+      owner = m2[1]; repo = m2[2];
+    }
+    owner = String(owner || '').trim();
+    repo = String(repo || '').replace(/\.git$/i, '').trim();
+    if (!/^[A-Za-z0-9._-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo)) return null;
+    let ref = '';
+    let path = '';
+    const tm = rest.match(/^\/(?:tree|blob)\/([^\/]+)(?:\/(.*))?$/i);
+    if (tm) { ref = decodeURIComponent(tm[1]); path = (tm[2] || '').replace(/^\/+|\/+$/g, ''); }
+    return { owner: owner, repo: repo, ref: ref, path: path, htmlUrl: 'https://github.com/' + owner + '/' + repo };
+  }
+
+  function ghFileScore(name) {
+    const n = String(name || '').toLowerCase();
+    let score = GH_NAME_BONUS[n] || 0;
+    if (!score) {
+      if (/^readme/.test(n)) score = 57;
+      else if (/^(main|app|index|server)\.(js|ts|py|kt|java|go|rs)$/.test(n)) score = 55;
+      else if (/\.(js|ts|py|kt|java)$/.test(n)) score = 30;
+    }
+    return score;
+  }
+
+  async function fetchGitHubBundle(input, fetchImpl) {
+    const f = fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
+    const info = parseGitHubUrl(input);
+    if (!info) { const e = new Error('GitHub 주소 형식이 아닙니다. 예: https://github.com/owner/repo'); e.kind = 'parse'; throw e; }
+    if (!f) { const e = new Error('네트워크를 쓸 수 없습니다'); e.kind = 'network'; throw e; }
+
+    async function json(path) {
+      const res = await f(GH_API + path, { headers: { Accept: 'application/vnd.github+json' } });
+      if (!res || !res.ok) {
+        const err = new Error('GitHub HTTP ' + (res ? res.status : '?'));
+        err.status = res ? res.status : 0;
+        err.kind = 'http';
+        throw err;
+      }
+      return res.json();
+    }
+    async function text(url) {
+      const res = await f(url);
+      if (!res || !res.ok) throw new Error('파일을 읽지 못했습니다 (HTTP ' + (res ? res.status : '?') + ')');
+      return res.text();
+    }
+
+    const base = '/repos/' + encodeURIComponent(info.owner) + '/' + encodeURIComponent(info.repo);
+    const repo = await json(base);
+    const out = {
+      info: info,
+      repo: {
+        fullName: repo.full_name || (info.owner + '/' + info.repo),
+        name: repo.name || info.repo,
+        description: String(repo.description || ''),
+        stars: Number(repo.stargazers_count) || 0,
+        language: String(repo.language || ''),
+        htmlUrl: repo.html_url || info.htmlUrl,
+        defaultBranch: repo.default_branch || 'main',
+        topics: Array.isArray(repo.topics) ? repo.topics.slice(0, 8) : []
+      },
+      readme: null,
+      files: [],
+      skipped: 0
+    };
+
+    /* README */
+    try {
+      const r = await json(base + '/readme' + (info.ref ? '?ref=' + encodeURIComponent(info.ref) : ''));
+      const body = r.download_url ? await text(r.download_url)
+        : (r.content && typeof atob === 'function' ? atob(String(r.content).replace(/\s+/g, '')) : '');
+      if (body) out.readme = { name: r.name || 'README.md', text: body };
+    } catch (e) {
+      if (e && e.status === 403) throw e;   // 한도 초과는 그대로 알립니다.
+    }
+
+    /* 주요 파일: 루트 목록에서 고르고, src·app 같은 폴더는 한 단계만 봅니다. */
+    const picked = [];
+    const seenPaths = {};
+    async function listDir(dirPath) {
+      const url = base + '/contents' + (dirPath ? '/' + dirPath.split('/').map(encodeURIComponent).join('/') : '') +
+        (info.ref ? '?ref=' + encodeURIComponent(info.ref) : '');
+      try { return await json(url); } catch (e) { if (e && e.status === 403) throw e; return null; }
+    }
+    function take(entries) {
+      if (!Array.isArray(entries)) return [];
+      return entries.filter(function (e) {
+        if (!e || e.type !== 'file' || !e.download_url) return false;
+        if (/^readme(\.|$)/i.test(e.name)) return false;   // README는 따로 읽습니다
+        if (Number(e.size || 0) > GH_FILE_BYTES) return false;
+        return GH_FILE_EXTS.indexOf(String(e.name).split('.').pop().toLowerCase()) !== -1;
+      }).map(function (e) {
+        return { name: e.name, path: e.path || e.name, size: Number(e.size) || 0, download_url: e.download_url, score: ghFileScore(e.name) };
+      }).sort(function (a, b) { return b.score - a.score; });
+    }
+
+    const rootPath = info.path || '';
+    const root = await listDir(rootPath);
+    if (!Array.isArray(root)) {
+      const err = new Error('저장소 내용을 읽지 못했습니다. 비공개 저장소이거나 경로가 없습니다.');
+      err.kind = 'http';
+      throw err;
+    }
+    take(root).forEach(function (e) { if (picked.length < GH_MAX_FILES) { picked.push(e); seenPaths[e.path] = true; } });
+
+    if (picked.length < GH_MAX_FILES) {
+      const pref = /^(src|app|lib|server|backend|frontend|web|packages|pkg|components)$/i;
+      const dirs = root.filter(function (e) { return e && e.type === 'dir' && !/^\./.test(e.name); })
+        .sort(function (a, b) { return (pref.test(a.name) ? 0 : 1) - (pref.test(b.name) ? 0 : 1); })
+        .slice(0, 3);
+      for (let i = 0; i < dirs.length && picked.length < GH_MAX_FILES; i++) {
+        const sub = await listDir(dirs[i].path);
+        take(sub).forEach(function (e) { if (picked.length < GH_MAX_FILES && !seenPaths[e.path]) { picked.push(e); seenPaths[e.path] = true; } });
+      }
+    }
+
+    for (let i = 0; i < picked.length; i++) {
+      try {
+        const body = await text(picked[i].download_url);
+        out.files.push({ name: picked[i].name, path: picked[i].path, size: picked[i].size, text: body });
+      } catch (e) { out.skipped++; }
+    }
+    return out;
+  }
+
+  /* 불러온 README·소스를 분석 대상 파일 목록에 붙입니다. */
+  function addReverseFile(name, text, extra) {
+    if (!S.reverse) S.reverse = defaultReverse();
+    const r = S.reverse;
+    const src = String(text || '');
+    const ext = extOf(name);
+    const dup = r.files.some(function (f) { return f.name === name && (f.chars || 0) === src.length; });
+    if (dup) return false;
+    if (r.files.length >= ATTACH_MAX_FILES) return false;
+    r.files.push({
+      id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      name: String(name).slice(0, 120),
+      ext: ext,
+      size: (extra && extra.size) || src.length,
+      chars: src.length,
+      lines: src ? src.split(/\r?\n/).length : 0,
+      summary: summarizeAttached(name, src, ext),
+      text: src.slice(0, ATTACH_KEEP_CHARS),
+      error: ''
+    });
+    return true;
+  }
+
+  let ghBusy = false;
+
+  async function loadGitHubRepo() {
+    if (ghBusy) return;
+    const inp = $('#rev-gh');
+    const out = $('#rev-gh-status');
+    const btn = $('#btn-rev-gh');
+    const url = inp ? inp.value : '';
+    if (!parseGitHubUrl(url)) {
+      if (out) { out.className = 'gh-status err'; out.textContent = '주소를 확인해 주세요 · 예: https://github.com/owner/repo'; }
+      return;
+    }
+    ghBusy = true;
+    if (btn) { btn.disabled = true; btn.textContent = '불러오는 중…'; }
+    if (out) { out.className = 'gh-status busy'; out.textContent = 'README와 주요 소스를 불러오는 중…'; }
+    try {
+      const bundle = await fetchGitHubBundle(url);
+      let added = 0;
+      if (bundle.readme) {
+        if (addReverseFile(bundle.readme.name, bundle.readme.text, {})) added++;
+      }
+      bundle.files.forEach(function (f) {
+        if (addReverseFile(f.path || f.name, f.text, { size: f.size })) added++;
+      });
+      const r = S.reverse || defaultReverse();
+      if (!$('#rev-name').value.trim()) { r.targetName = bundle.repo.name; $('#rev-name').value = bundle.repo.name; }
+      if (!$('#rev-url').value.trim()) { r.targetUrl = bundle.repo.htmlUrl; $('#rev-url').value = bundle.repo.htmlUrl; }
+      if (!$('#rev-features').value.trim()) {
+        const bits = [];
+        if (bundle.repo.description) bits.push(bundle.repo.description);
+        if (bundle.repo.language) bits.push('주 언어 ' + bundle.repo.language);
+        bits.push('⭐ ' + bundle.repo.stars + ' · ' + bundle.repo.fullName);
+        r.targetFeatures = bits.join(' · ');
+        $('#rev-features').value = r.targetFeatures;
+      }
+      S.reverse = r;
+      saveSettings();
+      renderFileList();
+      renderSummary();
+      if (out) {
+        out.className = 'gh-status ok';
+        out.textContent = '✅ ' + bundle.repo.fullName + ' · README' + (bundle.readme ? '' : ' 없음') + ' · 소스 ' + bundle.files.length + '개 읽음 · 첨부 ' + added + '개 추가' +
+          (bundle.skipped ? ' (' + bundle.skipped + '개는 읽지 못함)' : '') +
+          (added === 0 ? ' · 이미 붙어 있거나 첨부 한도(' + ATTACH_MAX_FILES + '개)를 넘었습니다' : '');
+      }
+      toast('GitHub에서 ' + (added ? '코드 ' + added + '개를 불러왔습니다' : '새로 추가할 파일이 없습니다'));
+    } catch (e) {
+      const msg = e && (e.status === 403 || e.status === 429)
+        ? 'GitHub 요청 한도에 걸렸습니다(시간당 60회). 잠시 뒤 다시 시도해 주세요.'
+        : (e && e.kind === 'parse' ? e.message : '불러오지 못했습니다 · ' + (e && e.message ? e.message : '주소와 네트워크를 확인해 주세요'));
+      if (out) { out.className = 'gh-status err'; out.textContent = '⚠️ ' + msg; }
+      toast(msg);
+    } finally {
+      ghBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = '🐙 불러오기'; }
+    }
   }
 
   /* ---------------------------------------------------- 연결 테스트 */
@@ -4172,6 +5012,10 @@
     // 참여 AI
     $('#ai-list').addEventListener('change', function (e) {
       const t = e.target;
+      if (t.classList.contains('group-toggle')) {
+        setGroupEnabled(t.dataset.group, t.checked);
+        return;
+      }
       const card = t.closest('.ai-card');
       if (!card) return;
       const id = card.dataset.id;
@@ -4184,16 +5028,23 @@
           toast('참여 AI는 2명 이상이어야 합니다');
           return;
         }
-        if (t.checked && enabledAIs().length >= 10) {
-          t.checked = false;
-          toast('한 번에 최대 10명까지 참여할 수 있습니다');
-          return;
-        }
         a.enabled = t.checked;
         renderAIList();
         renderJudgeSelect();
         renderSummary();
         saveSettings();
+        return;
+      }
+
+      if (t.classList.contains('ai-group-select')) {
+        const key = t.value;
+        a.group = key;
+        if (!groupHead(key)) a.hq = true;
+        saveSettings();
+        renderAIList();
+        renderJudgeSelect();
+        renderSummary();
+        toast('소속 계열사: ' + groupMeta(key).label);
       }
     });
 
@@ -4237,14 +5088,16 @@
       if (!b) return;
       const kind = b.dataset.quick;
       if (kind === 'reset') {
-        if (!confirm('기본 10종 목록으로 초기화할까요? 직접 추가한 AI도 모두 삭제되고, 이름·프롬프트·모델 설정이 기본값으로 돌아갑니다.')) return;
+        if (!confirm('기본 계열사 목록으로 초기화할까요? 직접 추가·초대한 AI도 모두 삭제되고, 이름·프롬프트·모델 설정이 기본값으로 돌아갑니다.')) return;
         S.ais = defaultAIs();
         S.custom = [];
+        S.groups = [];
         S.judgeId = 'chatgpt';
       } else if (kind === 'all') {
-        S.ais.forEach(function (a, i) { a.enabled = i < 10; });
-        S.custom.forEach(function (a) { a.enabled = false; });
-        if (!S.ais.some(function (a) { return a.id === S.judgeId && a.enabled; })) S.judgeId = 'chatgpt';
+        /* v1.2.6 — 인원 제한 없음: 모든 계열사·산하·초대 AI를 한 번에 참여 */
+        S.ais.forEach(function (a) { a.enabled = true; });
+        S.custom.forEach(function (a) { a.enabled = true; });
+        if (!S.ais.concat(S.custom).some(function (a) { return a.id === S.judgeId && a.enabled; })) S.judgeId = 'chatgpt';
       } else {
         S.ais.forEach(function (a) { a.enabled = CORE_IDS.indexOf(a.id) !== -1; });
         S.custom.forEach(function (a) { a.enabled = false; });
@@ -4441,6 +5294,57 @@
       const b = e.target.closest('[data-delfile]');
       if (b) removeAttached(b.dataset.delfile);
     });
+
+    /* v1.2.6 — 🐙 GitHub 저장소에서 README·주요 소스 불러오기 */
+    if ($('#btn-rev-gh')) $('#btn-rev-gh').addEventListener('click', loadGitHubRepo);
+    if ($('#rev-gh')) {
+      $('#rev-gh').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); loadGitHubRepo(); }
+      });
+    }
+
+    /* v1.2.6 — 🆕 신규 AI 자동 찾아서 초대 */
+    if ($('#btn-invite-new')) $('#btn-invite-new').addEventListener('click', openInviteModal);
+    if ($('#modal-invite-close')) $('#modal-invite-close').addEventListener('click', closeInviteModal);
+    if ($('#modal-invite-cancel')) $('#modal-invite-cancel').addEventListener('click', closeInviteModal);
+    if ($('#modal-invite')) {
+      $('#modal-invite').addEventListener('click', function (e) {
+        if (e.target === $('#modal-invite')) closeInviteModal();
+      });
+    }
+    if ($('#invite-list')) {
+      $('#invite-list').addEventListener('change', function (e) {
+        const ck = e.target.closest('.inv-ck');
+        if (!ck) return;
+        const row = ck.closest('.inv-row');
+        const r = inviteRows.find(function (x) { return x.key === (row && row.dataset.key); });
+        if (!r) return;
+        r.sel = !!ck.checked;
+        if (row) row.classList.toggle('on', r.sel);
+        updateInviteCount();
+      });
+      $('#invite-list').addEventListener('click', function (e) {
+        const more = e.target.closest('#invite-more');
+        if (!more) return;
+        inviteShown += INVITE_PAGE;
+        renderInviteList();
+      });
+    }
+    if ($('#invite-all-free')) {
+      $('#invite-all-free').addEventListener('click', function () {
+        inviteRows.forEach(function (r) { if (r.free) r.sel = true; });
+        renderInviteList();
+        toast('무료 모델 ' + inviteRows.filter(function (r) { return r.sel; }).length + '개를 선택했습니다');
+      });
+    }
+    if ($('#invite-clear')) {
+      $('#invite-clear').addEventListener('click', function () {
+        inviteRows.forEach(function (r) { r.sel = false; });
+        renderInviteList();
+      });
+    }
+    if ($('#invite-reload')) $('#invite-reload').addEventListener('click', openInviteModal);
+    if ($('#invite-apply')) $('#invite-apply').addEventListener('click', applyInvites);
 
     // 결론 후 코드 완성 자동 이어가기
     $('#auto-code').addEventListener('change', function () {
@@ -4656,6 +5560,32 @@
       codeCopyTextOf: codeCopyTextOf,
       buildCodeSkeleton: buildCodeSkeleton,
       currentEntry: currentEntry,
+      /* v1.2.6 — 인원 제한 해제 · 계열사 · 신규 초대 · GitHub */
+      letterFor: letterFor,
+      partyLabel: partyLabel,
+      PRESETS: PRESETS,
+      GROUPS: GROUPS,
+      groupMeta: groupMeta,
+      groupOf: groupOf,
+      groupMembers: groupMembers,
+      groupOrder: groupOrder,
+      groupHead: groupHead,
+      groupRule: groupRule,
+      repairGroupHeads: repairGroupHeads,
+      selectedAIs: selectedAIs,
+      enabledAIs: enabledAIs,
+      allAIs: allAIs,
+      modelKey: modelKey,
+      knownModelKeys: knownModelKeys,
+      pickNewModels: pickNewModels,
+      fetchOpenRouterCatalog: fetchOpenRouterCatalog,
+      OR_OFFLINE_SEED: OR_OFFLINE_SEED,
+      inviteModel: inviteModel,
+      uniqueAIName: uniqueAIName,
+      parseGitHubUrl: parseGitHubUrl,
+      fetchGitHubBundle: fetchGitHubBundle,
+      addReverseFile: addReverseFile,
+      GH_FILE_BYTES: GH_FILE_BYTES,
       __setSettings: function (patch) { Object.assign(S, patch || {}); },
       __getSettings: function () { return S; }
     };

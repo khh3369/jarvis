@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
-<title>AI TALK — 10개 AI의 제안·비평·통합</title>
-<meta name="description" content="ChatGPT·Claude·Gemini·Grok 등 최대 10개 AI가 각자 제안서를 만들고, 서로 비평한 뒤, 심사 AI가 비교표와 통합 결과물을 정리하는 한국어 앱. 역설계·벤치마킹·오마주 모드 포함.">
+<title>AI TALK — 계열사 AI 회의 · 신규 AI 자동 초대</title>
+<meta name="description" content="ChatGPT·Claude·Gemini·Grok 등 여러 회사(계열사)의 AI가 각자 제안서를 만들고, 상위 대표가 산하 AI를 지휘·취합해 비평한 뒤, 심사 AI가 비교표와 통합 결과물을 정리하는 한국어 앱. 인원 제한 없음, 신규 AI 자동 초대, GitHub 코드 불러오기, 역설계·벤치마킹·오마주 모드 포함.">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f5fa">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0d15">
 <meta name="color-scheme" content="light dark">
@@ -16,7 +16,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.2.5">
+<link rel="stylesheet" href="app.css?v=1.2.6">
 </head>
 <body>
 
@@ -46,11 +46,11 @@
       </span>
       <div class="brand-text">
         <h1>AI TALK</h1>
-        <p id="brand-sub">10개 AI의 제안 · 비평 · 통합</p>
+        <p id="brand-sub">계열사 AI 회의 · 인원 제한 없음</p>
       </div>
     </div>
     <div class="appbar-actions">
-      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.5)">v1.2.5</button>
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.6)">v1.2.6</button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
         <svg viewBox="0 0 24 24" class="ico-moon" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
@@ -80,9 +80,9 @@
     <section class="tab-pane" id="pane-debate" role="tabpanel" aria-label="토론">
 
       <section class="hero-mini">
-        <p class="hero-kicker"><span class="live-dot"></span> MULTI-AI COUNCIL</p>
-        <h2>열 개의 AI가 각자 답하고, <em>하나로 합칩니다.</em></h2>
-        <p class="hero-desc">1단계 독립 제안 → 2단계 상호 비평 → 3단계 통합. <b>역설계 모드</b>에서는 앱·코드를 분석해 오마주 설계와 실행 시안까지 갑니다.</p>
+        <p class="hero-kicker"><span class="live-dot"></span> MULTI-AI COUNCIL · 🏢 계열사 구조</p>
+        <h2>여러 계열사의 AI가 각자 답하고, <em>하나로 합칩니다.</em></h2>
+        <p class="hero-desc">1단계 독립 제안 → 2단계 상호 비평 → 3단계 통합. 상위 대표 AI가 산하 자회사 AI를 지휘·취합하고, <b>신규 AI</b>는 OpenRouter에서 자동으로 찾아 초대합니다.</p>
       </section>
 
       <div class="mode-switch" id="debate-mode-seg" role="group" aria-label="토론 모드">
@@ -142,6 +142,18 @@
               accept=".html,.htm,.js,.mjs,.cjs,.json,.txt,.md,.markdown,.xml,.css,.csv,.log,.kt,.java,.py,.ts,.yml,.yaml,.gradle,.properties">
           </div>
           <div class="file-list" id="rev-file-list"></div>
+
+          <div class="gh-load">
+            <label class="field">
+              <span class="label">🐙 GitHub 주소에서 코드 불러오기 <small>README · 주요 소스 자동 첨부</small></span>
+              <div class="with-btn">
+                <input id="rev-gh" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://github.com/owner/repo">
+                <button type="button" class="tiny-btn gh-btn" id="btn-rev-gh">🐙 불러오기</button>
+              </div>
+            </label>
+            <p class="gh-status" id="rev-gh-status">공개 저장소면 토큰 없이 README와 핵심 파일(최대 5개)을 읽어 분석 대상에 바로 붙입니다.</p>
+          </div>
+
           <p class="hint">첨부한 파일은 이 기기에서만 읽고, 각 파일의 핵심 줄·구조를 자동으로 요약해 분석 프롬프트에 함께 넣습니다. AppManager·JADX에서 뽑은 매니페스트나 코드 텍스트를 그대로 넣어도 됩니다.</p>
         </section>
 
@@ -222,16 +234,27 @@
         <header class="card-head">
           <span class="card-ico" aria-hidden="true">🤖</span>
           <h3>참여 AI</h3>
-          <span class="count-pill" id="ai-count">4 / 10</span>
+          <span class="count-pill" id="ai-count">4 / 16명</span>
         </header>
+
+        <button type="button" class="invite-btn" id="btn-invite-new">
+          <span class="ib-ico" aria-hidden="true">🆕</span>
+          <span class="ib-text">
+            <b>신규 AI 자동 찾아서 초대</b>
+            <span>OpenRouter에서 비중국계 새 모델을 찾아 그 회사 계열사 밑으로</span>
+          </span>
+          <span class="ib-go" aria-hidden="true">→</span>
+        </button>
 
         <div class="quick-row">
           <button type="button" class="quick-btn" data-quick="core"><span>⚡</span> 핵심 4명</button>
-          <button type="button" class="quick-btn" data-quick="all" title="기본 10종을 모두 참여 (Muse는 직접 선택)"><span>👥</span> 10명 전체</button>
-          <button type="button" class="quick-btn ghost" data-quick="reset" title="기본 10종 목록으로 초기화">초기화</button>
+          <button type="button" class="quick-btn" data-quick="all" title="모든 계열사·산하·초대 AI를 한 번에 참여 (인원 제한 없음)"><span>👥</span> 모두 선택</button>
+          <button type="button" class="quick-btn ghost" data-quick="reset" title="기본 계열사 목록으로 초기화">초기화</button>
         </div>
 
-        <div id="ai-list" class="ai-list compact"></div>
+        <p class="group-guide">🏢 <b>계열사 총괄</b>이 산하 자회사 AI를 거느리고, 발언 전에 산하 의견을 취합해 회의에 냅니다. 계열 머리줄의 스위치로 <b>계열 전체 ON/OFF</b>.</p>
+
+        <div id="ai-list" class="ai-group-list"></div>
 
         <button type="button" class="add-ai-btn" id="btn-add-ai">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -239,8 +262,8 @@
         </button>
 
         <p class="hint">
-          카드를 누르면 역할 프롬프트·모델 ID를 펼쳐 고칠 수 있습니다. <b>모델 ID를 비우면 위에서 연결한 기본 모델에 그 AI의 역할 프롬프트를 적용해 동작</b>합니다.
-          중국산 AI는 넣지 않았고, 공개 모델명이 없는 AI는 전용 엔드포인트를 지정할 수 있습니다.
+          카드를 누르면 역할 프롬프트·모델 ID·소속 계열사를 펼쳐 고칠 수 있습니다. <b>모델 ID를 비우면 위에서 연결한 기본 모델에 그 AI의 역할 프롬프트를 적용해 동작</b>합니다.
+          참여 인원은 <b>2명 이상이면 제한이 없습니다</b> (11명·20명·계열사 전원 모두 가능). 중국산 AI는 넣지 않았고, 공개 모델명이 없는 AI는 전용 엔드포인트를 지정할 수 있습니다.
         </p>
       </section>
     </section>
@@ -595,6 +618,20 @@
         <textarea id="new-prompt" rows="4" placeholder="이 AI가 토론에서 어떤 관점으로 말할지 적어 주세요."></textarea>
       </label>
       <label class="field">
+        <span class="label">소속 계열사</span>
+        <select id="new-group" aria-label="소속 계열사"></select>
+      </label>
+      <label class="toggle-row mini" for="new-hq">
+        <span class="toggle-text">
+          <b>🏢 이 계열의 총괄 대표로 지정</b>
+          <span>산하 AI들을 지휘·취합합니다 (계열에 한 명)</span>
+        </span>
+        <span class="switch big">
+          <input type="checkbox" id="new-hq" aria-label="계열사 총괄로 지정">
+          <i></i>
+        </span>
+      </label>
+      <label class="field">
         <span class="label">모델 ID <small>선택</small></span>
         <input id="new-model" placeholder="비우면 기본 연결 모델" autocomplete="off" spellcheck="false">
       </label>
@@ -602,11 +639,39 @@
         <span class="label">전용 엔드포인트 <small>선택</small></span>
         <input id="new-base" placeholder="비우면 위 AI 연결 주소 사용" autocomplete="off" spellcheck="false">
       </label>
-      <p class="hint">추가한 AI는 이 기기에 저장되고, 기본 10종과 똑같이 1~3단계 토론에 참여합니다. 모델 ID를 비우면 기본 연결 모델에 이 AI의 역할 프롬프트가 적용됩니다.</p>
+      <p class="hint">추가한 AI는 이 기기에 저장되고, 기본 계열사 AI와 똑같이 1~3단계 토론에 참여합니다. 모델 ID를 비우면 기본 연결 모델에 이 AI의 역할 프롬프트가 적용됩니다.</p>
     </div>
     <footer class="modal-foot">
       <button type="button" class="btn ghost" id="modal-ai-cancel">취소</button>
       <button type="button" class="btn primary" id="modal-ai-save">저장</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal" id="modal-invite" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-invite-title">
+  <div class="modal-card invite-card">
+    <header class="modal-head">
+      <div class="pv-title">
+        <h2 id="modal-invite-title">🆕 신규 AI 자동 찾아서 초대</h2>
+        <p id="invite-sum">OpenRouter 공개 목록에서 찾는 중</p>
+      </div>
+      <button type="button" class="icon-btn small" id="modal-invite-close" aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <p class="invite-note" id="invite-note">OpenRouter 공개 목록을 확인하는 중…</p>
+      <div class="invite-tools">
+        <button type="button" class="tiny-btn" id="invite-all-free">무료만 전체 선택</button>
+        <button type="button" class="tiny-btn" id="invite-clear">선택 해제</button>
+        <button type="button" class="tiny-btn" id="invite-reload">다시 조회</button>
+      </div>
+      <div class="invite-list" id="invite-list"></div>
+      <p class="hint invite-hint">중국산 계열(DeepSeek·Qwen·Moonshot·GLM·MiniMax·Baidu·Tencent·ByteDance·StepFun·Xiaomi 등)은 목록에서 철저히 제외합니다. 고른 AI는 그 회사 계열사 밑으로 들어가고, 계열에 총괄이 없으면 첫 AI가 🏢 계열사 총괄이 됩니다.</p>
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn ghost" id="modal-invite-cancel">취소</button>
+      <button type="button" class="btn primary" id="invite-apply" disabled>선택한 0개 초대</button>
     </footer>
   </div>
 </div>
@@ -650,7 +715,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.2.5"></script>
-<script src="app.js?v=1.2.5"></script>
+<script src="demo.js?v=1.2.6"></script>
+<script src="app.js?v=1.2.6"></script>
 </body>
 </html>
