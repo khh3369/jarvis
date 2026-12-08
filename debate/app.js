@@ -2396,6 +2396,15 @@
     $('#btn-test').addEventListener('click', testConnection);
     $('#btn-free-openrouter').addEventListener('click', applyFreeOpenRouter);
     $('#btn-free-gemini').addEventListener('click', applyFreeGemini);
+
+    // 앱(APK, file://)에서는 target=_blank 링크가 열리지 않을 수 있어 외부 브라우저로 넘깁니다.
+    document.addEventListener('click', function (e) {
+      const a = e.target.closest ? e.target.closest('a[href^="https://"]') : null;
+      if (!a) return;
+      if (location.protocol !== 'file:') return;
+      e.preventDefault();
+      location.href = a.href;
+    });
     $('#model-list').addEventListener('click', function (e) {
       const b = e.target.closest('[data-model]');
       if (!b) return;
