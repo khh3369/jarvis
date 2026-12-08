@@ -1591,11 +1591,17 @@
     return text;
   }
 
+  /* 무료 모델 자동 우회는 OpenRouter일 때만 — 다른 주소에 OpenRouter 모델 ID를 보내지 않습니다. */
+  function fallbackModelsFor(base, model) {
+    if (String(base || '').toLowerCase().indexOf('openrouter.ai') === -1) return [];
+    return fallbackCandidates(model, []).slice(0, 3);
+  }
+
   /* v1.2.7 — 스트림이 모두 막힌 단계(3단계·4-3)를 단발 호출로 모델을 바꿔 가며 한 번 더 살립니다.
      "Failed to fetch"·429·503이 나도 최대 4개 모델을 순서대로 시도합니다. */
   async function chatOnceChain(opts) {
     const chain = [String(opts.model || '').trim()]
-      .concat(fallbackCandidates(opts.model, []).slice(0, 3))
+      .concat(fallbackModelsFor(opts.base, opts.model))
       .filter(function (m, i, arr) { return m && arr.indexOf(m) === i; });
     if (!chain.length) throw ApiError('http', 'AI 모델이 지정되지 않았습니다.', '', 0);
     let lastErr = null;
@@ -3404,6 +3410,7 @@
       applied: false
     };
     D.notes.push(n);
+    D.notesAppliedAt = 0;
     renderNoteTimeline();
     saveHistory();
     const card = document.querySelector('#note-timeline [data-note="' + n.id + '"]');
@@ -3427,6 +3434,7 @@
       n.text = clip(raw, 500);
       n.ts = Date.now();
       n.applied = false;
+      D.notesAppliedAt = 0;
       editingNoteId = null;
       if (el) el.value = '';
       if (inModal) closeOpinionModal();
@@ -3474,6 +3482,7 @@
         n.text = clip(t, 500);
         n.ts = Date.now();
         n.applied = false;
+        D.notesAppliedAt = 0;
         el.value = '';
         if (inModal) closeOpinionModal();
         saveHistory();
@@ -3677,8 +3686,7 @@
       renderActions();
       if (D.result) {
         slot.innerHTML = buildResultCard(D.result.raw, D.votes, {
-          count: ok.length, rounds: D.rounds, demo: D.demo, judge: D.judge,
-          appliedAt: D.notesAppliedAt || 0
+          count: ok.length, rounds: D.rounds, demo: D.demo, judge: D.judge
         });
         el_resultHooks();
       }
@@ -4146,7 +4154,7 @@
           setCodeBadge('4-3 단발 재시도');
           pre.textContent = '';
           full = '';
-          const chain = [cfg.model].concat(fallbackCandidates(cfg.model, []).slice(0, 3));
+          const chain = [cfg.model].concat(fallbackModelsFor(cfg.base, cfg.model));
           let lastErr = e;
           for (let mi = 0; mi < chain.length; mi++) {
             if (D.stopped || (myRun && myRun !== codeRunSeq)) throw abortErr();
