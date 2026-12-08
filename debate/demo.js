@@ -303,7 +303,7 @@
   const RE_ANALYSIS = {
     chatgpt: {
       title: '정보 구조·기능 지도',
-      text: '저희 기획팀이 ‘{target}’을 화면 지도로 그려 봤어요. 첫 화면에서 눈이 머무는 곳, 핵심 작업을 시작하는 버튼, 결과를 확인하는 화면, 이 세 구간으로 나누면 이 앱이 무엇을 가장 중요하게 여기는지 보여요. 서칭팀이 비슷한 앱들과 나란히 놓고 보니 장점은 세 구간이 한 흐름으로 이어진다는 점, 단점은 보조 기능이 화면 깊숙이 들어가 처음 쓰는 사람이 찾기 어렵다는 점이었어요. 그래서 오마주 포인트는 첫 화면 구조는 그대로 가져오되 보조 기능을 한 번 더 보이게 하는 것으로 잡았어요. 여기에 말씀하신 「{direction}」을(를) 더하면 그 구조 위에 내 목적이 자연스럽게 올라가요.'
+      text: '저희 기획팀이 ‘{target}’을(를) 화면 지도로 그려 봤어요. 첫 화면에서 눈이 머무는 곳, 핵심 작업을 시작하는 버튼, 결과를 확인하는 화면, 이 세 구간으로 나누면 이 앱이 무엇을 가장 중요하게 여기는지 보여요. 서칭팀이 비슷한 앱들과 나란히 놓고 보니 장점은 세 구간이 한 흐름으로 이어진다는 점, 단점은 보조 기능이 화면 깊숙이 들어가 처음 쓰는 사람이 찾기 어렵다는 점이었어요. 그래서 오마주 포인트는 첫 화면 구조는 그대로 가져오되 보조 기능을 한 번 더 보이게 하는 것으로 잡았어요. 여기에 말씀하신 「{direction}」을(를) 더하면 그 구조 위에 내 목적이 자연스럽게 올라가요.'
     },
     claude: {
       title: '문구·논리 흐름',
@@ -311,7 +311,7 @@
     },
     gemini: {
       title: '기준별 비교·차별점',
-      text: '저희 비교팀이 ‘{target}’과 {compare}을 같은 기준으로 놓고 봤어요. 첫 화면에서 목적을 찾는 속도, 한 작업을 끝내는 단계 수, 되돌리기와 저장의 명확성, 한 손 조작 가능성, 이 네 가지예요. 서칭팀이 각 앱의 사용 후기를 모아 왔고, 오류탐지 파트가 기준별 점수를 교차 확인했어요. 이 앱은 앞의 두 기준에서 강하고, 저장 안내에서는 비교 대상보다 조금 약해 보여요. 오마주는 이 네 기준을 내 앱의 화면 검사표로 그대로 쓰는 것만으로 충분해요. 말씀하신 「{direction}」을 기준표에 한 줄 더하면 우선순위가 분명해져요.'
+      text: '저희 비교팀이 ‘{target}’과(와) {compare}을(를) 같은 기준으로 놓고 봤어요. 첫 화면에서 목적을 찾는 속도, 한 작업을 끝내는 단계 수, 되돌리기와 저장의 명확성, 한 손 조작 가능성, 이 네 가지예요. 서칭팀이 각 앱의 사용 후기를 모아 왔고, 오류탐지 파트가 기준별 점수를 교차 확인했어요. 이 앱은 앞의 두 기준에서 강하고, 저장 안내에서는 비교 대상보다 조금 약해 보여요. 오마주는 이 네 기준을 내 앱의 화면 검사표로 그대로 쓰는 것만으로 충분해요. 말씀하신 「{direction}」을 기준표에 한 줄 더하면 우선순위가 분명해져요.'
     },
     perplexity: {
       title: '사실·추정 분리',
@@ -422,12 +422,38 @@
     custom: '새 관점의 점검 항목'
   };
 
+  /* 받침에 맞춰 조사를 고릅니다: '을(를)' 같은 표기를 실제 조사로 바꿔 줍니다 */
+  function pickJosa(word, form) {
+    const ch = String(word || '').slice(-1);
+    const code = ch.charCodeAt(0);
+    let hasFinal = true;
+    if (code >= 0xAC00 && code <= 0xD7A3) hasFinal = ((code - 0xAC00) % 28) !== 0;
+    else if (/[A-Za-z0-9]/.test(ch)) hasFinal = false;
+    if (form === '을(를)') return hasFinal ? '을' : '를';
+    if (form === '이(가)') return hasFinal ? '이' : '가';
+    if (form === '은(는)') return hasFinal ? '은' : '는';
+    if (form === '과(와)') return hasFinal ? '과' : '와';
+    return form;
+  }
+
+  function josaFix(text) {
+    let s = String(text || '');
+    s = s.replace(/([가-힣A-Za-z0-9])([」』’\]"'])(을\(를\)|이\(가\)|은\(는\)|과\(와\))/g, function (m, ch, br, f) {
+      return ch + br + pickJosa(ch, f);
+    });
+    s = s.replace(/([가-힣A-Za-z0-9])(을\(를\)|이\(가\)|은\(는\)|과\(와\))/g, function (m, ch, f) {
+      return ch + pickJosa(ch, f);
+    });
+    return s;
+  }
+
   function reFill(text, topic, speaker, opts) {
     const o = opts || {};
-    return fill(text, topic, speaker)
+    const out = fill(text, topic, speaker)
       .split('{target}').join(o.target || topic)
       .split('{direction}').join(o.direction || '내 앱 방향')
       .split('{compare}').join(o.compare || '비교 대상');
+    return josaFix(out);
   }
 
   function buildReversePrototype(topic, target, direction) {
@@ -769,7 +795,7 @@
         '실행 단계의 맨 위 한 줄만 오늘 해보면 되고, 4주 뒤에 숫자를 보고 계속할지 정하면 돼요.' +
         (noteJoined ? ' 말씀하신 「' + noteJoined + '」도 설계에 넣었어요.' : '');
 
-      return '## 🌱 아주 쉬운 설명\n' + easy + '\n\n' +
+      const mdRev = '## 🌱 아주 쉬운 설명\n' + easy + '\n\n' +
         '## 📊 벤치마킹 비교표\n' + table + '\n' +
         '## 🏆 최종 선정\n**선정: ' + winner.label + ' — ' + winner.name + '의 「' + winner.title + '」**\n' +
         '가장 많은 추천을 받았고, ' + String(wPlus).replace(/\.$/, '') + '는 점이 결정적이었어요. ' +
@@ -794,6 +820,7 @@
         '## 🚀 바로 실행 (HTML)\n' +
         '살릴 장점 세 가지와 내가 더한 기능을 그대로 눌러볼 수 있는 단일 HTML 시안입니다. 위아래의 **🚀 지금 실행해 보기**를 누르면 바로 실행됩니다.\n\n' +
         '```html\n' + buildReversePrototype(tname, tname, dirLine) + '\n```';
+      return josaFix(mdRev);
     },
 
     reversePrototypeHtml: function (opts) {
@@ -926,7 +953,7 @@
           }).join('\n') + '\n\n'
         : '';
 
-      return '## 🌱 아주 쉬운 설명\n' + easy + '\n\n' +
+      const mdNormal = '## 🌱 아주 쉬운 설명\n' + easy + '\n\n' +
         '## 📊 각 안 비교표\n' + table + '\n' +
         '## 🏆 최종 선정\n**선정: ' + winner.label + ' — ' + winner.name + '의 「' + winner.title + '」**\n' +
         '저희는 이 안을 기본으로 잡았어요. ' +
@@ -967,6 +994,7 @@
             '5~12주: 남은 장점을 합쳐 확장하고, 최종 결과를 문서로 남김'
           ]
         }) + '\n```';
+      return josaFix(mdNormal);
     }
   };
 })();
