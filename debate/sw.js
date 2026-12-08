@@ -1,5 +1,5 @@
 /* AI 토론방 서비스 워커 — 앱 껍데기만 캐시, API 요청은 가로채지 않음 */
-const CACHE = 'ai-debate-v1.1.4';
+const CACHE = 'ai-debate-v1.1.5';
 const ASSETS = [
   './',
   './index.html',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).then((res) => {
+      fetch(req, { cache: 'no-store' }).then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
         return res;
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (event) => {
 
   if (freshFirst) {
     event.respondWith(
-      fetch(req).then((res) => {
+      fetch(req, { cache: 'no-store' }).then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
