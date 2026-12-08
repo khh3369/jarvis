@@ -495,9 +495,11 @@
       <div class="opinion-head">
         <b>💬 내 의견 보태기</b>
         <span>적어 두면 AI들이 최우선으로 반영합니다</span>
+        <button type="button" class="opinion-expand" id="btn-opinion-modal">✍️ 크게 쓰기</button>
       </div>
       <div class="opinion-row">
-        <textarea id="opinion-input" rows="2" maxlength="500" enterkeyhint="enter"
+        <textarea id="opinion-input" rows="2" maxlength="500" enterkeyhint="enter" inputmode="text"
+          aria-label="내 의견" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="예: 예산은 50만 원 이하로, 주말에만 쓸 수 있게 해줘"></textarea>
         <button type="button" class="btn primary" id="btn-opinion">반영하기</button>
       </div>
@@ -644,6 +646,30 @@
     <footer class="modal-foot">
       <button type="button" class="btn ghost" id="modal-ai-cancel">취소</button>
       <button type="button" class="btn primary" id="modal-ai-save">저장</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal" id="modal-opinion" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-opinion-title">
+  <div class="modal-card">
+    <header class="modal-head">
+      <h2 id="modal-opinion-title">💬 내 의견 입력</h2>
+      <button type="button" class="icon-btn small" id="modal-opinion-close" aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <label class="field">
+        <span class="label">AI들에게 꼭 반영할 의견</span>
+        <textarea id="opinion-modal-input" rows="5" maxlength="500" inputmode="text"
+          aria-label="내 의견" autocomplete="off" autocapitalize="off" spellcheck="false"
+          placeholder="예: 예산은 50만 원 이하로, 주말에만 쓸 수 있게 해줘"></textarea>
+      </label>
+      <p class="hint">적은 의견은 남은 단계부터 최우선으로 반영되고, 결론이 나온 뒤에도 이 의견으로 결론을 다시 다듬을 수 있어요.</p>
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn ghost" id="modal-opinion-cancel">취소</button>
+      <button type="button" class="btn primary" id="modal-opinion-submit">반영하기</button>
     </footer>
   </div>
 </div>

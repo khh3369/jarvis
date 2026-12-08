@@ -1956,11 +1956,26 @@ svg { display: block; }
   border-radius: 16px;
   background: linear-gradient(160deg, var(--role-purple-soft), var(--surface) 72%);
   padding: 12px;
+  /* sticky 상단(헤더+탭) 아래로 가려지지 않게 */
+  position: relative;
+  scroll-margin-top: 130px;
+  -webkit-user-select: text;
+  user-select: text;
 }
 .opinion-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .opinion-head b { font-size: 12.5px; font-weight: 850; color: var(--accent-ink); letter-spacing: -.02em; }
 .opinion-head span { font-size: 10.5px; color: var(--muted); }
-.opinion-row { display: flex; gap: 8px; align-items: stretch; }
+.opinion-expand {
+  flex: none; margin-left: auto;
+  border: 1px solid var(--role-purple-line);
+  background: var(--surface);
+  color: var(--accent-ink);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font: inherit; font-size: 10.5px; font-weight: 800;
+}
+.opinion-expand:hover { background: var(--accent-soft); }
+.opinion-row { display: flex; gap: 8px; align-items: stretch; position: relative; z-index: 2; }
 #opinion-input {
   flex: 1; min-width: 0; resize: none;
   border: 1px solid var(--line-2); border-radius: 12px;
@@ -1968,6 +1983,30 @@ svg { display: block; }
   font: inherit; font-size: 13px; line-height: 1.55;
   padding: 10px 12px; letter-spacing: -.01em;
   -webkit-appearance: none;
+  /* 안드로이드 WebView에서 탭·입력이 막히지 않게 */
+  -webkit-user-select: text;
+  user-select: text;
+  pointer-events: auto;
+  position: relative;
+  z-index: 2;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-modify: read-write;
+}
+#opinion-modal-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 120px;
+  font: inherit; font-size: 14px; line-height: 1.6;
+  border: 1px solid var(--line-2); border-radius: 12px;
+  background: var(--surface-2); color: var(--text);
+  padding: 12px;
+  -webkit-user-select: text;
+  user-select: text;
+  pointer-events: auto;
+  position: relative;
+  z-index: 2;
+  touch-action: manipulation;
 }
 #opinion-input::placeholder { color: var(--faint); }
 #opinion-input:focus { outline: 2px solid var(--accent-soft-2); border-color: var(--accent); }

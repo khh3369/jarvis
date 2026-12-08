@@ -3199,10 +3199,14 @@
   }
 
   function submitOpinion() {
-    const el = $('#opinion-input');
+    const modal = $('#modal-opinion');
+    const inModal = !!(modal && !modal.hidden);
+    const el = inModal ? $('#opinion-modal-input') : $('#opinion-input');
     const n = addUserNote(el ? el.value : '');
-    if (!n) { if (el) el.focus(); return; }
+    if (!n) { if (el) { try { el.focus(); } catch (e) { } } return; }
     if (el) el.value = '';
+    if (inModal) closeOpinionModal();
+    if (!D) return;
     if (D.status === 'done') {
       toast('의견을 반영해 결론을 다시 다듬습니다');
       refineWithNotes();
@@ -3213,13 +3217,46 @@
     }
   }
 
+  /* 모바일 WebView에서는 setTimeout 뒤 focus()가 사용자 제스처 만료로 먹히지 않을 수 있어
+     클릭 핸들러 안에서 동기로 focus()합니다. */
   function focusOpinion() {
+    const el = $('#opinion-input');
+    if (el) { try { el.focus(); } catch (e) { } }
     const card = $('#opinion-card');
     if (card && card.scrollIntoView) {
-      try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { }
+      try { card.scrollIntoView({ block: 'center' }); } catch (e) { }
     }
-    const el = $('#opinion-input');
-    if (el) setTimeout(function () { try { el.focus(); } catch (e) { } }, 280);
+  }
+
+  /* 💬 내 의견 입력 모달 — 작은 입력창이 안 눌리는 기기에서도 바로 쓰게 */
+  function openOpinionModal() {
+    const m = $('#modal-opinion');
+    if (!m) return;
+    const inline = $('#opinion-input');
+    const input = $('#opinion-modal-input');
+    if (input) input.value = inline ? inline.value : '';
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    /* 사용자 클릭과 같은 호출 안에서 동기 포커스 — 소프트 키보드가 열립니다. */
+    if (input) {
+      try {
+        input.focus();
+        const len = input.value.length;
+        if (input.setSelectionRange) input.setSelectionRange(len, len);
+      } catch (e) { }
+    }
+  }
+
+  function closeOpinionModal() {
+    const m = $('#modal-opinion');
+    if (!m || m.hidden) return;
+    const input = $('#opinion-modal-input');
+    const inline = $('#opinion-input');
+    if (input && inline && input.value && !inline.value) inline.value = input.value;
+    m.hidden = true;
+    m.setAttribute('aria-hidden', 'true');
+    if (!openSheetId) document.body.style.overflow = '';
   }
 
   async function refineWithNotes() {
@@ -5386,7 +5423,7 @@
       if (act === 'stop') stopDebate();
       if (act === 'setup') backToSetup();
       if (act === 'copy') copyResult();
-      if (act === 'opinion') focusOpinion();
+      if (act === 'opinion') openOpinionModal();
       if (act === 'refine') refineWithNotes();
       if (act === 'judge') {
         if (!D) return;
@@ -5454,11 +5491,32 @@
       if (b.dataset.res === 'codecopy') copyCodeFor(null);
     });
 
-    // 내 의견 보태기 (v1.2.4)
+    // 내 의견 보태기 (v1.2.4) · v1.2.6 입력 보강
     $('#btn-opinion').addEventListener('click', submitOpinion);
     $('#opinion-input').addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitOpinion(); }
     });
+    if ($('#btn-opinion-modal')) $('#btn-opinion-modal').addEventListener('click', openOpinionModal);
+    if ($('#modal-opinion-close')) $('#modal-opinion-close').addEventListener('click', closeOpinionModal);
+    if ($('#modal-opinion-cancel')) $('#modal-opinion-cancel').addEventListener('click', closeOpinionModal);
+    if ($('#modal-opinion-submit')) $('#modal-opinion-submit').addEventListener('click', submitOpinion);
+    if ($('#modal-opinion')) {
+      $('#modal-opinion').addEventListener('click', function (e) {
+        if (e.target === $('#modal-opinion')) closeOpinionModal();
+      });
+    }
+    if ($('#opinion-modal-input')) {
+      $('#opinion-modal-input').addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitOpinion(); }
+      });
+    }
+    /* 카드의 빈 곳을 눌러도 입력창이 열리게 (모바일에서 탭 영역을 넓힘) */
+    if ($('#opinion-card')) {
+      $('#opinion-card').addEventListener('click', function (e) {
+        if (e.target.closest('button, a, textarea, input, .note-timeline')) return;
+        focusOpinion();
+      });
+    }
 
     // 미리보기 모달 컨트롤
     $('#modal-preview-close').addEventListener('click', closePreview);
@@ -5475,6 +5533,7 @@
     });
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
+      if (!$('#modal-opinion').hidden) { closeOpinionModal(); return; }
       if (!$('#modal-preview').hidden) { closePreview(); return; }
       if (D && D.status === 'running') return;
     });

@@ -351,6 +351,24 @@ function res(status, body) {
   ok(!!app.FREE_GUARDS.openrouter, '무료 가드 유지');
   has(appJs, 'ai-team', 'AI 카드 팀 표시 유지');
 
+  console.log('\n[15] 💬 내 의견 입력 (v1.2.6 버그 수정)');
+  has(indexHtml, 'id="opinion-input"', '인라인 의견 입력창');
+  has(indexHtml, 'id="opinion-modal-input"', '의견 입력 모달');
+  has(indexHtml, 'id="btn-opinion-modal"', '크게 쓰기 버튼');
+  has(indexHtml, 'id="modal-opinion"', '의견 모달 컨테이너');
+  has(indexHtml, 'id="modal-opinion-submit"', '모달 반영 버튼');
+  has(css, '#opinion-input {', '입력창 스타일 규칙');
+  has(css, '-webkit-user-select: text', 'user-select: text (-webkit)');
+  has(css, 'user-select: text', 'user-select: text');
+  has(css, 'pointer-events: auto', 'pointer-events: auto');
+  has(css, 'scroll-margin-top: 130px', 'sticky 헤더 가림 방지 scroll-margin-top');
+  has(css, '#opinion-modal-input', '모달 입력창 스타일');
+  const focusFn = appJs.slice(appJs.indexOf('function focusOpinion'), appJs.indexOf('function openOpinionModal'));
+  has(focusFn, 'el.focus()', 'focusOpinion이 focus 호출');
+  lacks(focusFn, 'setTimeout', 'focusOpinion에서 setTimeout 제거(동기 포커스)');
+  has(appJs, 'function openOpinionModal', '의견 모달 열기 함수');
+  has(appJs, 'function closeOpinionModal', '의견 모달 닫기 함수');
+
   console.log(failures ? '\n실패 ' + failures + '건' : '\n모든 테스트 통과');
   process.exit(failures ? 1 : 0);
 })();
