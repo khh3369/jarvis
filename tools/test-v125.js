@@ -340,6 +340,12 @@ function fakeDebate(extra) {
   has(appJs, '팀 4', '발언 카드에 팀 4 태그');
   has(css, '.ai-team', '팀 표시 스타일');
 
+  console.log('\n[18] 역설계 결과 섹션 이름');
+  eq(app.sectionKind('📊 벤치마킹 비교표', 1).label, '벤치마킹 비교표', '벤치마킹 비교표 이름 유지');
+  eq(app.sectionKind('🛠️ 오마주 최종 설계', 3).label, '오마주 최종 설계', '오마주 최종 설계 이름');
+  eq(app.sectionKind('📊 각 안 비교표', 1).label, '각 안 비교표', '일반 모드는 각 안 비교표');
+  eq(app.sectionKind('🛠️ 장점 보강 · 단점 제거 설계안', 3).label, '장점 보강 · 단점 제거 설계안', '일반 설계 이름 유지');
+
   console.log(failures ? '\n실패 ' + failures + '건' : '\n모든 테스트 통과');
   process.exit(failures ? 1 : 0);
 })();

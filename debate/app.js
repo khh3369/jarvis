@@ -531,6 +531,21 @@
     $('#ai-count').textContent = n + ' / 10';
   }
 
+  /* 카드 펼치기 · 컴팩트 그리드에서는 한 줄을 다 차지합니다 (v1.2.5) */
+  function toggleAIExpand(card) {
+    if (!card) return;
+    const body = card.querySelector('.ai-body');
+    if (!body) return;
+    const open = body.hidden;
+    body.hidden = !open;
+    card.classList.toggle('expanded', open);
+    const more = card.querySelector('.ai-more');
+    if (more) {
+      more.setAttribute('aria-expanded', open ? 'true' : 'false');
+      more.classList.toggle('on', open);
+    }
+  }
+
   function renderConnection() {
     $$('#mode-seg .seg-btn').forEach(function (b) {
       b.classList.toggle('on', (b.dataset.mode === 'demo') === S.demo);
@@ -2228,6 +2243,8 @@
   function sectionKind(title, idx) {
     const t = String(title || '');
     if (/쉬운\s*설명|쉽게\s*설명|초등/.test(t)) return { icon: '🌱', label: '아주 쉬운 설명', cls: 'easy' };
+    if (/벤치마킹\s*비교표/.test(t)) return { icon: '📊', label: '벤치마킹 비교표', cls: 'table' };
+    if (/오마주/.test(t) && /설계|결과물/.test(t)) return { icon: '🛠️', label: '오마주 최종 설계', cls: 'conclusion' };
     if (/바로\s*실행|실행\s*코드|실행\s*시안|프로토타입|HTML|체험/.test(t)) return { icon: '🚀', label: '바로 실행 (HTML)', cls: 'run' };
     if (/비교\s*표/.test(t)) return { icon: '📊', label: '각 안 비교표', cls: 'table' };
     if (/선정|우승/.test(t)) return { icon: '🏆', label: '최종 선정', cls: 'winner' };
@@ -3140,6 +3157,30 @@
     }
   }
 
+  /* 4단계 초안이 참고할 목표 한 줄 — 결과의 🌱 섹션 첫 문장에서 뽑습니다 */
+  function designGoal() {
+    const raw = String(D && D.result ? D.result.raw : '').replace(/\r/g, '');
+    const lines = raw.split('\n');
+    let inEasy = false;
+    const buf = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^##\s+/.test(line)) { inEasy = /쉬운\s*설명/.test(line); continue; }
+      if (!inEasy) continue;
+      const t = line.trim().replace(/^[|>\-*]+\s*/, '');
+      if (!t) continue;
+      buf.push(t);
+      if (buf.join(' ').length > 50) break;
+    }
+    let goal = buf.join(' ').trim();
+    if (!goal) {
+      const m = raw.match(/\*\*한\s*줄\s*요약\*\*\s*[:：]\s*(.+)/);
+      if (m) goal = m[1].trim();
+    }
+    if (!goal) goal = (D && D.target && D.target.targetName) || (D && D.topic) || '이 설계';
+    return clip(goal.replace(/\*\*/g, '').replace(/\s+/g, ' '), 90);
+  }
+
   async function runCodeDesign(i, ai) {
     const c = D.code;
     const card = document.getElementById('code-d-' + i);
@@ -3153,7 +3194,8 @@
     try {
       if (D.demo) {
         const demo = window.DEBATE_DEMO.codeDesign({
-          topic: D.topic, target: targetLabel() || D.topic, design: designBrief(), which: i === 0 ? 'claude' : 'openclaw'
+          topic: D.topic, target: targetLabel() || D.topic, design: designGoal(),
+          which: i === 0 ? 'claude' : 'openclaw', speaker: ai.name
         });
         body.textContent = '';
         await demoStream(demo.text, function (chunk) { body.textContent += chunk; }, D.abort.signal, { chunk: 6, gap: 6, startDelay: 200 });
@@ -4181,13 +4223,13 @@
       if (del) { deleteCustomAI(del.dataset.delai); return; }
       const more = e.target.closest('.ai-more');
       if (more) {
-        const card = more.closest('.ai-card');
-        const body = card.querySelector('.ai-body');
-        const open = body.hidden;
-        body.hidden = !open;
-        more.setAttribute('aria-expanded', open ? 'true' : 'false');
-        more.classList.toggle('on', open);
+        toggleAIExpand(more.closest('.ai-card'));
+        return;
       }
+      /* v1.2.5 — 컴팩트 카드에서는 카드를 누르면 역할 설정이 펼쳐집니다 */
+      if (e.target.closest('input, textarea, select, button, label.switch')) return;
+      const card = e.target.closest('.ai-card');
+      if (card && card.closest('.ai-list.compact')) toggleAIExpand(card);
     });
 
     $('.quick-row').addEventListener('click', function (e) {

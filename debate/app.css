@@ -2512,3 +2512,42 @@ svg { display: block; }
   border-color: var(--line);
   font-weight: 750;
 }
+
+/* v1.2.5a — 360px 컴팩트 카드 가독성 보정 */
+@media (max-width: 480px) {
+  /* 예시 칩: 한 줄 가로 스크롤로 높이 절약 */
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips .chip { flex: none; white-space: nowrap; }
+}
+
+.ai-list.compact .ai-row { gap: 5px; padding: 7px 8px; }
+.ai-list.compact .ai-avatar { width: 22px; height: 22px; border-radius: 7px; font-size: 11.5px; }
+.ai-list.compact .switch { width: 26px; height: 16px; }
+.ai-list.compact .switch i::after { width: 12px; height: 12px; top: 2px; left: 2px; }
+.ai-list.compact .switch input:checked + i::after { transform: translateX(10px); }
+.ai-list.compact .ai-more { display: none; }
+.ai-list.compact .ai-name { font-size: 12px; text-overflow: ellipsis; }
+.ai-list.compact .ai-role { font-size: 9px; }
+.ai-list.compact .ai-team {
+  flex-wrap: nowrap; overflow: hidden;
+  margin: 0 8px 7px; gap: 2px; font-size: 7.5px;
+}
+.ai-list.compact .ai-team .at-lead { display: none; }
+.ai-list.compact .ai-team span { padding: 1px 3px; }
+.ai-list.compact .ai-model-row { margin: 0 8px 7px; }
+.ai-list.compact .ai-card { cursor: pointer; }
+
+/* v1.2.5a — 발언 카드 머리 줄바꿈 보정 */
+.tag { white-space: nowrap; }
+.speech-sub { flex-wrap: wrap; row-gap: 2px; }
+.speech-sub .mdl { max-width: 118px; }
+@media (max-width: 400px) {
+  .speech-sub .mdl { max-width: 86px; }
+}
