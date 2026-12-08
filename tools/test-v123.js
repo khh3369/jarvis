@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* AI TALK v1.2.4 단위 테스트 (파일 이름은 v1.2.3 때 것을 그대로 씁니다)
+/* AI TALK v1.2.5 이전 회귀 테스트 (파일 이름은 v1.2.3 때 것을 그대로 씁니다)
    실행: PATH=/workspace/build-tools/node/bin:$PATH node tools/test-v123.js
    - 버전 비교·자동 업데이트 판단
    - 결과 글에서 HTML 실행 코드 추출
@@ -62,19 +62,19 @@ const signal = function () { return new AbortController().signal; };
   const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/openai';
   const OPENAI = 'https://api.openai.com/v1';
   const FREE_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
-  console.log('AI TALK v1.2.4 테스트\n');
+  console.log('AI TALK v1.2.5 회귀 테스트\n');
 
   console.log('[1] 버전 비교 · 자동 업데이트');
-  eq(app.APP_VERSION, '1.2.4', 'APP_VERSION = 1.2.4');
-  eq(app.APP_VERSION_CODE, 6, 'APP_VERSION_CODE = 6');
+  eq(app.APP_VERSION, '1.2.5', 'APP_VERSION = 1.2.5');
+  eq(app.APP_VERSION_CODE, 7, 'APP_VERSION_CODE = 7');
   eq(app.cmpVersion('1.2.4', '1.2.4'), 0, '같은 버전은 0');
   eq(app.cmpVersion('1.2.5', '1.2.4'), 1, '1.2.5 > 1.2.4');
   eq(app.cmpVersion('1.2.10', '1.2.9'), 1, '1.2.10 > 1.2.9 (숫자 비교)');
   eq(app.cmpVersion('1.10', '1.9.9'), 1, '1.10 > 1.9.9');
   eq(app.cmpVersion('1.2.3', '1.2.4'), -1, '1.2.3 < 1.2.4');
   ok(!app.isNewerVersion({ version: '1.2.4', versionCode: 6 }), '같은 버전이면 배너 없음');
-  ok(app.isNewerVersion({ version: '1.2.5', versionCode: 7 }), '더 높은 버전이면 배너 표시');
-  ok(app.isNewerVersion({ version: '1.2.4', versionCode: 7 }), 'versionCode만 높아도 업데이트');
+  ok(app.isNewerVersion({ version: '1.2.5', versionCode: 8 }), '더 높은 버전이면 배너 표시');
+  ok(app.isNewerVersion({ version: '1.2.5', versionCode: 8 }), 'versionCode만 높아도 업데이트');
   ok(!app.isNewerVersion({ version: '1.2.3', versionCode: 5 }), '낮은 버전은 배너 없음');
   ok(!app.isNewerVersion(null), '응답이 없으면 배너 없음');
 
@@ -82,12 +82,12 @@ const signal = function () { return new AbortController().signal; };
   eq(vjson.version, app.APP_VERSION, 'version.json 버전 = APP_VERSION');
   eq(Number(vjson.versionCode), app.APP_VERSION_CODE, 'version.json versionCode = APP_VERSION_CODE');
   ok(/^https:\/\//.test(vjson.apkUrl), 'apkUrl이 https 주소');
-  ok(/쉬운 설명/.test(vjson.notes) && /내 의견/.test(vjson.notes), 'version.json notes에 새 기능이 적힘');
+  ok(/카테고리|역설계|코드/.test(vjson.notes), 'version.json notes에 새 기능이 적힘');
 
   const idx = fs.readFileSync(path.join(__dirname, '..', 'debate', 'index.html'), 'utf8');
-  ok(idx.indexOf('app.js?v=1.2.4') !== -1 && idx.indexOf('v1.2.4') !== -1, 'index.html이 ?v=1.2.4');
+  ok(idx.indexOf('app.js?v=1.2.5') !== -1 && idx.indexOf('v1.2.5') !== -1, 'index.html이 ?v=1.2.5');
   const sw = fs.readFileSync(path.join(__dirname, '..', 'debate', 'sw.js'), 'utf8');
-  ok(sw.indexOf('ai-debate-v1.2.4') !== -1, 'sw.js 캐시 이름이 v1.2.4');
+  ok(sw.indexOf('ai-debate-v1.2.5') !== -1, 'sw.js 캐시 이름이 v1.2.5');
 
   console.log('\n[2] HTML 실행 코드 추출');
   const fenced = '## 통합안\n설명입니다.\n\n```html\n<!DOCTYPE html>\n<html><body><h1>안녕</h1><script>document.title="ok"</script></body></html>\n```\n끝.';

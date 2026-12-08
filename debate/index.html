@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
 <title>AI TALK — 10개 AI의 제안·비평·통합</title>
-<meta name="description" content="ChatGPT·Claude·Gemini·Grok 등 최대 10개 AI가 각자 제안서를 만들고, 서로 비평한 뒤, 심사 AI가 비교표와 통합 결과물을 정리하는 한국어 앱.">
+<meta name="description" content="ChatGPT·Claude·Gemini·Grok 등 최대 10개 AI가 각자 제안서를 만들고, 서로 비평한 뒤, 심사 AI가 비교표와 통합 결과물을 정리하는 한국어 앱. 역설계·벤치마킹·오마주 모드 포함.">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f5fa">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0d15">
 <meta name="color-scheme" content="light dark">
@@ -16,7 +16,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.2.4">
+<link rel="stylesheet" href="app.css?v=1.2.5">
 </head>
 <body>
 
@@ -34,6 +34,7 @@
     </button>
   </div>
 
+  <div class="topstack">
   <header class="appbar">
     <div class="brand">
       <span class="brand-logo" aria-hidden="true">
@@ -49,201 +50,395 @@
       </div>
     </div>
     <div class="appbar-actions">
-      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.4)">v1.2.4</button>
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.5)">v1.2.5</button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
         <svg viewBox="0 0 24 24" class="ico-moon" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
         <svg viewBox="0 0 24 24" class="ico-auto" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12.5" rx="2.5"/><path d="M8.5 20.5h7M12 17v3.5"/><path d="M8 12.2l2.4-4 2.3 3.2 1.6-2 1.7 2.8z" class="fill"/></svg>
       </button>
-      <button class="icon-btn" id="btn-history" type="button" aria-label="토론 기록" title="토론 기록">
+      <button class="icon-btn" id="btn-history" type="button" aria-label="지난 토론 기록" title="지난 토론 기록">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 12a8.4 8.4 0 1 0 2.6-6.1"/><path d="M3.4 4.6v4.2h4.2"/><path d="M12 8.1V12l2.8 1.8"/></svg>
         <span class="dot" id="history-dot" hidden></span>
       </button>
     </div>
   </header>
 
-  <!-- ================= 설정 화면 ================= -->
+  <!-- ================= 카테고리 가로 탭 ================= -->
+  <nav class="tabbar" id="tabbar" role="tablist" aria-label="카테고리">
+    <button type="button" class="tabbtn on" role="tab" data-tab="debate" aria-selected="true"><span class="tb-ico" aria-hidden="true">💬</span>토론</button>
+    <button type="button" class="tabbtn" role="tab" data-tab="ais" aria-selected="false"><span class="tb-ico" aria-hidden="true">🤖</span>참여 AI<span class="tb-badge" id="tab-ai-count">4</span></button>
+    <button type="button" class="tabbtn" role="tab" data-tab="conn" aria-selected="false"><span class="tb-ico" aria-hidden="true">🔌</span>연결</button>
+    <button type="button" class="tabbtn" role="tab" data-tab="tools" aria-selected="false"><span class="tb-ico" aria-hidden="true">🛠️</span>도구</button>
+    <button type="button" class="tabbtn" role="tab" data-tab="history" aria-selected="false"><span class="tb-ico" aria-hidden="true">📜</span>기록<span class="tb-badge" id="tab-hist-count" hidden>0</span></button>
+  </nav>
+  </div>
+
+  <!-- ================= 설정 화면 (5개 탭) ================= -->
   <main class="view" id="view-setup">
 
-    <section class="hero">
-      <p class="hero-kicker"><span class="live-dot"></span> MULTI-AI COUNCIL</p>
-      <h2>열 개의 AI가 각자 답하고,<br><em>하나로 합칩니다.</em></h2>
-      <p class="hero-desc">1단계에서 각 AI가 서로 보지 않고 제안서를 만듭니다. 2단계에서 모든 안을 읽고 장점·허점을 비교·추천하고, 3단계에서 심사 AI가 비교표와 통합 결과물을 완성합니다.</p>
-      <div class="hero-avatars" aria-hidden="true">
-        <span class="ha" style="--rc:#10a37f">🤖</span>
-        <span class="ha" style="--rc:#d97757">🧠</span>
-        <span class="ha" style="--rc:#4285f4">✨</span>
-        <span class="ha" style="--rc:#20808d">🔍</span>
-        <span class="ha" style="--rc:#64748b">⚡</span>
-        <span class="ha-text">+5 more</span>
-      </div>
-    </section>
+    <!-- ---------- 탭 1 · 토론 ---------- -->
+    <section class="tab-pane" id="pane-debate" role="tabpanel" aria-label="토론">
 
-    <section class="card">
-      <header class="card-head">
-        <span class="step">01</span>
-        <h3>토론 주제</h3>
-        <span class="card-hint" id="topic-count">0 / 200</span>
-      </header>
-      <label class="sr-only" for="topic">토론 주제</label>
-      <textarea id="topic" class="topic-input" rows="2" maxlength="200" enterkeyhint="done"
-        placeholder="무엇을 결정할까요? 예: 지금 사내 AI 도입, 어디부터 시작해야 할까?"></textarea>
-      <div class="chips" id="example-chips"></div>
-    </section>
+      <section class="hero-mini">
+        <p class="hero-kicker"><span class="live-dot"></span> MULTI-AI COUNCIL</p>
+        <h2>열 개의 AI가 각자 답하고, <em>하나로 합칩니다.</em></h2>
+        <p class="hero-desc">1단계 독립 제안 → 2단계 상호 비평 → 3단계 통합. <b>역설계 모드</b>에서는 앱·코드를 분석해 오마주 설계와 실행 시안까지 갑니다.</p>
+      </section>
 
-    <section class="card">
-      <header class="card-head">
-        <span class="step">02</span>
-        <h3>진행 방식</h3>
-      </header>
-
-      <div class="flow" aria-hidden="true">
-        <div class="flow-step"><b>1</b><span>독립 제안</span></div>
-        <i>→</i>
-        <div class="flow-step"><b>2</b><span>상호 비평</span></div>
-        <i>→</i>
-        <div class="flow-step"><b>3</b><span>통합 결과</span></div>
+      <div class="mode-switch" id="debate-mode-seg" role="group" aria-label="토론 모드">
+        <button type="button" class="mode-btn on" data-dmode="normal" aria-pressed="true">
+          <b>💬 일반 토론</b><span>주제 하나로 3단계</span>
+        </button>
+        <button type="button" class="mode-btn" data-dmode="reverse" aria-pressed="false">
+          <b>🔍 역설계 · 벤치마킹 · 오마주</b><span>앱·코드 분석 → 내 것</span>
+        </button>
       </div>
 
-      <p class="field-label">비평 라운드</p>
-      <div class="seg seg-3" id="round-seg" role="group" aria-label="비평 라운드 수">
-        <button type="button" class="seg-btn" data-rounds="1"><b>1라운드</b><span>빠름 · 추천 확정</span></button>
-        <button type="button" class="seg-btn" data-rounds="2"><b>2라운드</b><span>비교 → 추천 확정</span></button>
-        <button type="button" class="seg-btn" data-rounds="3"><b>3라운드</b><span>한 번 더 깊게</span></button>
+      <!-- 일반 모드 -->
+      <div id="normal-group">
+        <section class="card">
+          <header class="card-head">
+            <span class="card-ico" aria-hidden="true">📝</span>
+            <h3>토론 주제</h3>
+            <span class="card-hint" id="topic-count">0 / 200</span>
+          </header>
+          <label class="sr-only" for="topic">토론 주제</label>
+          <textarea id="topic" class="topic-input" rows="2" maxlength="200" enterkeyhint="done"
+            placeholder="무엇을 결정할까요? 예: 지금 사내 AI 도입, 어디부터 시작해야 할까?"></textarea>
+          <div class="chips" id="example-chips"></div>
+        </section>
       </div>
 
-      <div class="judge-row">
-        <div class="judge-info">
-          <b>최종 심사자</b>
-          <span>비교표와 통합안을 작성합니다</span>
+      <!-- 역설계 · 벤치마킹 · 오마주 모드 -->
+      <div id="reverse-group" hidden>
+
+        <section class="card">
+          <header class="card-head">
+            <span class="card-ico rev" aria-hidden="true">①</span>
+            <h3>분석 · 벤치마킹 대상</h3>
+            <span class="card-hint" id="rev-file-count">파일 0</span>
+          </header>
+
+          <label class="field">
+            <span class="label">앱 · 서비스 이름</span>
+            <input id="rev-name" type="text" maxlength="60" autocomplete="off" placeholder="예: AppManager, 노션, 토스">
+          </label>
+          <label class="field">
+            <span class="label">주소 (URL) <small>선택</small></span>
+            <input id="rev-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://...">
+          </label>
+          <label class="field">
+            <span class="label">특징 설명 <small>아는 만큼만</small></span>
+            <textarea id="rev-features" rows="3" maxlength="800" placeholder="어떤 앱인지, 어떤 화면·기능이 인상적이었는지 적어 주세요. 예: 탭 3개로 핵심만 남긴 홈, 권한 목록을 표로 보여 주는 화면"></textarea>
+          </label>
+
+          <div class="file-attach">
+            <button type="button" class="attach-btn" id="btn-rev-files">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              코드 · 텍스트 파일 첨부
+            </button>
+            <span class="attach-hint">.html · .js · .json · .txt · .xml · .md 등 여러 개</span>
+            <input type="file" id="rev-files" multiple hidden
+              accept=".html,.htm,.js,.mjs,.cjs,.json,.txt,.md,.markdown,.xml,.css,.csv,.log,.kt,.java,.py,.ts,.yml,.yaml,.gradle,.properties">
+          </div>
+          <div class="file-list" id="rev-file-list"></div>
+          <p class="hint">첨부한 파일은 이 기기에서만 읽고, 각 파일의 핵심 줄·구조를 자동으로 요약해 분석 프롬프트에 함께 넣습니다. AppManager·JADX에서 뽑은 매니페스트나 코드 텍스트를 그대로 넣어도 됩니다.</p>
+        </section>
+
+        <section class="card">
+          <header class="card-head">
+            <span class="card-ico rev" aria-hidden="true">②</span>
+            <h3>벤치마킹 비교 대상 <small>선택</small></h3>
+          </header>
+          <label class="field">
+            <span class="label">비교할 경쟁 앱 · 참고 서비스</span>
+            <input id="rev-compare" type="text" maxlength="80" autocomplete="off" placeholder="예: 옆에 두고 비교할 앱이나 서비스 이름">
+          </label>
+        </section>
+
+        <section class="card">
+          <header class="card-head">
+            <span class="card-ico rev" aria-hidden="true">③</span>
+            <h3>내가 만들 오마주 방향</h3>
+          </header>
+          <label class="field">
+            <span class="label">살릴 장점 + 더하고 싶은 것</span>
+            <textarea id="rev-direction" rows="3" maxlength="600" placeholder="예: 권한 표는 그대로 살리고, 한국어 가계부 연동과 가족 공유를 더해서 내 앱으로 만들고 싶다"></textarea>
+          </label>
+          <p class="hint">여기에 적은 방향이 1~3단계 모든 프롬프트에 <b>최우선</b>으로 들어갑니다.</p>
+        </section>
+      </div>
+
+      <section class="card">
+        <header class="card-head">
+          <span class="card-ico" aria-hidden="true">🎯</span>
+          <h3>진행 방식</h3>
+        </header>
+
+        <div class="flow" id="flow-strip" aria-hidden="true">
+          <div class="flow-step"><b>1</b><span>독립 제안</span></div>
+          <i>→</i>
+          <div class="flow-step"><b>2</b><span>상호 비평</span></div>
+          <i>→</i>
+          <div class="flow-step"><b>3</b><span>통합 결과</span></div>
         </div>
-        <select id="judge-select" aria-label="최종 심사자"></select>
-      </div>
-    </section>
 
-    <section class="card">
-      <header class="card-head">
-        <span class="step">03</span>
-        <h3>참여 AI</h3>
-        <span class="count-pill" id="ai-count">4 / 10</span>
-      </header>
+        <p class="field-label">비평 라운드</p>
+        <div class="seg seg-3" id="round-seg" role="group" aria-label="비평 라운드 수">
+          <button type="button" class="seg-btn" data-rounds="1"><b>1라운드</b><span>빠름 · 추천 확정</span></button>
+          <button type="button" class="seg-btn" data-rounds="2"><b>2라운드</b><span>비교 → 추천 확정</span></button>
+          <button type="button" class="seg-btn" data-rounds="3"><b>3라운드</b><span>한 번 더 깊게</span></button>
+        </div>
 
-      <div class="quick-row">
-        <button type="button" class="quick-btn" data-quick="core">
-          <span>⚡</span> 핵심 4명
-        </button>
-        <button type="button" class="quick-btn" data-quick="all" title="기본 10종을 모두 참여 (Muse는 직접 선택)">
-          <span>👥</span> 10명 전체
-        </button>
-        <button type="button" class="quick-btn ghost" data-quick="reset" title="기본 10종 목록으로 초기화">초기화</button>
-      </div>
+        <div class="judge-row">
+          <div class="judge-info">
+            <b>최종 심사자</b>
+            <span>비교표와 통합안을 작성합니다</span>
+          </div>
+          <select id="judge-select" aria-label="최종 심사자"></select>
+        </div>
 
-      <div id="ai-list" class="ai-list"></div>
+        <label class="toggle-row" for="auto-code">
+          <span class="toggle-text">
+            <b>⚙️ 결론 후 코드 완성 자동 이어가기</b>
+            <span>Claude·OpenClaw 초안 → 전원 검증 → 완성</span>
+          </span>
+          <span class="switch big">
+            <input type="checkbox" id="auto-code" aria-label="결론 후 코드 완성 자동 이어가기">
+            <i></i>
+          </span>
+        </label>
+      </section>
 
-      <button type="button" class="add-ai-btn" id="btn-add-ai">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-        새 AI 추가
-      </button>
-
-      <p class="hint">
-        각 카드에서 이름·역할 프롬프트·모델 ID를 바꿀 수 있습니다.
-        <b>모델 ID를 비우면 위에서 연결한 기본 모델에 그 AI의 역할 프롬프트를 적용해 동작</b>합니다.
-        카나나·오픈클로·사카나·뮤즈처럼 공개 모델명이 없는 AI는 전용 엔드포인트를 지정할 수 있습니다.
+      <p class="save-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        설정과 토론 기록은 이 기기의 브라우저에만 저장됩니다.
       </p>
     </section>
 
-    <section class="card" id="conn-card">
-      <header class="card-head">
-        <span class="step">04</span>
-        <h3>AI 연결</h3>
-        <span class="pill" id="conn-badge">데모</span>
-      </header>
+    <!-- ---------- 탭 2 · 참여 AI ---------- -->
+    <section class="tab-pane" id="pane-ais" role="tabpanel" aria-label="참여 AI" hidden>
+      <section class="card">
+        <header class="card-head">
+          <span class="card-ico" aria-hidden="true">🤖</span>
+          <h3>참여 AI</h3>
+          <span class="count-pill" id="ai-count">4 / 10</span>
+        </header>
 
-      <div class="seg seg-mode" id="mode-seg" role="group" aria-label="연결 방식">
-        <button type="button" class="seg-btn" data-mode="demo"><b>🧪 데모 체험</b><span>키 없이 바로</span></button>
-        <button type="button" class="seg-btn" data-mode="real"><b>🔌 실제 AI</b><span>API 연결</span></button>
-      </div>
-
-      <section class="free-box" id="free-box" aria-label="무료로 시작하기">
-        <div class="free-head">
-          <span class="free-kicker"><span class="free-flag">FREE</span> 결제 없이 무료로 쓰기</span>
-          <b>카드 등록 없이, 무료 API 키 하나면 됩니다</b>
-        </div>
-        <ol class="free-steps">
-          <li><i>1</i><span>아래 버튼으로 구글·깃허브에 로그인하고 <b>무료 키를 복사</b>합니다.</span></li>
-          <li><i>2</i><span>아래에 생기는 <b>API 키</b> 칸에 붙여넣고 <b>연결 테스트</b>를 누르면 바로 토론을 시작할 수 있습니다.</span></li>
-        </ol>
-
-        <div class="free-card">
-          <div class="free-card-head">
-            <span class="free-name">프리셋 B · OpenRouter 무료 모델 세트</span>
-            <span class="free-tag">추천</span>
-          </div>
-          <p class="free-desc">키 하나로 <b>비중국계 무료 모델 10종</b>을 참여 AI에 자동으로 배정합니다. DeepSeek·Qwen 같은 중국산 모델은 넣지 않습니다.</p>
-          <div class="free-actions">
-            <button type="button" class="btn primary sm" id="btn-free-openrouter">⚡ 무료 모델 자동 세팅</button>
-            <a class="free-link" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">OpenRouter에서 무료 키 받기 ↗</a>
-          </div>
-          <p class="free-endpoint">주소 <code>https://openrouter.ai/api/v1</code></p>
+        <div class="quick-row">
+          <button type="button" class="quick-btn" data-quick="core"><span>⚡</span> 핵심 4명</button>
+          <button type="button" class="quick-btn" data-quick="all" title="기본 10종을 모두 참여 (Muse는 직접 선택)"><span>👥</span> 10명 전체</button>
+          <button type="button" class="quick-btn ghost" data-quick="reset" title="기본 10종 목록으로 초기화">초기화</button>
         </div>
 
-        <div class="free-card">
-          <div class="free-card-head">
-            <span class="free-name">프리셋 A · Google Gemini 무료</span>
-          </div>
-          <p class="free-desc">구글 계정만 있으면 됩니다. 기본 모델 <code>gemini-2.5-flash</code> 하나로 모든 참여 AI가 동작합니다.</p>
-          <div class="free-actions">
-            <button type="button" class="btn ghost sm" id="btn-free-gemini">Gemini 무료 설정 적용</button>
-            <a class="free-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio에서 무료 키 받기 ↗</a>
-          </div>
-          <p class="free-endpoint">주소 <code>https://generativelanguage.googleapis.com/v1beta/openai</code></p>
-        </div>
+        <div id="ai-list" class="ai-list compact"></div>
 
-        <div class="free-map" id="free-map" hidden></div>
-        <p class="free-note">무료 설정 버튼을 누르면 <b>🔌 실제 AI</b>로 바뀌면서 주소·모델이 자동으로 채워집니다. 무료 티어는 분당·하루 요청 한도가 있어, 무료 주소도 <b>OpenRouter 3건·Gemini 2건까지 병렬</b>로 보내고 한도(HTTP 429)에 걸린 모델만 0.4초 뒤 다른 무료 모델로 바꿔 다시 시도합니다.</p>
+        <button type="button" class="add-ai-btn" id="btn-add-ai">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          새 AI 추가
+        </button>
+
+        <p class="hint">
+          카드를 누르면 역할 프롬프트·모델 ID를 펼쳐 고칠 수 있습니다. <b>모델 ID를 비우면 위에서 연결한 기본 모델에 그 AI의 역할 프롬프트를 적용해 동작</b>합니다.
+          중국산 AI는 넣지 않았고, 공개 모델명이 없는 AI는 전용 엔드포인트를 지정할 수 있습니다.
+        </p>
       </section>
-
-
-      <div id="real-fields" hidden>
-        <div class="chips preset-chips" id="preset-chips"></div>
-        <label class="field">
-          <span class="label">API 주소 <small>Base URL</small></span>
-          <input id="f-base" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:3425/v1">
-        </label>
-        <label class="field">
-          <span class="label">API 키</span>
-          <div class="with-btn">
-            <input id="f-key" type="password" autocomplete="off" spellcheck="false" placeholder="비어 있어도 되는 서버가 있습니다">
-            <button type="button" class="tiny-btn" id="btn-show-key">보기</button>
-          </div>
-        </label>
-        <label class="field">
-          <span class="label">기본 모델 <small>선택</small></span>
-          <input id="f-model" type="text" autocomplete="off" spellcheck="false" placeholder="예: gpt-4.1-mini, gemini-2.5-flash">
-        </label>
-        <p class="endpoint-hint" id="endpoint-hint"></p>
-        <div class="test-row">
-          <button class="btn ghost sm" id="btn-test" type="button">연결 테스트</button>
-          <span class="test-result" id="test-result"></span>
-        </div>
-        <div class="models" id="model-list"></div>
-      </div>
-
-      <div class="note" id="demo-note">
-        <b>데모 모드</b> 실제 AI를 호출하지 않고, 준비된 예시 대본으로 10명의 제안·비평·통합 과정을 그대로 보여 줍니다. 모든 카드에 <span class="demo-chip">데모</span> 표시가 붙습니다.
-      </div>
-
-      <p class="hint">API 키는 이 브라우저(localStorage)에만 저장되고, 입력한 주소로만 전송됩니다. 공용 기기에서는 저장에 주의하세요. 요청은 3개씩 병렬로 보내고, 무료 주소도 <b>OpenRouter 3건·Gemini 2건까지 동시에</b> 보냅니다. 429가 난 모델만 자동으로 바꿔 재시도합니다.</p>
     </section>
 
-    <p class="save-note">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-      설정과 토론 기록은 이 기기의 브라우저에만 저장됩니다.
-    </p>
-    <p class="version-row">
-      <span>AI TALK <b>v1.2.4</b><span class="vr-dot">·</span><span id="ver-channel">웹앱</span></span>
-      <button type="button" class="linkbtn" id="btn-check-update">업데이트 확인</button>
-    </p>
+    <!-- ---------- 탭 3 · 연결 ---------- -->
+    <section class="tab-pane" id="pane-conn" role="tabpanel" aria-label="연결" hidden>
+      <section class="card" id="conn-card">
+        <header class="card-head">
+          <span class="card-ico" aria-hidden="true">🔌</span>
+          <h3>AI 연결</h3>
+          <span class="pill" id="conn-badge">데모</span>
+        </header>
+
+        <div class="seg seg-mode" id="mode-seg" role="group" aria-label="연결 방식">
+          <button type="button" class="seg-btn" data-mode="demo"><b>🧪 데모 체험</b><span>키 없이 바로</span></button>
+          <button type="button" class="seg-btn" data-mode="real"><b>🔌 실제 AI</b><span>API 연결</span></button>
+        </div>
+
+        <section class="free-box" id="free-box" aria-label="무료로 시작하기">
+          <div class="free-head">
+            <span class="free-kicker"><span class="free-flag">FREE</span> 결제 없이 무료로 쓰기</span>
+            <b>카드 등록 없이, 무료 API 키 하나면 됩니다</b>
+          </div>
+          <ol class="free-steps">
+            <li><i>1</i><span>아래 버튼으로 구글·깃허브에 로그인하고 <b>무료 키를 복사</b>합니다.</span></li>
+            <li><i>2</i><span>아래에 생기는 <b>API 키</b> 칸에 붙여넣고 <b>연결 테스트</b>를 누르면 바로 토론을 시작할 수 있습니다.</span></li>
+          </ol>
+
+          <div class="free-card">
+            <div class="free-card-head">
+              <span class="free-name">프리셋 B · OpenRouter 무료 모델 세트</span>
+              <span class="free-tag">추천</span>
+            </div>
+            <p class="free-desc">키 하나로 <b>비중국계 무료 모델 10종</b>을 참여 AI에 자동으로 배정합니다. DeepSeek·Qwen 같은 중국산 모델은 넣지 않습니다.</p>
+            <div class="free-actions">
+              <button type="button" class="btn primary sm" id="btn-free-openrouter">⚡ 무료 모델 자동 세팅</button>
+              <a class="free-link" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">OpenRouter에서 무료 키 받기 ↗</a>
+            </div>
+            <p class="free-endpoint">주소 <code>https://openrouter.ai/api/v1</code></p>
+          </div>
+
+          <div class="free-card">
+            <div class="free-card-head">
+              <span class="free-name">프리셋 A · Google Gemini 무료</span>
+            </div>
+            <p class="free-desc">구글 계정만 있으면 됩니다. 기본 모델 <code>gemini-2.5-flash</code> 하나로 모든 참여 AI가 동작합니다.</p>
+            <div class="free-actions">
+              <button type="button" class="btn ghost sm" id="btn-free-gemini">Gemini 무료 설정 적용</button>
+              <a class="free-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio에서 무료 키 받기 ↗</a>
+            </div>
+            <p class="free-endpoint">주소 <code>https://generativelanguage.googleapis.com/v1beta/openai</code></p>
+          </div>
+
+          <div class="free-map" id="free-map" hidden></div>
+          <p class="free-note">무료 설정 버튼을 누르면 <b>🔌 실제 AI</b>로 바뀌면서 주소·모델이 자동으로 채워집니다. 무료 티어는 분당·하루 요청 한도가 있어, 무료 주소도 <b>OpenRouter 3건·Gemini 2건까지 병렬</b>로 보내고 한도(HTTP 429)에 걸린 모델만 0.4초 뒤 다른 무료 모델로 바꿔 다시 시도합니다.</p>
+        </section>
+
+        <div id="real-fields" hidden>
+          <div class="chips preset-chips" id="preset-chips"></div>
+          <label class="field">
+            <span class="label">API 주소 <small>Base URL</small></span>
+            <input id="f-base" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:3425/v1">
+          </label>
+          <label class="field">
+            <span class="label">API 키</span>
+            <div class="with-btn">
+              <input id="f-key" type="password" autocomplete="off" spellcheck="false" placeholder="비어 있어도 되는 서버가 있습니다">
+              <button type="button" class="tiny-btn" id="btn-show-key">보기</button>
+            </div>
+          </label>
+          <label class="field">
+            <span class="label">기본 모델 <small>선택</small></span>
+            <input id="f-model" type="text" autocomplete="off" spellcheck="false" placeholder="예: gpt-4.1-mini, gemini-2.5-flash">
+          </label>
+          <p class="endpoint-hint" id="endpoint-hint"></p>
+          <div class="test-row">
+            <button class="btn ghost sm" id="btn-test" type="button">연결 테스트</button>
+            <span class="test-result" id="test-result"></span>
+          </div>
+          <div class="models" id="model-list"></div>
+        </div>
+
+        <div class="note" id="demo-note">
+          <b>데모 모드</b> 실제 AI를 호출하지 않고, 준비된 예시 대본으로 10명의 제안·비평·통합 과정을 그대로 보여 줍니다. 모든 카드에 <span class="demo-chip">데모</span> 표시가 붙습니다.
+        </div>
+
+        <p class="hint">API 키는 이 브라우저(localStorage)에만 저장되고, 입력한 주소로만 전송됩니다. 공용 기기에서는 저장에 주의하세요. 요청은 3개씩 병렬로 보내고, 무료 주소도 <b>OpenRouter 3건·Gemini 2건까지 동시에</b> 보냅니다. 429가 난 모델만 자동으로 바꿔 재시도합니다.</p>
+      </section>
+    </section>
+
+    <!-- ---------- 탭 4 · 도구 ---------- -->
+    <section class="tab-pane" id="pane-tools" role="tabpanel" aria-label="도구" hidden>
+      <section class="card">
+        <header class="card-head">
+          <span class="card-ico" aria-hidden="true">🛠️</span>
+          <h3>역설계 · 분석 도구</h3>
+          <span class="pill safe">보안 확인</span>
+        </header>
+        <p class="pane-desc">공식 배포처(GitHub Releases·공식 저장소)만 연결했습니다. 내려받아 직접 쓰는 도구이고, 이 앱이 대신 설치하지는 않습니다.</p>
+
+        <div class="tool-list">
+          <article class="tool-card">
+            <div class="tool-head">
+              <span class="tool-ico" aria-hidden="true">📱</span>
+              <div class="tool-id">
+                <b>AppManager <span class="tool-ver">v4.1.1</span></b>
+                <span>안드로이드 APK 권한 · 추적기 · 코드 구조 검사</span>
+              </div>
+              <span class="safe-badge">안전</span>
+            </div>
+            <p>설치한 앱이 어떤 권한을 쓰고 어디로 통신하는지, 매니페스트와 코드 구조가 어떻게 생겼는지 한 화면에서 봅니다. 여기서 뽑은 권한 목록·매니페스트를 아래 토론에 붙여넣으면 AI가 바로 분석합니다.</p>
+            <div class="tool-actions">
+              <a class="btn ghost sm" href="https://github.com/MuntashirAkon/AppManager/releases/download/v4.1.1/AppManager_v4.1.1.apk" target="_blank" rel="noopener noreferrer">APK 내려받기 ↗</a>
+              <a class="free-link" href="https://github.com/MuntashirAkon/AppManager" target="_blank" rel="noopener noreferrer">저장소</a>
+            </div>
+          </article>
+
+          <article class="tool-card">
+            <div class="tool-head">
+              <span class="tool-ico" aria-hidden="true">📡</span>
+              <div class="tool-id">
+                <b>PCAPdroid <span class="tool-ver">v2.0.5</span></b>
+                <span>안드로이드 실시간 통신 감시</span>
+              </div>
+              <span class="safe-badge">안전</span>
+            </div>
+            <p>앱이 어떤 서버로 무엇을 보내는지 실시간으로 봅니다. 내 폰에서 나가는 통신만 확인하는 용도이고, 남의 통신을 가로채지 않습니다.</p>
+            <div class="tool-actions">
+              <a class="btn ghost sm" href="https://github.com/emanuele-f/PCAPdroid/releases/download/v2.0.5/PCAPdroid_v2.0.5.apk" target="_blank" rel="noopener noreferrer">APK 내려받기 ↗</a>
+              <a class="free-link" href="https://github.com/emanuele-f/PCAPdroid" target="_blank" rel="noopener noreferrer">저장소</a>
+            </div>
+          </article>
+
+          <article class="tool-card">
+            <div class="tool-head">
+              <span class="tool-ico" aria-hidden="true">☕</span>
+              <div class="tool-id">
+                <b>JADX</b>
+                <span>PC용 · APK → Java 코드 복원</span>
+              </div>
+              <span class="safe-badge">안전</span>
+            </div>
+            <p>APK의 dex를 읽어 자바 코드로 풀어 줍니다. 복원한 코드 일부를 복사해 토론에 붙이면 구조와 로직을 AI가 설명해 줍니다.</p>
+            <div class="tool-actions">
+              <a class="btn ghost sm" href="https://github.com/skylot/jadx" target="_blank" rel="noopener noreferrer">GitHub 열기 ↗</a>
+            </div>
+          </article>
+
+          <article class="tool-card">
+            <div class="tool-head">
+              <span class="tool-ico" aria-hidden="true">🧩</span>
+              <div class="tool-id">
+                <b>Ghidra</b>
+                <span>PC용 · 프로그램 · 바이너리 역설계</span>
+              </div>
+              <span class="safe-badge">안전</span>
+            </div>
+            <p>NSA가 공개한 무료 역설계 도구입니다. 실행 파일·바이너리의 구조와 함수 흐름을 분석할 때 씁니다.</p>
+            <div class="tool-actions">
+              <a class="btn ghost sm" href="https://github.com/NationalSecurityAgency/ghidra" target="_blank" rel="noopener noreferrer">GitHub 열기 ↗</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="tool-tip">
+          💡 AppManager나 JADX에서 뽑은 코드 · 매니페스트 텍스트를 <b>💬 토론 → 역설계 · 벤치마킹 · 오마주</b>에 붙여넣거나 파일로 첨부하면 AI들이 바로 분석해 줍니다.
+        </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <span class="card-ico" aria-hidden="true">🔄</span>
+          <h3>앱 버전 · 업데이트</h3>
+        </header>
+        <div class="version-line">
+          <b>AI TALK <span class="ver-mono">v1.2.5</span></b>
+          <span id="ver-channel">웹앱</span>
+        </div>
+        <div class="tool-actions">
+          <button type="button" class="btn ghost sm" id="btn-check-update">업데이트 확인</button>
+        </div>
+        <p class="hint">새 버전이 있으면 알려 드립니다. 웹앱은 새로고침으로, APK 앱은 새 설치 파일 내려받기로 이어집니다.</p>
+      </section>
+    </section>
+
+    <!-- ---------- 탭 5 · 기록 ---------- -->
+    <section class="tab-pane" id="pane-history" role="tabpanel" aria-label="기록" hidden>
+      <section class="card">
+        <header class="card-head">
+          <span class="card-ico" aria-hidden="true">📜</span>
+          <h3>지난 토론</h3>
+          <span class="card-hint" id="hist-count">0개</span>
+        </header>
+        <p class="pane-desc">항목을 누르면 그때의 제안 · 비평 · 내 의견 · 최종 결론이 그대로 열리고, <b>🚀 바로 실행</b> · <b>🛠️ 설계안 복사</b> · <b>결과 복사</b>도 다시 할 수 있습니다.</p>
+        <div class="hist-inline" id="history-list"></div>
+      </section>
+    </section>
+
     <div class="spacer"></div>
   </main>
 
@@ -290,8 +485,8 @@
       <div class="stage-head">
         <span class="stage-num">1단계</span>
         <div class="stage-title">
-          <h4>독립 제안</h4>
-          <p>서로 보지 않고 각자 답을 만듭니다</p>
+          <h4 id="stage-1-title">독립 제안</h4>
+          <p id="stage-1-sub">서로 보지 않고 각자 답을 만듭니다</p>
         </div>
         <button class="stage-toggle" id="btn-prop-view" type="button">요약 보기</button>
       </div>
@@ -303,8 +498,8 @@
       <div class="stage-head">
         <span class="stage-num">2단계</span>
         <div class="stage-title">
-          <h4>상호 비평 · 추천</h4>
-          <p>모두의 안을 읽고 장점과 허점을 비교합니다</p>
+          <h4 id="stage-2-title">상호 비평 · 추천</h4>
+          <p id="stage-2-sub">모두의 안을 읽고 장점과 허점을 비교합니다</p>
         </div>
         <button class="stage-toggle" id="btn-crit-view" type="button">접어 보기</button>
       </div>
@@ -320,6 +515,18 @@
         </div>
       </div>
       <div id="result-slot"></div>
+    </section>
+
+    <section class="stage-section code-stage" id="stage-4" hidden>
+      <div class="stage-head">
+        <span class="stage-num code">4단계</span>
+        <div class="stage-title">
+          <h4>코드 설계 · 전원 검증 · 완성</h4>
+          <p>Claude·OpenClaw 초안 → 참여 AI 전원 교차 검증 → 완성 코드</p>
+        </div>
+        <span class="code-status" id="code-status" hidden></span>
+      </div>
+      <div id="code-slot"></div>
     </section>
 
     <div class="spacer tall"></div>
@@ -341,17 +548,6 @@
 
 <!-- ================= 시트 / 토스트 ================= -->
 <div class="overlay" id="overlay" hidden></div>
-
-<aside class="sheet" id="sheet-history" aria-hidden="true" aria-label="토론 기록">
-  <div class="sheet-grip"></div>
-  <header class="sheet-head">
-    <h2>토론 기록</h2>
-    <button class="icon-btn small" id="sheet-history-close" type="button" aria-label="닫기">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-    </button>
-  </header>
-  <div class="sheet-body" id="history-list"></div>
-</aside>
 
 <aside class="sheet sheet-full" id="sheet-detail" aria-hidden="true" aria-label="토론 기록 보기">
   <header class="sheet-head detail-head">
@@ -454,7 +650,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.2.4"></script>
-<script src="app.js?v=1.2.4"></script>
+<script src="demo.js?v=1.2.5"></script>
+<script src="app.js?v=1.2.5"></script>
 </body>
 </html>

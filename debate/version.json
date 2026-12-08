@@ -1,6 +1,6 @@
 {
-  "version": "1.2.4",
-  "versionCode": 6,
+  "version": "1.2.5",
+  "versionCode": 7,
   "apkUrl": "https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk",
-  "notes": "장점 보강·단점 제거 설계, 아주 쉬운 설명, 바로 실행 버튼 강화, 내 의견 보태기, 스트리밍 끊김 자동 복구"
+  "notes": "카테고리 가로 탭 개편(토론·참여 AI·연결·도구·기록), 역설계·벤치마킹·오마주 모드, 역설계 도구 허브, 4단계 코드 설계·전원 검증·완성"
 }
