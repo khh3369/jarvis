@@ -1,5 +1,5 @@
 /* AI TALK 서비스 워커 — 앱 껍데기만 캐시, API 요청은 가로채지 않음 */
-const CACHE = 'ai-debate-v1.2.2';
+const CACHE = 'ai-debate-v1.2.3';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './app.js',
   './demo.js',
   './manifest.webmanifest',
+  './version.json',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -28,12 +29,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // 다른 서버(API)는 그대로 통과
+
+  // 버전 확인 파일은 항상 네트워크에서 새로 받습니다(업데이트 감지를 캐시가 가리지 않도록).
+  if (url.pathname.endsWith('version.json')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

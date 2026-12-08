@@ -12,6 +12,11 @@
   const MAX_HISTORY = 15;
   const LETTERS = 'ABCDEFGHIJ';
   const BATCH = 3;
+  const APP_VERSION = '1.2.3';
+  const APP_VERSION_CODE = 5;
+  const IS_APP = typeof navigator !== 'undefined' && /AIDebateApp\//.test(navigator.userAgent || '');
+  const APK_URL_FALLBACK = 'https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk';
+  const GH_DEBATE_URL = 'https://khh3369.github.io/jarvis/debate/';
 
   const PRESETS = [
     {
@@ -145,7 +150,7 @@
   ];
   const FALLBACK_BLOCKED = /(deepseek|qwen|moonshot|kimi|glm|chatglm|zhipu|minimax|baichuan|internlm|hunyuan|doubao|ernie|stepfun|sensetime|01-ai|yi-|ant-?group)/i;
   const FALLBACK_MAX_SWITCH = 4;
-  let fallbackSwitchDelay = 900;
+  let fallbackSwitchDelay = 400;
 
   function isChineseModel(model) { return FALLBACK_BLOCKED.test(String(model || '')); }
   function isFreeModelId(model) { return /:free\s*$/i.test(String(model || '').trim()); }
@@ -167,9 +172,12 @@
   }
 
   /* 무료 주소는 분당 요청 한도가 있어 간격·동시 요청을 제한합니다. */
+  /* v1.2.3 — 느린 직렬화 해제: 무료 주소도 병렬로 보냅니다.
+     OpenRouter는 동시 3건(간격 없음), Gemini는 동시 2건(간격 0.5초).
+     429가 실제로 났을 때만 짧게 기다리거나 다른 무료 모델로 0.4초 만에 갈아탑니다. */
   const FREE_GUARDS = {
-    openrouter: { id: 'openrouter', label: 'OpenRouter 무료', gap: 3200, retries: 4 },
-    gemini: { id: 'gemini', label: 'Gemini 무료', gap: 6500, retries: 3 }
+    openrouter: { id: 'openrouter', label: 'OpenRouter 무료', concurrency: 3, gap: 0, retries: 3 },
+    gemini: { id: 'gemini', label: 'Gemini 무료', concurrency: 2, gap: 500, retries: 3 }
   };
   function freeGuardFor(base) {
     const b = String(base || '').toLowerCase();
@@ -245,13 +253,14 @@
   function defaults() {
     return {
       topic: '',
-      rounds: 2,
+      rounds: 1,
       demo: true,
       theme: 'auto',
       judgeId: 'chatgpt',
       connection: { preset: 'magpie', baseUrl: 'http://127.0.0.1:3425/v1', apiKey: 'magpie', model: '' },
       ais: defaultAIs(),
-      custom: []
+      custom: [],
+      speedDefaultV123: true
     };
   }
 
@@ -267,7 +276,9 @@
 
     const s = Object.assign({}, d, raw);
     s.connection = Object.assign({}, d.connection, raw.connection || {});
-    s.rounds = [2, 3].indexOf(s.rounds) !== -1 ? s.rounds : 2;
+    s.rounds = [1, 2, 3].indexOf(s.rounds) !== -1 ? s.rounds : 1;
+    // v1.2.3 한 번만: 속도 요청에 맞춰 기본 라운드를 1라운드(빠름)로 옮깁니다. 이후에는 사용자가 고른 값을 존중합니다.
+    if (!raw.speedDefaultV123) s.rounds = 1;
     s.theme = ['auto', 'light', 'dark'].indexOf(s.theme) !== -1 ? s.theme : 'auto';
     s.demo = raw.demo !== false;
     s.topic = typeof raw.topic === 'string' ? raw.topic : '';
@@ -544,7 +555,7 @@
     $('#sum-title').textContent = (S.demo ? '데모' : '실제 AI') + ' · ' + n + '명 · 비평 ' + S.rounds + '라운드';
     $('#sum-sub').textContent = S.demo
       ? 'API 키 없이 바로 체험할 수 있습니다'
-      : (g ? g.label + ' · 한도 보호를 위해 하나씩 순서대로 보냅니다'
+      : (g ? g.label + ' · ' + g.concurrency + '개 병렬 · 429 시 자동 우회'
         : (n > 4 ? '3개씩 병렬 요청 · 중간에 멈출 수 있습니다' : '요청은 3개씩 병렬로 보냅니다'));
     updateAICount();
   }
@@ -629,42 +640,74 @@
     return '';
   }
 
-  /* 무료 한도 보호: 요청을 한 번에 하나씩, 최소 간격을 두고 보내는 줄세우기 */
-  let gateTail = null;
-  let gateLastEnd = 0;
+  /* 무료 주소 병렬 게이트 (v1.2.3)
+     이전에는 무료 주소라는 이유로 모든 요청을 1건씩, 3.2초/6.5초 간격으로 줄 세웠습니다.
+     이제는 주소별 동시 실행 수만 제한합니다: OpenRouter 3건·간격 없음, Gemini 2건·0.5초.
+     줄 서서 기다리는 시간이 대화 전체를 느리게 만들던 원인이라, 한도(429)는 실제로 났을 때만 다룹니다. */
+  const gateStates = {};
+
+  function gateStateFor(g) {
+    if (!gateStates[g.id]) gateStates[g.id] = { running: 0, lastStart: 0, queue: [], timer: null };
+    return gateStates[g.id];
+  }
+
+  function pumpGate(g) {
+    const st = gateStateFor(g);
+    if (st.running >= g.concurrency) return;
+    if (!st.queue.length) return;
+    const wait = Math.max(0, (g.gap || 0) - (Date.now() - st.lastStart));
+    if (wait > 0) {
+      if (!st.timer) {
+        st.timer = setTimeout(function () { st.timer = null; pumpGate(g); }, wait);
+      }
+      return;
+    }
+    const job = st.queue.shift();
+    if (!job) return;
+    if (job.signal && job.signal.aborted) {
+      job.reject(abortErr());
+      pumpGate(g);
+      return;
+    }
+    st.running++;
+    st.lastStart = Date.now();
+    (async function () {
+      try { job.resolve(await job.fn()); }
+      catch (e) { job.reject(e); }
+      finally {
+        st.running--;
+        pumpGate(g);
+      }
+    })();
+    pumpGate(g);
+  }
 
   function runInGate(base, signal, fn) {
     const g = freeGuardFor(base);
     if (!g) return fn();
-    const prev = gateTail || Promise.resolve();
-    let release;
-    gateTail = new Promise(function (r) { release = r; });
-    return (async function () {
-      try {
-        if (signal && signal.aborted) throw abortErr();
-        await prev.catch(function () { });
-        const wait = gateLastEnd ? (g.gap - (Date.now() - gateLastEnd)) : 0;
-        if (wait > 0) await sleep(wait, signal);
-        if (signal && signal.aborted) throw abortErr();
-        return await fn();
-      } finally {
-        gateLastEnd = Date.now();
-        release();
-      }
-    })();
+    return new Promise(function (resolve, reject) {
+      const st = gateStateFor(g);
+      st.queue.push({ signal: signal, fn: fn, resolve: resolve, reject: reject });
+      pumpGate(g);
+    });
   }
 
   function resetGate() {
-    gateTail = null;
-    gateLastEnd = 0;
+    Object.keys(gateStates).forEach(function (id) {
+      const st = gateStates[id];
+      if (st.timer) { clearTimeout(st.timer); st.timer = null; }
+      const queued = st.queue.splice(0);
+      queued.forEach(function (job) { job.reject(abortErr()); });
+      st.running = 0;
+      st.lastStart = 0;
+    });
   }
 
-  /* 429·혼잡이면 다른 무료 모델로 갈아타 재시도하고,
-     갈아탈 모델이 없으면 기다렸다 다시 시도합니다. 들고 있던 글자는 지운 뒤 새로 받습니다. */
+  /* 429·혼잡이면 다른 무료 모델로 0.4초 만에 갈아타 재시도하고,
+     갈아탈 모델이 없으면 짧게 기다렸다 다시 시도합니다. 들고 있던 글자는 지운 뒤 새로 받습니다. */
   async function streamChat(opts) {
     const g = freeGuardFor(opts.base);
     if (!g) return streamOnce(opts);
-    return runInGate(opts.base, opts.signal, async function () {
       const originalModel = String(opts.model || '').trim();
       const tried = [];
       let model = originalModel;
@@ -673,7 +716,7 @@
       let switchedAny = false;
       for (;;) {
         try {
-          const text = await streamOnce(active);
+          const text = await runInGate(active.base, opts.signal, function () { return streamOnce(active); });
           if (model && originalModel && model !== originalModel && opts.onFallback) opts.onFallback(model, originalModel);
           return text;
         } catch (e) {
@@ -703,7 +746,7 @@
 
           if (attempt < g.retries) {
             attempt++;
-            const waitMs = e.retryAfter ? Math.min(e.retryAfter, 45000) : Math.min(30000, 4000 * Math.pow(2, attempt - 1));
+            const waitMs = e.retryAfter ? Math.min(e.retryAfter, 12000) : Math.min(8000, 1500 * Math.pow(2, attempt - 1));
             if (opts.onNotice) opts.onNotice((st === 429 ? '무료 한도 걸림 · ' : '서버 혼잡 · ') + Math.ceil(waitMs / 1000) + '초 뒤 재시도 ' + attempt + '/' + g.retries);
             await sleep(waitMs, opts.signal);
             if (opts.onReset) opts.onReset();
@@ -719,7 +762,6 @@
           throw e;
         }
       }
-    });
   }
 
   async function streamOnce(opts) {
@@ -1529,7 +1571,7 @@
   }
 
   function finalizeResult(raw) {
-    const text = String(raw || '').replace(/^\s*```[a-zA-Z]*\s*$/gm, '').trim();
+    const text = stripOuterFence(String(raw || '')).trim();
     D.result = { raw: text, winner: extractWinner(text) };
     D.status = 'done';
     D.stage = 3;
@@ -1624,6 +1666,8 @@
       '</header>' +
       '<div class="result-body">' + body + '</div>' +
       '<footer class="result-foot">' +
+        '<button type="button" class="btn pv-main" data-res="preview"><svg viewBox="0 0 24 24"><path d="M9 3h6M10.2 3v5.1L5.6 17a2.2 2.2 0 0 0 2 3.2h8.8a2.2 2.2 0 0 0 2-3.2l-4.6-8.9V3"/><path d="M7.3 14.4h9.4"/></svg> 🧪 미리보기 테스트</button>' +
+        '<button type="button" class="btn ghost" data-res="designcopy"><svg viewBox="0 0 24 24"><path d="M8 4.5 3.5 12 8 19.5M16 4.5 20.5 12 16 19.5"/><path d="M13.4 5.5 10.6 18.5"/></svg> 🛠️ 설계안 복사</button>' +
         '<button type="button" class="btn ghost" data-res="copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M15 9V6.5A2.5 2.5 0 0 0 12.5 4H6.5A2.5 2.5 0 0 0 4 6.5v6A2.5 2.5 0 0 0 6.5 15H9"/></svg> 결과 복사</button>' +
         '<button type="button" class="btn ghost" data-res="share"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/></svg> 공유</button>' +
       '</footer>' +
@@ -1673,6 +1717,15 @@
     return t.split('|').map(function (c) { return c.trim(); });
   }
 
+  function stripOuterFence(s) {
+    const t = String(s || '').trim();
+    const m = t.match(/^```([a-zA-Z]*)[ \t]*\n([\s\S]*)\n```$/);
+    if (!m) return t;
+    const lang = (m[1] || '').toLowerCase();
+    if (lang === 'html' || lang === 'htm') return t;
+    return m[2].trim();
+  }
+
   function mdToHtml(src) {
     const lines = String(src || '').replace(/\r/g, '').split('\n');
     let out = '';
@@ -1681,6 +1734,26 @@
     while (i < lines.length) {
       const line = lines[i];
       if (!line.trim()) { i++; continue; }
+
+      // 코드 블록 (HTML 시안은 미리보기 버튼과 함께)
+      if (/^\s*```/.test(line)) {
+        const lang = line.replace(/^\s*```/, '').trim().toLowerCase();
+        const buf = [];
+        i++;
+        while (i < lines.length && !/^\s*```/.test(lines[i])) { buf.push(lines[i]); i++; }
+        if (i < lines.length) i++;
+        const code = buf.join('\n');
+        const isHtml = lang === 'html' || lang === 'htm' || /^\s*(<!DOCTYPE|<html)/i.test(code);
+        if (isHtml) {
+          out += '<div class="code-block html-code">' +
+            '<div class="code-head"><span>HTML 실행 코드</span>' +
+            '<button type="button" class="btn ghost tiny" data-runhtml="1">🧪 미리보기</button></div>' +
+            '<pre><code>' + esc(code) + '</code></pre></div>';
+        } else {
+          out += '<div class="code-block"><pre><code>' + esc(code) + '</code></pre></div>';
+        }
+        continue;
+      }
 
       // 표
       if (/^\s*\|/.test(line) && i + 1 < lines.length && lines[i + 1].indexOf('-') !== -1 && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1])) {
@@ -1765,6 +1838,10 @@
   }
 
   function activeRecordForCopy() {
+    if (openSheetId === '#sheet-detail' && detailId) {
+      const opened = getHistory().find(function (r) { return r.id === detailId; });
+      if (opened) return opened;
+    }
     if (D) return currentRecordForCopy();
     if (detailId) {
       const rec = getHistory().find(function (r) { return r.id === detailId; });
@@ -1794,10 +1871,11 @@
     await copyText(text);
   }
 
-  async function copyText(text) {
+  async function copyText(text, okMsg) {
+    const done = okMsg || '복사했습니다';
     try {
       await navigator.clipboard.writeText(text);
-      toast('복사했습니다');
+      toast(done);
       return true;
     } catch (e) {
       const ta = document.createElement('textarea');
@@ -1809,8 +1887,372 @@
       let ok = false;
       try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
       document.body.removeChild(ta);
-      toast(ok ? '복사했습니다' : '복사하지 못했습니다. 길게 눌러 선택해 주세요.');
+      toast(ok ? done : '복사하지 못했습니다. 길게 눌러 선택해 주세요.');
       return ok;
+    }
+  }
+
+  /* =========================================================
+     v1.2.3 — ① 미리보기 테스트  ② 설계안 복사(앱 제작용)
+     ========================================================= */
+
+  /* 결과 글에서 실행 가능한 HTML 한 벌을 찾아냅니다. */
+  function looksLikeHtml(code) {
+    return /^\s*(<!doctype\s+html|<html[\s>]|<body[\s>])/i.test(String(code || ''));
+  }
+
+  function normalizeHtml(code) {
+    let t = String(code || '').trim();
+    t = t.replace(/^```[a-zA-Z]*\s*\n?/, '').replace(/\n?```\s*$/, '').trim();
+    if (!t) return '';
+    if (!/<html[\s>]/i.test(t) && !/<!doctype\s+html/i.test(t)) {
+      t = '<!DOCTYPE html>\n<html lang="ko">\n<body>\n' + t + '\n</body>\n</html>';
+    }
+    return t;
+  }
+
+  function extractHtml(text) {
+    const src = String(text || '');
+    let m;
+    const fence = /```(?:html|htm)\s*\n([\s\S]*?)```/gi;
+    while ((m = fence.exec(src))) {
+      const code = m[1].trim();
+      if (looksLikeHtml(code) || /<html[\s>]/i.test(code)) return normalizeHtml(code);
+    }
+    const anyFence = /```[a-zA-Z]*\s*\n([\s\S]*?)```/g;
+    while ((m = anyFence.exec(src))) {
+      const code = m[1].trim();
+      if (/<!doctype\s+html/i.test(code) || /<html[\s>]/i.test(code)) return normalizeHtml(code);
+    }
+    const lower = src.toLowerCase();
+    const ds = lower.search(/<!doctype\s+html/);
+    if (ds !== -1) {
+      const de = lower.indexOf('</html>', ds);
+      const code = de !== -1 ? src.slice(ds, de + 7) : src.slice(ds);
+      return normalizeHtml(code);
+    }
+    const hs = src.search(/<html[\s>]/i);
+    if (hs !== -1) {
+      const he = lower.indexOf('</html>', hs);
+      const code = he !== -1 ? src.slice(hs, he + 7) : src.slice(hs);
+      return normalizeHtml(code);
+    }
+    return '';
+  }
+
+  /* ---- 미리보기 모달 ---- */
+  let pvRecord = null;
+  let pvHtml = '';
+  let pvBusy = false;
+  let pvAbort = null;
+
+  function setPreviewWidth(mode) {
+    const wrap = $('#pv-frame-wrap');
+    if (!wrap) return;
+    wrap.classList.toggle('mobile', mode === 'mobile');
+    wrap.classList.toggle('pc', mode !== 'mobile');
+    $$('#pv-width button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.pvw === mode);
+    });
+  }
+
+  function showPreviewFrame(html, note) {
+    pvHtml = html;
+    $('#pv-empty').hidden = true;
+    $('#pv-frame-wrap').hidden = false;
+    $('#pv-regen').hidden = false;
+    const f = $('#pv-frame');
+    if (f) f.srcdoc = html;
+    $('#pv-note').textContent = note || 'sandbox로 격리해 실행합니다 · 앱 데이터에는 접근하지 못합니다';
+  }
+
+  function showPreviewEmpty(note) {
+    $('#pv-empty').hidden = false;
+    $('#pv-frame-wrap').hidden = true;
+    $('#pv-regen').hidden = true;
+    const f = $('#pv-frame');
+    if (f) f.srcdoc = '';
+    if (note) $('#pv-note').textContent = note;
+  }
+
+  function openPreviewFor(rec) {
+    if (!rec || !String(rec.result || '').trim()) {
+      toast('미리 볼 최종 결과가 없습니다');
+      return;
+    }
+    pvRecord = {
+      topic: rec.topic || '',
+      result: String(rec.result || ''),
+      demo: !!rec.demo,
+      ais: rec.ais || []
+    };
+    $('#modal-preview').hidden = false;
+    $('#modal-preview').setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    $('#modal-preview-sub').textContent = clip(pvRecord.topic || '최종 설계안', 40) + ' · 최종 결과의 HTML 실행 시안';
+    setPreviewWidth('mobile');
+    const html = extractHtml(pvRecord.result);
+    if (html) {
+      showPreviewFrame(html, '최종 결과에서 HTML 실행 코드를 찾아 실행했습니다 · sandbox 격리');
+    } else {
+      showPreviewEmpty(null);
+      $('#pv-empty-hint').textContent = pvRecord.demo
+        ? '데모 모드 · 예시 시안을 바로 만듭니다'
+        : '연결된 AI가 이 설계안을 단일 HTML 시안으로 만듭니다';
+      $('#pv-note').textContent = 'sandbox로 격리해 실행합니다 · 앱 데이터에는 접근하지 못합니다';
+    }
+  }
+
+  function closePreview() {
+    if (pvAbort) { try { pvAbort.abort(); } catch (e) { } pvAbort = null; }
+    $('#modal-preview').hidden = true;
+    $('#modal-preview').setAttribute('aria-hidden', 'true');
+    const f = $('#pv-frame');
+    if (f) f.srcdoc = '';
+    pvRecord = null;
+    pvHtml = '';
+    if (!openSheetId) document.body.style.overflow = '';
+  }
+
+  function demoPrototypeHtml(rec) {
+    if (window.DEBATE_DEMO && window.DEBATE_DEMO.prototypeHtml) {
+      return window.DEBATE_DEMO.prototypeHtml({ topic: rec.topic, result: rec.result, winner: extractWinner(rec.result) });
+    }
+    return normalizeHtml('<h1>' + esc(rec.topic) + '</h1>');
+  }
+
+  async function generatePrototypeWithAI(rec) {
+    const ai = (rec.ais && rec.ais[0]) || {};
+    const base = (ai.baseUrl || S.connection.baseUrl || '').trim();
+    const key = S.connection.apiKey || '';
+    const model = (ai.model || S.connection.model || '').trim();
+    if (!base) throw new Error('AI 연결 주소가 없습니다');
+
+    const sys = '당신은 최종 기획안을 실제로 눌러볼 수 있는 단일 HTML 프로토타입으로 만드는 프론트엔드 개발자입니다. ' +
+      '외부 라이브러리 없이 HTML·CSS·JS 한 파일로 만들고, 한국어 UI로 모바일에서도 보기 좋게 만듭니다. ' +
+      '설명·인사말·코드펜스 없이 <!DOCTYPE html>로 시작하는 완전한 HTML만 출력하세요.';
+    const user = '[토론 주제]\n' + rec.topic + '\n\n[최종 설계안]\n' + String(rec.result).slice(0, 14000) +
+      '\n\n위 설계안을 화면에서 바로 확인할 수 있는 실행 시안(HTML)으로 만드세요. 예시 데이터를 넣어 실제로 동작하게 하세요.';
+
+    pvAbort = new AbortController();
+    let full = '';
+    const note = $('#pv-note');
+    await streamChat({
+      base: base, key: key, model: model, signal: pvAbort.signal, temperature: 0.2,
+      messages: [{ role: 'system', content: sys }, { role: 'user', content: user }],
+      onDelta: function (chunk) {
+        full += chunk;
+        note.textContent = '⚡ 실행 시안 생성 중… ' + full.length.toLocaleString() + '자';
+      },
+      onNotice: function (msg) { note.textContent = '⚡ ' + msg; },
+      onReset: function () { full = ''; },
+      onFallback: function (used) { note.textContent = '⚡ 우회 모델로 생성 중: ' + used; }
+    });
+    const html = extractHtml(full) || (looksLikeHtml(full) ? normalizeHtml(full) : '');
+    if (!html) throw new Error('응답에 HTML이 없습니다');
+    return html;
+  }
+
+  async function generatePrototype() {
+    if (pvBusy || !pvRecord) return;
+    pvBusy = true;
+    const note = $('#pv-note');
+    const genBtn = $('#pv-gen-empty');
+    const regenBtn = $('#pv-regen');
+    if (genBtn) genBtn.disabled = true;
+    if (regenBtn) regenBtn.disabled = true;
+    note.textContent = '⚡ 실행 시안을 만드는 중…';
+    try {
+      const rec = pvRecord;
+      let html = '';
+      if (rec.demo || !(S.connection.baseUrl || '').trim()) {
+        html = demoPrototypeHtml(rec);
+        await sleep(420);
+      } else {
+        html = await generatePrototypeWithAI(rec);
+      }
+      if (!html) throw new Error('HTML 시안을 받지 못했습니다');
+      showPreviewFrame(html, (rec.demo ? '데모 시안' : '연결된 AI가 만든 시안') + ' · sandbox에서 실행 중');
+    } catch (e) {
+      if (isAbort(e)) { note.textContent = '생성이 취소되었습니다'; return; }
+      showPreviewEmpty('시안 생성 실패: ' + (e.message || e));
+      $('#pv-empty-hint').textContent = '다시 시도하거나, [🛠️ 설계안 복사]로 피클에게 앱 제작을 맡겨 주세요';
+    } finally {
+      pvBusy = false;
+      if (genBtn) genBtn.disabled = false;
+      if (regenBtn) regenBtn.disabled = false;
+      pvAbort = null;
+    }
+  }
+
+  /* ---- 설계안 복사 (앱 제작용) ---- */
+  function sectionByTitle(secs, re) {
+    const hit = secs.find(function (s) { return re.test(s.title || ''); });
+    return hit ? String(hit.body || '').trim() : '';
+  }
+
+  function designCopyTextOf(rec) {
+    const raw = String(rec.result || '').trim();
+    const rawBrief = raw.replace(/```html[\s\S]*?```/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+    const secs = splitSections(raw);
+    const titled = secs.filter(function (s) { return !!s.title; });
+    const hasSections = titled.length > 0;
+    const winner = hasSections ? sectionByTitle(secs, /선정|우승|최종\s*안/) : '';
+    const merged = hasSections ? sectionByTitle(secs, /통합|결과물|실행안|설계안/) : '';
+    const lines = [];
+    lines.push('AI TALK에서 나온 아래 설계안으로 테스트하고 웹앱/APK로 만들어 줘:');
+    lines.push('');
+    lines.push('[토론 주제]');
+    lines.push(rec.topic || '(주제 없음)');
+    lines.push('');
+    lines.push('[최종 선정]');
+    lines.push(winner || '(별도 선정 섹션 없음)');
+    lines.push('');
+    lines.push('[통합 설계안]');
+    lines.push(merged || rawBrief || '(내용 없음)');
+    if (merged && rawBrief && merged !== rawBrief) {
+      lines.push('');
+      lines.push('[참고 · 전체 최종 결과]');
+      lines.push(rawBrief);
+    }
+    return lines.join('\n');
+  }
+
+  async function copyDesignFor(rec) {
+    if (!rec) return;
+    await copyText(designCopyTextOf(rec), '설계안을 복사했어요! 피클 채팅에 붙여넣기만 하면 바로 앱으로 만들어 드려요.');
+  }
+
+  function recordFromActive() {
+    return activeRecordForCopy();
+  }
+
+  /* =========================================================
+     v1.2.3 — ③ 자동 업데이트 확인
+     ========================================================= */
+  const VERSION_URL = (typeof location !== 'undefined' && location.protocol === 'file:')
+    ? GH_DEBATE_URL + 'version.json'
+    : 'version.json';
+  let swReg = null;
+  let updateInfo = null;
+  let lastVersionCheck = 0;
+
+  function cmpVersion(a, b) {
+    const pa = String(a || '0').replace(/^v/i, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
+    const pb = String(b || '0').replace(/^v/i, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
+    const n = Math.max(pa.length, pb.length);
+    for (let i = 0; i < n; i++) {
+      const x = pa[i] || 0, y = pb[i] || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function isNewerVersion(info) {
+    if (!info || typeof info !== 'object') return false;
+    if (info.versionCode != null && Number(info.versionCode) > APP_VERSION_CODE) return true;
+    if (!info.version) return false;
+    return cmpVersion(info.version, APP_VERSION) > 0;
+  }
+
+  async function fetchVersionInfo() {
+    const url = VERSION_URL + (VERSION_URL.indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now();
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+
+  function showUpdateBanner(info) {
+    updateInfo = info || {};
+    const v = updateInfo.version || APP_VERSION;
+    $('#ub-title').textContent = '새 버전 v' + v + ' 이 나왔어요!';
+    $('#ub-notes').textContent = updateInfo.notes || (updateInfo.web ? '새 웹앱 버전이 준비되었습니다' : '');
+    $('#ub-action').textContent = '지금 업데이트';
+    $('#update-banner').hidden = false;
+  }
+
+  function hideUpdateBanner() {
+    $('#update-banner').hidden = true;
+  }
+
+  async function checkForUpdates(manual) {
+    const btns = [$('#btn-check-update'), $('#btn-update')];
+    if (manual) {
+      btns.forEach(function (b) { if (b) b.disabled = true; });
+      toast('업데이트를 확인하는 중…');
+    }
+    try {
+      const info = await fetchVersionInfo();
+      lastVersionCheck = Date.now();
+      if (isNewerVersion(info)) {
+        showUpdateBanner(info);
+        if (manual) toast('새 버전 v' + info.version + '이 나왔어요');
+      } else if (manual) {
+        toast('최신 버전입니다 · v' + APP_VERSION);
+      }
+      return info;
+    } catch (e) {
+      if (manual) toast('업데이트 확인 실패 · 오프라인이거나 서버에 연결할 수 없습니다');
+      return null;
+    } finally {
+      if (manual) btns.forEach(function (b) { if (b) b.disabled = false; });
+    }
+  }
+
+  function openExternal(url) {
+    try {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e) {
+      try { location.href = url; } catch (err) { /* ignore */ }
+    }
+  }
+
+  async function applyUpdate() {
+    const info = updateInfo || {};
+    if (IS_APP) {
+      const url = info.apkUrl || APK_URL_FALLBACK;
+      // appassets(https) 페이지에서 외부 주소로 이동하면 MainActivity가 기본 브라우저로 넘깁니다.
+      try { location.href = url; } catch (e) { openExternal(url); }
+      toast('브라우저에서 새 APK를 내려받아 설치해 주세요');
+      return;
+    }
+    try {
+      if (swReg) await swReg.update();
+      else if (navigator.serviceWorker) swReg = await navigator.serviceWorker.getRegistration();
+    } catch (e) { /* ignore */ }
+    if (swReg && swReg.waiting) {
+      try { swReg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { } 
+    }
+    toast('최신 웹앱으로 새로고침합니다');
+    setTimeout(function () { location.reload(); }, 350);
+  }
+
+  function setupVersionUI() {
+    const channel = $('#ver-channel');
+    if (channel) channel.textContent = IS_APP ? 'APK 앱' : '웹앱';
+    const pill = $('#btn-update');
+    if (pill) {
+      pill.textContent = 'v' + APP_VERSION;
+      pill.title = '업데이트 확인 · 현재 v' + APP_VERSION;
+      pill.setAttribute('aria-label', '업데이트 확인 (현재 v' + APP_VERSION + ')');
+    }
+  }
+
+  function watchServiceWorker(reg) {
+    swReg = reg;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController) return;
+      showUpdateBanner({ version: APP_VERSION, notes: '새 웹앱 버전이 준비되었습니다 · 새로고침하면 적용됩니다', web: true });
+    });
+    if (reg.waiting) {
+      showUpdateBanner({ version: APP_VERSION, notes: '새 웹앱 버전이 준비되었습니다 · 새로고침하면 적용됩니다', web: true });
     }
   }
 
@@ -2081,6 +2523,8 @@
         resultHTML + '</section>' +
       '<div class="detail-actions">' +
         '<button type="button" class="btn ghost" data-detail="rerun">이 주제로 다시</button>' +
+        '<button type="button" class="btn ghost" data-detail="preview">🧪 미리보기</button>' +
+        '<button type="button" class="btn ghost" data-detail="designcopy">🛠️ 설계안 복사</button>' +
         '<button type="button" class="btn ghost" data-detail="copy">결과 복사</button>' +
       '</div>';
 
@@ -2535,8 +2979,8 @@
     $('#detail-body').addEventListener('click', function (e) {
       const b = e.target.closest('[data-detail]');
       if (!b) return;
+      const rec = getHistory().find(function (r) { return r.id === detailId; });
       if (b.dataset.detail === 'copy') {
-        const rec = getHistory().find(function (r) { return r.id === detailId; });
         if (rec) {
           copyText(copyTextOf({
             topic: rec.topic, ais: rec.ais, rounds: rec.rounds, demo: rec.demo,
@@ -2544,8 +2988,13 @@
           }));
         }
       }
+      if (b.dataset.detail === 'preview' && rec) {
+        openPreviewFor({ topic: rec.topic, result: rec.result, demo: rec.demo, ais: rec.ais });
+      }
+      if (b.dataset.detail === 'designcopy' && rec) {
+        copyDesignFor(rec);
+      }
       if (b.dataset.detail === 'rerun') {
-        const rec = getHistory().find(function (r) { return r.id === detailId; });
         if (!rec) return;
         $('#topic').value = rec.topic;
         S.topic = rec.topic;
@@ -2617,13 +3066,61 @@
       card.classList.toggle('folded');
     });
 
-    // 결과 복사/공유 (기록 상세 포함)
+    // 결과 복사/공유/미리보기/설계안 복사 (기록 상세 포함)
     document.addEventListener('click', function (e) {
+      const run = e.target.closest('[data-runhtml]');
+      if (run) {
+        const block = run.closest('.code-block');
+        const code = block ? block.querySelector('code') : null;
+        const html = code ? normalizeHtml(code.textContent) : '';
+        if (!html) return;
+        const rec = recordFromActive();
+        pvRecord = rec ? {
+          topic: rec.topic || '최종 설계안',
+          result: String(rec.result || ''),
+          demo: !!rec.demo,
+          ais: rec.ais || []
+        } : { topic: '최종 설계안', result: '', demo: true, ais: [] };
+        $('#modal-preview').hidden = false;
+        $('#modal-preview').setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+        setPreviewWidth('mobile');
+        showPreviewFrame(html, '결과의 HTML 코드 블록을 실행했습니다 · sandbox 격리');
+        return;
+      }
+
       const b = e.target.closest('[data-res]');
       if (!b) return;
       if (b.dataset.res === 'copy') copyResult();
       if (b.dataset.res === 'share') shareResult();
+      if (b.dataset.res === 'preview') openPreviewFor(recordFromActive());
+      if (b.dataset.res === 'designcopy') copyDesignFor(recordFromActive());
     });
+
+    // 미리보기 모달 컨트롤
+    $('#modal-preview-close').addEventListener('click', closePreview);
+    $('#pv-close2').addEventListener('click', closePreview);
+    $('#modal-preview').addEventListener('click', function (e) {
+      if (e.target === $('#modal-preview')) closePreview();
+    });
+    $('#pv-gen-empty').addEventListener('click', generatePrototype);
+    $('#pv-regen').addEventListener('click', generatePrototype);
+    $('#pv-width').addEventListener('click', function (e) {
+      const b = e.target.closest('[data-pvw]');
+      if (!b) return;
+      setPreviewWidth(b.dataset.pvw);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      if (!$('#modal-preview').hidden) { closePreview(); return; }
+      if (D && D.status === 'running') return;
+    });
+
+    // 업데이트 확인
+    $('#btn-check-update').addEventListener('click', function () { checkForUpdates(true); });
+    $('#btn-update').addEventListener('click', function () { checkForUpdates(true); });
+    $('#ub-action').addEventListener('click', applyUpdate);
+    $('#ub-close').addEventListener('click', hideUpdateBanner);
   }
 
   /* ---------------------------------------------------- 초기화 */
@@ -2631,11 +3128,22 @@
     applyTheme();
     renderExamples();
     refreshSetup();
+    setupVersionUI();
     bindEvents();
 
-    if ('serviceWorker' in navigator) {
+    // 시작 시 조용히 새 버전을 확인합니다. 실패(오프라인)하면 아무 것도 하지 않습니다.
+    setTimeout(function () { checkForUpdates(false); }, 1500);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      if (Date.now() - lastVersionCheck < 30 * 60 * 1000) return;
+      checkForUpdates(false);
+    });
+
+    // APK(appassets)에서는 자산이 이미 기기에 있어 서비스워커가 필요 없고,
+    // 이전 버전 캐시가 남는 것을 막기 위해 웹(PWA)에서만 등록합니다.
+    if ('serviceWorker' in navigator && !IS_APP) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () { /* ignore */ });
+        navigator.serviceWorker.register('sw.js').then(watchServiceWorker).catch(function () { /* ignore */ });
       });
     }
   }
@@ -2652,6 +3160,15 @@
       isChineseModel: isChineseModel,
       FALLBACK_PRIORITY: FALLBACK_PRIORITY,
       FREE_MODEL_LIST: FREE_MODEL_LIST,
+      APP_VERSION: APP_VERSION,
+      APP_VERSION_CODE: APP_VERSION_CODE,
+      cmpVersion: cmpVersion,
+      isNewerVersion: isNewerVersion,
+      extractHtml: extractHtml,
+      normalizeHtml: normalizeHtml,
+      designCopyTextOf: designCopyTextOf,
+      stripOuterFence: stripOuterFence,
+      FREE_GUARDS: FREE_GUARDS,
       __setFallbackSwitchDelay: function (ms) { fallbackSwitchDelay = ms; },
       __resetGate: resetGate
     };

@@ -134,6 +134,114 @@
     custom: '새로운 관점으로 빈틈 보완'
   };
 
+  /* ---------- 데모용 실행 시안(HTML) 만들기 (v1.2.3) ---------- */
+  function escHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function parsePlan(result) {
+    const lines = String(result || '').replace(/\r/g, '').split('\n');
+    const items = [];
+    const steps = [];
+    let mode = '';
+    lines.forEach(function (line) {
+      const t = line.trim();
+      if (/^\*\*핵심 구성\*\*/.test(t)) { mode = 'items'; return; }
+      if (/^\*\*실행 단계\*\*/.test(t)) { mode = 'steps'; return; }
+      if (/^\*\*/.test(t)) { mode = ''; return; }
+      if (mode === 'items') {
+        const m = t.match(/^\d+\.\s*(.+)$/);
+        if (m) items.push(m[1].replace(/\*\*/g, ''));
+      } else if (mode === 'steps') {
+        const m = t.match(/^[-•]\s*(.+)$/);
+        if (m) steps.push(m[1].replace(/\*\*/g, ''));
+      }
+    });
+    const sum = String(result || '').match(/\*\*한\s*줄\s*요약\*\*\s*[:：]\s*(.+)/);
+    return { items: items, steps: steps, summary: sum ? sum[1].replace(/\*\*/g, '').trim() : '' };
+  }
+
+  function buildPrototype(topic, winnerTitle, plan) {
+    const title = String(topic || 'AI TALK 설계안');
+    const sub = winnerTitle ? String(winnerTitle) : '통합 실행안';
+    const summary = plan.summary || '여러 AI의 제안과 비평을 하나로 합친 실행안입니다.';
+    const items = (plan.items && plan.items.length) ? plan.items.slice(0, 4) : [
+      '기본 구조 — 가장 많은 추천을 받은 안을 뼈대로 사용',
+      '보완 장치 — 다른 안의 장점을 합쳐 빈틈 보완',
+      '검증 절차 — 4주 뒤 숫자로 계속·수정·중단 판단',
+      '판단 기준 — 비용과 시간을 매주 확인'
+    ];
+    const steps = (plan.steps && plan.steps.length) ? plan.steps.slice(0, 5) : [
+      '1주차: 목표를 한 문장으로 정리하고 성공 기준 합의',
+      '2~3주차: 가장 싼 실험 실행과 기록',
+      '4주차: 계속·수정·중단 판단',
+      '5~12주: 장점을 합쳐 확장'
+    ];
+
+    const itemHtml = items.map(function (t, i) {
+      return '<article class="card"><span class="num">' + (i + 1) + '</span><p>' + escHtml(t) + '</p></article>';
+    }).join('');
+    const stepHtml = steps.map(function (t) {
+      return '<li><span class="dot"></span><span>' + escHtml(t) + '</span></li>';
+    }).join('');
+
+    return '<!DOCTYPE html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+      '<title>' + escHtml(title) + ' · 실행 시안</title>\n' +
+      '<style>\n' +
+      ':root{--bg:#f4f5fa;--surface:#fff;--text:#161a27;--muted:#6b7288;--line:#e5e7f0;--accent:#6a5bff;--soft:#efedff;--ok:#0d9d6f}\n' +
+      '*{box-sizing:border-box}\n' +
+      'body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;background:var(--bg);color:var(--text);line-height:1.55;-webkit-font-smoothing:antialiased}\n' +
+      '.wrap{max-width:720px;margin:0 auto;padding:18px 16px 40px}\n' +
+      '.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}\n' +
+      '.brand{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:var(--accent)}\n' +
+      '.brand i{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--soft)}\n' +
+      '.tag{font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:4px 9px;background:var(--surface)}\n' +
+      'h1{font-size:23px;line-height:1.3;letter-spacing:-.03em;margin:6px 0 8px}\n' +
+      '.lead{color:var(--muted);font-size:13px;margin:0 0 16px}\n' +
+      '.hero{background:linear-gradient(150deg,#1b2140,#3a2a72);color:#fff;border-radius:20px;padding:18px;box-shadow:0 12px 30px rgba(58,42,114,.22)}\n' +
+      '.hero b{display:block;font-size:11px;letter-spacing:.12em;opacity:.75;margin-bottom:6px}\n' +
+      '.hero p{margin:0;font-size:14.5px;font-weight:650}\n' +
+      'h2{font-size:13px;letter-spacing:.04em;color:var(--muted);margin:22px 0 10px;text-transform:uppercase}\n' +
+      '.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}\n' +
+      '.card{display:flex;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:13px}\n' +
+      '.card .num{flex:none;width:24px;height:24px;border-radius:8px;background:var(--soft);color:var(--accent);display:grid;place-items:center;font-size:11px;font-weight:850}\n' +
+      '.card p{margin:0;font-size:12.5px;font-weight:600}\n' +
+      'ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}\n' +
+      'ol.steps li{display:flex;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line);font-size:12.5px;align-items:flex-start}\n' +
+      'ol.steps li:last-child{border-bottom:0}\n' +
+      '.dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:6px}\n' +
+      '.check{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-top:8px}\n' +
+      '.check label{display:flex;align-items:center;gap:9px;padding:7px 0;font-size:12.5px;cursor:pointer}\n' +
+      '.check input{width:17px;height:17px;accent-color:var(--accent)}\n' +
+      '.bar{height:6px;background:var(--soft);border-radius:99px;overflow:hidden;margin:8px 0 4px}\n' +
+      '.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .2s}\n' +
+      '.meta{font-size:11px;color:var(--muted);text-align:right}\n' +
+      'footer{margin-top:26px;text-align:center;font-size:10.5px;color:var(--muted)}\n' +
+      '.jsok{display:none;margin-top:12px;font-size:11px;color:var(--ok);font-weight:800;text-align:center}\n' +
+      '@media(max-width:520px){.grid{grid-template-columns:1fr}h1{font-size:20px}}\n' +
+      '</style>\n</head>\n<body>\n<div class="wrap">\n' +
+      '<div class="top"><span class="brand"><i></i>AI TALK</span><span class="tag">DEMO PROTOTYPE</span></div>\n' +
+      '<h1>' + escHtml(title) + '</h1>\n' +
+      '<p class="lead">' + escHtml(sub) + '</p>\n' +
+      '<div class="hero"><b>한 줄 요약</b><p>' + escHtml(summary) + '</p></div>\n' +
+      '<h2>핵심 구성</h2>\n<div class="grid">' + itemHtml + '</div>\n' +
+      '<h2>실행 단계</h2>\n<ol class="steps">' + stepHtml + '</ol>\n' +
+      '<h2>오늘의 체크리스트</h2>\n<div class="check">' +
+      '<label><input type="checkbox" class="ck">목표를 한 문장으로 정리했다</label>' +
+      '<label><input type="checkbox" class="ck">성공·실패 기준을 숫자로 합의했다</label>' +
+      '<label><input type="checkbox" class="ck">가장 싼 실험을 정했다</label>' +
+      '<label><input type="checkbox" class="ck">4주 뒤 판단할 날짜를 달력에 넣었다</label>' +
+      '<div class="bar"><i id="bar"></i></div><div class="meta" id="meta">0 / 4 완료</div></div>\n' +
+      '<div class="jsok" id="jsok">✓ 스크립트가 실행되었습니다 (sandbox allow-scripts)</div>\n' +
+      '<footer>AI TALK 데모 시안 · 실제 서비스가 아닙니다</footer>\n' +
+      '</div>\n<script>\n' +
+      '(function(){var cks=[].slice.call(document.querySelectorAll(".ck"));var bar=document.getElementById("bar");var meta=document.getElementById("meta");function upd(){var n=cks.filter(function(c){return c.checked}).length;bar.style.width=(n/cks.length*100)+"%";meta.textContent=n+" / "+cks.length+" 완료";}cks.forEach(function(c){c.addEventListener("change",upd)});upd();document.getElementById("jsok").style.display="block";})();\n' +
+      '</script>\n</body>\n</html>';
+  }
+
   function fill(text, topic, speaker) {
     const role = (speaker && speaker.role) || '참여자';
     const name = (speaker && speaker.name) || 'AI';
@@ -174,6 +282,14 @@
   }
 
   window.DEBATE_DEMO = {
+    prototypeHtml: function (opts) {
+      const topic = (opts && opts.topic) || 'AI TALK 설계안';
+      const result = (opts && opts.result) || '';
+      const plan = parsePlan(result);
+      const h = String(result).match(/^###\s*‘?(.+?)’?\s*(?:통합\s*실행안|—|-)/m);
+      return buildPrototype(topic, h ? h[1].trim() : '통합 실행안', plan);
+    },
+
     opening: function (topic, panel, rounds) {
       const n = (panel || []).length;
       return '오늘 주제는 ‘' + topic + '’입니다. 1단계에서 ' + n +
@@ -263,7 +379,24 @@
         '- 4주차: 중간 판단 — 계속, 수정, 중단 중 하나를 선택\n' +
         '- 5~12주: 남은 장점을 합쳐 확장하고, 최종 결과를 문서로 남김\n\n' +
         '**기대 효과와 리스크 관리**\n' +
-        '한 AI의 시각에 갇히지 않고 서로 다른 장점을 실제 결과물로 합쳤습니다. 리스크는 범위가 커지는 것이므로 매주 비용과 시간을 확인하고, 실패 기준을 넘으면 바로 멈춥니다.';
+        '한 AI의 시각에 갇히지 않고 서로 다른 장점을 실제 결과물로 합쳤습니다. 리스크는 범위가 커지는 것이므로 매주 비용과 시간을 확인하고, 실패 기준을 넘으면 바로 멈춥니다.\n\n' +
+        '## 실행 시안 (HTML)\n' +
+        '이 설계안을 한 장으로 옮긴 데모 시안입니다. **🧪 미리보기 테스트**로 바로 실행해 볼 수 있습니다.\n\n' +
+        '```html\n' + buildPrototype(topic, '‘' + topic + '’ 통합 실행안 — "' + winner.title + ' 기반"', {
+          summary: '기본 뼈대는 「' + winner.title + '」이고, ' + second.title + '의 장점과 ' + third.title + '의 장점을 더한 실행안입니다.',
+          items: [
+            '기본 구조 — ' + wMerge,
+            '보완 장치 — ' + sMerge,
+            '검증 절차 — ' + tMerge,
+            '판단 기준 — 4주 뒤 숫자로 계속·수정·중단 결정'
+          ],
+          steps: [
+            '1주차: 목표를 한 문장으로 정하고, 성공·실패 기준을 숫자로 합의',
+            '2~3주차: 가장 싼 실험을 실행하고 반응과 비용을 기록',
+            '4주차: 중간 판단 — 계속, 수정, 중단 중 하나를 선택',
+            '5~12주: 남은 장점을 합쳐 확장하고, 최종 결과를 문서로 남김'
+          ]
+        }) + '\n```';
     }
   };
 })();

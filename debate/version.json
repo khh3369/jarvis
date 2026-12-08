@@ -1,0 +1,6 @@
+{
+  "version": "1.2.3",
+  "versionCode": 5,
+  "apkUrl": "https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk",
+  "notes": "설계안 미리보기 테스트, 설계안 복사, 자동 업데이트 확인, APK CORS 수정, 병렬 호출·1라운드 빠른 모드"
+}

@@ -16,11 +16,23 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.2.2">
+<link rel="stylesheet" href="app.css?v=1.2.3">
 </head>
 <body>
 
 <div class="app" id="app">
+
+  <div class="update-banner" id="update-banner" role="status" aria-live="polite" hidden>
+    <span class="ub-badge" aria-hidden="true">🆕</span>
+    <div class="ub-text">
+      <b id="ub-title">새 버전이 나왔어요</b>
+      <span id="ub-notes"></span>
+    </div>
+    <button type="button" class="btn primary sm ub-btn" id="ub-action">지금 업데이트</button>
+    <button type="button" class="icon-btn small ub-close" id="ub-close" aria-label="업데이트 알림 닫기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
 
   <header class="appbar">
     <div class="brand">
@@ -37,6 +49,7 @@
       </div>
     </div>
     <div class="appbar-actions">
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.3)">v1.2.3</button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
         <svg viewBox="0 0 24 24" class="ico-moon" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
@@ -93,7 +106,8 @@
       </div>
 
       <p class="field-label">비평 라운드</p>
-      <div class="seg" id="round-seg" role="group" aria-label="비평 라운드 수">
+      <div class="seg seg-3" id="round-seg" role="group" aria-label="비평 라운드 수">
+        <button type="button" class="seg-btn" data-rounds="1"><b>1라운드</b><span>빠름 · 추천 확정</span></button>
         <button type="button" class="seg-btn" data-rounds="2"><b>2라운드</b><span>비교 → 추천 확정</span></button>
         <button type="button" class="seg-btn" data-rounds="3"><b>3라운드</b><span>한 번 더 깊게</span></button>
       </div>
@@ -225,6 +239,10 @@
     <p class="save-note">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
       설정과 토론 기록은 이 기기의 브라우저에만 저장됩니다.
+    </p>
+    <p class="version-row">
+      <span>AI TALK <b>v1.2.3</b><span class="vr-dot">·</span><span id="ver-channel">웹앱</span></span>
+      <button type="button" class="linkbtn" id="btn-check-update">업데이트 확인</button>
     </p>
     <div class="spacer"></div>
   </main>
@@ -384,9 +402,46 @@
   </div>
 </div>
 
+<div class="modal modal-preview" id="modal-preview" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-preview-title">
+  <div class="modal-card preview-card">
+    <header class="modal-head pv-head">
+      <div class="pv-title">
+        <h2 id="modal-preview-title">🧪 실행 시안 미리보기</h2>
+        <p id="modal-preview-sub">최종 설계안을 브라우저에서 바로 확인합니다</p>
+      </div>
+      <div class="pv-tools">
+        <div class="pv-seg" id="pv-width" role="group" aria-label="화면 폭">
+          <button type="button" data-pvw="mobile" class="on">📱 모바일</button>
+          <button type="button" data-pvw="pc">🖥️ PC</button>
+        </div>
+        <button type="button" class="icon-btn small" id="modal-preview-close" aria-label="미리보기 닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+    </header>
+    <div class="pv-stage" id="pv-stage">
+      <div class="pv-empty" id="pv-empty" hidden>
+        <div class="pv-empty-ico" aria-hidden="true">🧪</div>
+        <b>최종 결과에 실행 가능한 HTML이 없습니다</b>
+        <p>이 설계안을 한 장짜리 HTML 시안으로 지금 만들어 바로 확인할 수 있습니다.</p>
+        <button type="button" class="btn primary" id="pv-gen-empty">⚡ 이 설계로 실행 시안(HTML) 바로 생성</button>
+        <span class="pv-hint" id="pv-empty-hint">데모 모드에서는 예시 시안을 바로 만듭니다</span>
+      </div>
+      <div class="pv-frame-wrap" id="pv-frame-wrap" hidden>
+        <iframe id="pv-frame" sandbox="allow-scripts" title="실행 시안 미리보기"></iframe>
+      </div>
+    </div>
+    <footer class="pv-foot">
+      <span class="pv-note" id="pv-note">sandbox로 격리해 실행합니다 · 앱 데이터에는 접근하지 못합니다</span>
+      <button type="button" class="btn ghost sm" id="pv-regen" hidden>⚡ 다시 생성</button>
+      <button type="button" class="btn ghost sm" id="pv-close2">닫기</button>
+    </footer>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.2.2"></script>
-<script src="app.js?v=1.2.2"></script>
+<script src="demo.js?v=1.2.3"></script>
+<script src="app.js?v=1.2.3"></script>
 </body>
 </html>
