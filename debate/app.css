@@ -4132,7 +4132,7 @@ body { font-size: 15.5px; line-height: 1.62; }
 }
 .apply-btn:active { transform: scale(.98); }
 
-.quick-row { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; padding-bottom: 2px; }
+.quick-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-bottom: 2px; }
 .quick-chip {
   flex: 0 0 auto; min-height: 36px; padding: 0 12px;
   border: 1px solid var(--line-2); border-radius: 999px;
@@ -4185,6 +4185,7 @@ body { font-size: 15.5px; line-height: 1.62; }
 @media (max-width: 400px) {
   .tool-hint { display: none; }
   .refine-card .rc-text { flex-basis: 130px; }
+  .quick-chip { padding: 0 10px; font-size: 11.5px; }
 }
 
 /* v1.3.2 — 시트가 열려 있어도 상단 탭은 눌리게(전체 화면 시트는 자기 머리를 씁니다) */
