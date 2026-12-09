@@ -1098,6 +1098,9 @@
      ========================================================= */
   function switchStateText(on) { return on ? 'ON' : 'OFF'; }
 
+  /* 브라우저가 페이지를 다시 열 때 폼 상태를 복원하며 change를 쏘아 설정을 덮어쓰는 것을 막습니다. */
+  let switchesReady = false;
+
   function paintSwitchStates(root) {
     if (typeof document === 'undefined' || !document) return;
     const scope = root || document;
@@ -7517,6 +7520,7 @@
 
     // 결론 후 코드 완성 자동 이어가기
     $('#auto-code').addEventListener('change', function () {
+      if (!switchesReady) return;
       S.codeAuto = !!this.checked;
       saveSettings();
       paintSwitchStates();
@@ -7526,6 +7530,7 @@
 
     /* ---------- v1.2.9 — ⚡ 원스톱 · 🔴🟢 스위치 ---------- */
     if ($('#onestop')) $('#onestop').addEventListener('change', function () {
+      if (!switchesReady) return;
       S.oneStop = !!this.checked;
       saveSettings();
       paintSwitchStates();
@@ -7533,6 +7538,7 @@
       toast(S.oneStop ? '🟢 원스톱 자동 실행 ON · 명령 한 번으로 코드·실행까지 완주합니다' : '🔴 원스톱 자동 실행 OFF');
     });
     if ($('#auto-tool')) $('#auto-tool').addEventListener('change', function () {
+      if (!switchesReady) return;
       S.autoTool = !!this.checked;
       saveSettings();
       paintSwitchStates();
@@ -7832,6 +7838,14 @@
     switchTab(S.tab || 'debate', { keepScroll: true });
     paintSwitchStates();
     applyChatStyle();
+    setTimeout(function () {
+      /* 폼 상태 복원이 끝난 뒤 설정값을 다시 입혀 화면과 저장값을 맞춥니다. */
+      const one = $('#onestop'); if (one) one.checked = !!S.oneStop;
+      const auto = $('#auto-code'); if (auto) auto.checked = !!S.codeAuto;
+      const tool = $('#auto-tool'); if (tool) tool.checked = !!S.autoTool;
+      paintSwitchStates();
+      switchesReady = true;
+    }, 600);
 
     /* v1.2.9 — 📲 공유·파일 열기로 넘어온 파일 받기 (AppManager · PCAPdroid · 파일 앱) */
     if (typeof window !== 'undefined') {
