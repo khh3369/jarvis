@@ -6688,7 +6688,9 @@
 
   function renderPendingAttachments() {
     if (!hasDom()) return;
-    const boxes = [$('#attach-preview'), $('#attach-preview-chat')];
+    const bubble = talkMode();
+    const chatStage = $('#stage-chat');
+    const chatVisible = !!(chatStage && !chatStage.hidden) && !bubble;
     const html = pendingAtt.length ? '<div class="pending-list">' + pendingAtt.map(function (a) {
       const thumb = a.kind === 'image' ? (a.dataUrl || a.thumbDataUrl)
         : (a.kind === 'video' ? a.thumbDataUrl : '');
@@ -6702,10 +6704,16 @@
       '</div>';
     }).join('') + '</div>' +
       '<p class="pending-note">총 ' + pendingAtt.length + '개 파일이 AI에게 바로 전달됩니다</p>' : '';
-    boxes.forEach(function (box) {
-      if (!box) return;
-      box.innerHTML = html;
-      box.hidden = !pendingAtt.length;
+
+    /* 보이는 입력창 한 곳에만 미리보기를 보여 줍니다(중복 방지). */
+    const targets = [
+      { el: $('#attach-preview'), show: !chatVisible },
+      { el: $('#attach-preview-chat'), show: chatVisible }
+    ];
+    targets.forEach(function (t) {
+      if (!t.el) return;
+      t.el.innerHTML = t.show ? html : '';
+      t.el.hidden = !(t.show && pendingAtt.length);
     });
   }
 
@@ -6837,6 +6845,7 @@
     if (!show) return;
     renderChatThread();
     updateChatInputState();
+    renderPendingAttachments();
   }
 
   function updateChatInputState() {
