@@ -1,17 +1,15 @@
 {
-  "name": "J.A.R.V.I.S. — 개인 비서",
-  "short_name": "JARVIS",
-  "description": "나만의 모바일 AI 비서. 로컬 Hermes / OpenAI 호환 서버에 연결해 카메라·음성으로 대화합니다.",
-  "lang": "ko",
-  "dir": "ltr",
-  "id": "./",
+  "name": "JARVIS ONE — 자비스 · 드림팀 · AI TALK",
+  "short_name": "JARVIS ONE",
+  "description": "한 줄만 쓰면 알아서 처리합니다. 자비스 즉답, 4단계 드림팀, 멀티 AI 단톡방, 앱 제작까지 하나의 앱에서.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "fullscreen", "minimal-ui"],
   "orientation": "portrait",
-  "background_color": "#04070b",
-  "theme_color": "#04070b",
+  "background_color": "#F7F7F5",
+  "theme_color": "#F7F7F5",
+  "lang": "ko",
+  "dir": "ltr",
   "categories": ["productivity", "utilities"],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
@@ -20,11 +18,8 @@
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    {
-      "name": "카메라로 보기",
-      "short_name": "카메라",
-      "url": "./index.html?action=camera",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
-    }
+    { "name": "AI 단톡방", "url": "./index.html#talk", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "드림팀", "url": "./index.html#dreamteam", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "기록", "url": "./index.html#library", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

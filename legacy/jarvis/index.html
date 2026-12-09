@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<meta name="theme-color" content="#04070b">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="JARVIS">
+<meta name="description" content="J.A.R.V.I.S. — 나만의 모바일 AI 비서. 로컬 Hermes / OpenAI 호환 서버에 연결해 카메라·음성으로 대화합니다.">
+<title>J.A.R.V.I.S. — 개인 비서</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css?v=1.0.3">
+</head>
+<body>
+
+<!-- 배경 HUD 레이어 -->
+<div class="hud-bg" aria-hidden="true">
+  <div class="hud-grid"></div>
+  <div class="hud-glow"></div>
+  <div class="hud-scan"></div>
+  <div class="hud-vignette"></div>
+</div>
+
+<div class="app" id="app">
+
+  <header class="topbar">
+    <button class="icon-btn" id="btn-drawer" aria-label="대화 목록 열기" title="대화 목록">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      <span class="dot-badge" id="chat-count"></span>
+    </button>
+
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <circle class="ring r1" cx="50" cy="50" r="46"/>
+          <circle class="ring r2" cx="50" cy="50" r="35"/>
+          <polygon class="tri" points="50,22 74,63 26,63"/>
+          <circle class="core" cx="50" cy="50" r="7"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>J.A.R.V.I.S.</h1>
+        <p id="status-line"><span class="status-dot" id="status-dot"></span><span id="status-text">초기화 중</span></p>
+      </div>
+    </div>
+
+    <button class="icon-btn" id="btn-settings" aria-label="설정 열기" title="설정">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3M5.4 5.4l2.1 2.1M16.5 16.5l2.1 2.1M18.6 5.4l-2.1 2.1M7.5 16.5l-2.1 2.1"/></svg>
+    </button>
+  </header>
+
+  <main class="chat-scroll" id="chat-scroll">
+    <!-- 첫 화면 / 설정 안내 -->
+    <section class="welcome" id="welcome">
+      <div class="welcome-reactor" aria-hidden="true">
+        <svg viewBox="0 0 200 200">
+          <circle class="wr-seg" cx="100" cy="100" r="92"/>
+          <circle class="wr-main" cx="100" cy="100" r="74"/>
+          <circle class="wr-inner" cx="100" cy="100" r="50"/>
+          <polygon class="wr-tri" points="100,58 134,116 66,116"/>
+          <circle class="wr-core" cx="100" cy="100" r="13"/>
+        </svg>
+      </div>
+      <p class="welcome-kicker">PERSONAL ASSISTANT · ONLINE SOON</p>
+      <h2 id="welcome-title">안녕하세요, 훈희님.<br><span>자비스입니다.</span></h2>
+      <p class="welcome-sub" id="welcome-sub">
+        말하거나, 찍거나, 적으면 처리합니다.<br>
+        먼저 내 AI 서버 주소를 연결해 주세요.
+      </p>
+
+      <div class="setup-card" id="setup-card">
+        <div class="setup-head">
+          <span class="tag">SETUP</span>
+          <h3>연결 3단계</h3>
+        </div>
+        <ol class="setup-steps">
+          <li>
+            <b>① 내 서버 켜기</b>
+            <p>PC에서 Hermes · Ollama · LM Studio 같은 <em>OpenAI 호환</em> 서버를 실행합니다.</p>
+            <div class="cmd"><code>hermes serve --host 0.0.0.0 --port 8000</code><button class="copy-btn" data-copy="hermes serve --host 0.0.0.0 --port 8000">복사</button></div>
+          </li>
+          <li>
+            <b>② 주소 확인</b>
+            <p>폰이 같은 Wi-Fi라면 PC의 내부 IP를 씁니다.</p>
+            <div class="cmd"><code>http://192.168.0.10:8000/v1</code></div>
+          </li>
+          <li>
+            <b>③ 여기 붙여넣기</b>
+            <p>아래 버튼에서 주소·모델 이름을 넣고 <em>연결 테스트</em>를 누르면 끝.</p>
+          </li>
+        </ol>
+        <div class="setup-actions">
+          <button class="btn primary" id="btn-open-settings">설정 열기</button>
+          <button class="btn ghost" id="btn-skip-setup">나중에</button>
+        </div>
+        <p class="setup-note">
+          <b>참고</b> — APK는 <code>http://192.168.x.x</code> 로컬 주소를 바로 부를 수 있습니다.
+          웹(PWA)은 https 주소라서 외부 터널(Cloudflare Tunnel 등)이 필요합니다.
+        </p>
+      </div>
+
+      <div class="welcome-chips" id="welcome-chips"></div>
+    </section>
+
+    <div class="messages" id="messages" aria-live="polite"></div>
+  </main>
+
+  <!-- 입력 중 -->
+  <div class="typing" id="typing" hidden>
+    <div class="typing-reactor" aria-hidden="true"><svg viewBox="0 0 60 60">
+      <circle class="t1" cx="30" cy="30" r="26"/><circle class="t2" cx="30" cy="30" r="17"/>
+      <circle class="t3" cx="30" cy="30" r="5"/></svg></div>
+    <span>처리 중<span class="ell">…</span></span>
+    <button class="stop-btn" id="btn-stop" hidden>중단</button>
+  </div>
+
+  <!-- 첨부 미리보기 -->
+  <div class="attach-strip" id="attach-strip" hidden></div>
+
+  <!-- 빠른 명령 -->
+  <div class="chips" id="chips"></div>
+
+  <footer class="composer" id="composer">
+    <div class="composer-inner">
+      <button class="round-btn" id="btn-camera" aria-label="카메라로 보기" title="카메라">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.4h3.1L9 6h6l1.9 2.4H20a1 1 0 0 1 1 1v8.2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.4a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.4" r="3.4"/></svg>
+      </button>
+
+      <div class="input-wrap">
+        <textarea id="input" rows="1" placeholder="자비스에게 말하세요…" enterkeyhint="send"
+          autocomplete="off" autocapitalize="sentences" spellcheck="false"></textarea>
+        <button class="inline-btn" id="btn-gallery" aria-label="사진 선택" title="사진">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.4"/><circle cx="8.4" cy="9.6" r="1.7"/><path d="M4.2 17.4l4.9-4.6 3.4 3 2.6-2.3 4.7 4"/></svg>
+        </button>
+      </div>
+
+      <button class="round-btn mic" id="btn-mic" aria-label="음성 입력" title="음성 입력">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/></svg>
+      </button>
+
+      <button class="round-btn send" id="btn-send" aria-label="보내기" title="보내기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l15.5-7.5L15 20l-3.2-6.2L4 12Z"/></svg>
+      </button>
+    </div>
+    <div class="composer-hint" id="composer-hint">이미지·음성 지원 · 대화는 이 기기에만 저장됩니다</div>
+  </footer>
+</div>
+
+<!-- 대화 목록 -->
+<div class="overlay" id="drawer-overlay" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="대화 목록">
+  <div class="drawer-head">
+    <span class="tag">ARCHIVE</span>
+    <button class="icon-btn small" id="btn-drawer-close" aria-label="닫기">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <button class="btn primary wide" id="btn-new-chat">+ 새 대화</button>
+  <ul class="chat-list" id="chat-list"></ul>
+  <div class="drawer-foot">
+    <button class="link-btn" id="btn-install">앱으로 설치</button>
+    <button class="link-btn danger" id="btn-clear-all">모든 대화 삭제</button>
+  </div>
+</aside>
+
+<!-- 설정 -->
+<div class="overlay" id="settings-overlay" hidden></div>
+<section class="sheet" id="settings" aria-hidden="true" aria-label="설정">
+  <div class="sheet-grip"></div>
+  <div class="sheet-head">
+    <div>
+      <span class="tag">CONFIG</span>
+      <h2>연결 설정</h2>
+    </div>
+    <button class="icon-btn small" id="btn-settings-close" aria-label="닫기">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+
+  <div class="sheet-body">
+    <label class="field">
+      <span class="label">서버 주소 (Endpoint)</span>
+      <input id="f-endpoint" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+        placeholder="http://192.168.0.10:8000/v1">
+      <span class="help">OpenAI 호환이면 됩니다. <code>/v1</code> 까지만 넣어도 자동으로 맞춰집니다.</span>
+    </label>
+
+    <label class="field">
+      <span class="label">API 키 <small>선택</small></span>
+      <div class="with-btn">
+        <input id="f-key" type="password" autocomplete="off" spellcheck="false" placeholder="비어 있어도 되는 서버가 많습니다">
+        <button class="tiny-btn" id="btn-toggle-key" type="button">보기</button>
+      </div>
+      <span class="help">이 기기 브라우저에만 저장되고, 서버 주소로만 전송됩니다.</span>
+    </label>
+
+    <label class="field">
+      <span class="label">모델 이름</span>
+      <input id="f-model" type="text" autocomplete="off" spellcheck="false" placeholder="예: hermes-3-llama-3.1-8b">
+      <span class="help">비워 두면 서버 기본 모델을 씁니다. 목록은 <button type="button" class="link-btn inline" id="btn-load-models">모델 불러오기</button></span>
+    </label>
+
+    <label class="field">
+      <span class="label">시스템 프롬프트 <small>자비스의 성격</small></span>
+      <textarea id="f-system" rows="5"></textarea>
+    </label>
+
+    <div class="field-row">
+      <label class="field">
+        <span class="label">창의성</span>
+        <div class="range-wrap">
+          <input id="f-temp" type="range" min="0" max="1.5" step="0.1" value="0.7">
+          <output id="f-temp-out">0.7</output>
+        </div>
+      </label>
+      <label class="field">
+        <span class="label">말 속도</span>
+        <div class="range-wrap">
+          <input id="f-rate" type="range" min="0.6" max="1.6" step="0.05" value="1">
+          <output id="f-rate-out">1.00</output>
+        </div>
+      </label>
+    </div>
+
+    <div class="toggle-list">
+      <label class="toggle">
+        <span>
+          <b>음성으로 답하기</b>
+          <small>답변을 한국어 음성으로 읽어 줍니다</small>
+        </span>
+        <input type="checkbox" id="f-tts" checked>
+        <i class="sw"></i>
+      </label>
+      <label class="toggle">
+        <span>
+          <b>음성 입력 자동 전송</b>
+          <small>말을 마치면 바로 보냅니다</small>
+        </span>
+        <input type="checkbox" id="f-autosend">
+        <i class="sw"></i>
+      </label>
+      <label class="toggle">
+        <span>
+          <b>화면 항상 켜기</b>
+          <small>대화 중 화면이 꺼지지 않습니다</small>
+        </span>
+        <input type="checkbox" id="f-wake">
+        <i class="sw"></i>
+      </label>
+    </div>
+
+    <div class="test-box">
+      <button class="btn" id="btn-test">연결 테스트</button>
+      <p id="test-result" class="test-result">아직 확인하지 않았습니다.</p>
+    </div>
+
+    <button class="btn primary wide" id="btn-save">저장</button>
+
+    <details class="adv">
+      <summary>고급 · 대화 기록 내보내기</summary>
+      <div class="adv-body">
+        <button class="btn ghost small" id="btn-export">JSON으로 내보내기</button>
+        <button class="btn ghost small danger" id="btn-wipe">이 기기의 모든 데이터 삭제</button>
+        <p id="storage-info" class="help"></p>
+      </div>
+    </details>
+
+    <p class="version">J.A.R.V.I.S. <span id="app-version">1.0.0</span> · <span id="build-kind">web</span></p>
+  </div>
+</section>
+
+<!-- 카메라 -->
+<section class="camera-screen" id="camera" aria-hidden="true" aria-label="카메라">
+  <video id="cam-video" playsinline autoplay muted></video>
+  <canvas id="cam-canvas" hidden></canvas>
+  <div class="cam-hud" aria-hidden="true">
+    <span class="corner tl"></span><span class="corner tr"></span>
+    <span class="corner bl"></span><span class="corner br"></span>
+    <div class="cam-reticle"></div>
+    <div class="cam-topline"><span id="cam-status">STANDBY</span></div>
+  </div>
+  <div class="cam-error" id="cam-error" hidden>
+    <div class="cam-error-inner">
+      <h3>실시간 카메라를 열 수 없습니다</h3>
+      <p id="cam-error-msg">권한을 허용했는지 확인해 주세요.</p>
+      <div class="cam-error-actions">
+        <button class="btn primary" id="btn-cam-file">사진 찍기·선택</button>
+        <button class="btn ghost" id="btn-cam-close2">닫기</button>
+      </div>
+    </div>
+  </div>
+  <div class="cam-controls">
+    <button class="cam-btn small" id="btn-cam-close" aria-label="닫기">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <button class="shutter" id="btn-shutter" aria-label="촬영">
+      <span></span>
+    </button>
+    <button class="cam-btn small" id="btn-cam-switch" aria-label="카메라 전환">
+      <svg viewBox="0 0 24 24"><path d="M4 9a8 8 0 0 1 13.6-4M20 15a8 8 0 0 1-13.6 4"/><path d="M18 3.5V9h-5M6 20.5V15h5"/></svg>
+    </button>
+  </div>
+</section>
+
+<input type="file" id="file-input" accept="image/*" hidden>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js?v=1.0.3"></script>
+</body>
+</html>

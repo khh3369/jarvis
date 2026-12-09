@@ -11,14 +11,20 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.util.Base64
+import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -33,34 +39,42 @@ import java.io.File
 import java.util.Locale
 
 /**
- * J.A.R.V.I.S. — WebView 껍데기.
+ * JARVIS ONE — 통합 WebView 껍데기.
  *
- * web/ 폴더의 PWA 를 assets/www 로 넣고 file:///android_asset/www/index.html 로 엽니다.
- * - 카메라/마이크 권한을 런타임에 요청하고 WebView 의 PermissionRequest 를 승인
- * - 사진 선택·촬영(onShowFileChooser)
- * - 네이티브 음성 인식(RecognizerIntent)·음성 출력(TextToSpeech) 브리지
- * - 로컬 http://192.168.x.x 서버를 부를 수 있도록 cleartext 허용
+ * https://appassets.androidplatform.net/assets/www/index.html 로 엽니다.
+ *  - file:// 은 Origin 이 null 이라 API CORS 가 막히므로 appassets(https) 출처를 씁니다.
+ *  - 카메라·마이크 권한, 사진 선택/촬영(onShowFileChooser)
+ *  - 다른 앱에서 공유(ACTION_SEND)한 글·사진을 앱 입력창으로
+ *  - 최종 결과 저장(AndroidBridge.saveText / saveFile)
+ *  - 음성 인식(RecognizerIntent)·읽어주기(TTS)
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private val assetHost = "appassets.androidplatform.net"
+
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraUri: Uri? = null
     private var pendingPermissionRequest: PermissionRequest? = null
+    private var pendingShareJson: String? = null
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var speechRate = 1.0f
+
+    private var pendingSaveContent: String? = null
+    private var pendingSaveName: String? = null
+    private val SAVE_REQUEST = 4302
 
     private val photoLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val callback = filePathCallback
+        val cb = filePathCallback
         filePathCallback = null
-        if (callback == null) return@registerForActivityResult
+        if (cb == null) return@registerForActivityResult
         if (result.resultCode == Activity.RESULT_OK) {
-            val data = result.data
-            val uri: Uri? = data?.data ?: cameraUri
-            callback.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+            val uri = result.data?.data ?: cameraUri
+            cb.onReceiveValue(if (uri != null) arrayOf(uri) else null)
         } else {
-            callback.onReceiveValue(null)
+            cb.onReceiveValue(null)
         }
         cameraUri = null
     }
@@ -68,10 +82,9 @@ class MainActivity : AppCompatActivity() {
     private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val text = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!text.isNullOrBlank()) sendSpeech(text, true, null)
-            else sendSpeech("", true, "음성을 알아듣지 못했습니다. 다시 말해 주세요.")
+            if (!text.isNullOrBlank()) sendSpeech(text, null) else sendSpeech("", "음성을 알아듣지 못했습니다.")
         } else {
-            sendSpeech("", true, null)
+            sendSpeech("", null)
         }
     }
 
@@ -79,48 +92,46 @@ class MainActivity : AppCompatActivity() {
         val req = pendingPermissionRequest
         pendingPermissionRequest = null
         if (req != null) {
-            val needed = req.resources.filter { res ->
+            val missing = req.resources.filter { res ->
                 when (res) {
                     PermissionRequest.RESOURCE_VIDEO_CAPTURE -> !granted(Manifest.permission.CAMERA)
                     PermissionRequest.RESOURCE_AUDIO_CAPTURE -> !granted(Manifest.permission.RECORD_AUDIO)
                     else -> false
                 }
             }
-            if (needed.isEmpty()) req.grant(req.resources)
-            else req.deny()
+            if (missing.isEmpty()) req.grant(req.resources) else req.deny()
         }
         if (grants.values.any { !it }) {
-            Toast.makeText(this, "권한이 꺼져 있습니다. 설정 > 앱 > JARVIS 에서 허용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "권한이 꺼져 있습니다. 설정 > 앱 > JARVIS ONE 에서 허용할 수 있습니다.", Toast.LENGTH_LONG).show()
         }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-        window.statusBarColor = Color.parseColor("#04070B")
-        window.navigationBarColor = Color.parseColor("#04070B")
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         webView = WebView(this)
-        webView.setBackgroundColor(Color.parseColor("#04070B"))
+        webView.setBackgroundColor(Color.parseColor("#F7F7F5"))
         setContentView(webView)
 
-        configureWebView()
+        configure()
         setupTts()
         requestStartupPermissions()
-        setupBackHandling()
+        handleShare(intent)
+        setupBack()
 
-        webView.loadUrl("file:///android_asset/www/index.html")
+        webView.loadUrl("https://$assetHost/assets/www/index.html")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun configureWebView() {
+    private fun configure() {
         val s = webView.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
         s.databaseEnabled = true
-        s.allowFileAccess = true
         s.allowContentAccess = true
+        s.allowFileAccess = false
         s.loadsImagesAutomatically = true
         s.mediaPlaybackRequiresUserGesture = false
         s.javaScriptCanOpenWindowsAutomatically = true
@@ -131,27 +142,48 @@ class MainActivity : AppCompatActivity() {
         s.useWideViewPort = true
         s.loadWithOverviewMode = true
         s.cacheMode = WebSettings.LOAD_DEFAULT
-        s.userAgentString = s.userAgentString + " JarvisApp/1.0.0"
+        s.userAgentString = s.userAgentString + " JarvisOneApp/1.1.0"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
 
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-
-        webView.addJavascriptInterface(Bridge(), "JarvisNative")
+        webView.addJavascriptInterface(Bridge(), "AndroidBridge")
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                // 앱 안의 파일과 앱 내부 링크는 WebView 안에서, 바깥 링크는 기본 브라우저로
-                if (url.startsWith("file:///android_asset/www/")) return false
-                if (url.startsWith("file:///android_asset/www")) return false
-                if (url.startsWith("about:") || url.startsWith("javascript:")) return false
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url
+                if (url.host != assetHost) return null
+                val path = assetPathFor(url.path ?: "") ?: return null
                 return try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    val stream = assets.open(path, android.content.res.AssetManager.ACCESS_STREAMING)
+                    val mime = mimeFor(path)
+                    val enc = if (mime.startsWith("text/") || mime == "application/javascript" ||
+                        mime == "application/json" || mime == "image/svg+xml") "UTF-8" else null
+                    WebResourceResponse(mime, enc, stream).apply {
+                        responseHeaders = mapOf("Cache-Control" to "no-cache")
+                    }
+                } catch (e: Exception) {
+                    null
+                }
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url
+                if (url.host == assetHost) return false
+                val scheme = url.scheme ?: ""
+                if (scheme == "file" || scheme == "about" || scheme == "javascript" || scheme == "data") return false
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, url))
                     true
                 } catch (e: Exception) {
                     false
                 }
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                super.onPageFinished(view, url)
+                applyBars(isDark = false)
+                Handler(Looper.getMainLooper()).postDelayed({ deliverPendingShare() }, 400)
             }
         }
 
@@ -160,16 +192,11 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     val missing = mutableListOf<String>()
                     for (res in request.resources) {
-                        if (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE && !granted(Manifest.permission.CAMERA)) {
-                            missing.add(Manifest.permission.CAMERA)
-                        }
-                        if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && !granted(Manifest.permission.RECORD_AUDIO)) {
-                            missing.add(Manifest.permission.RECORD_AUDIO)
-                        }
+                        if (res == PermissionRequest.RESOURCE_VIDEO_CAPTURE && !granted(Manifest.permission.CAMERA)) missing.add(Manifest.permission.CAMERA)
+                        if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE && !granted(Manifest.permission.RECORD_AUDIO)) missing.add(Manifest.permission.RECORD_AUDIO)
                     }
-                    if (missing.isEmpty()) {
-                        request.grant(request.resources)
-                    } else {
+                    if (missing.isEmpty()) request.grant(request.resources)
+                    else {
                         pendingPermissionRequest = request
                         permissionLauncher.launch(missing.toTypedArray())
                     }
@@ -188,30 +215,27 @@ class MainActivity : AppCompatActivity() {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
                 cameraUri = null
-
                 val content = Intent(Intent.ACTION_GET_CONTENT).apply {
-                    type = "image/*"
+                    type = "*/*"
                     addCategory(Intent.CATEGORY_OPENABLE)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                val chooser = Intent.createChooser(content, "사진 선택")
-                val camera = createCameraIntent()
-                if (camera != null) {
-                    chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camera))
-                }
+                val chooser = Intent.createChooser(content, "사진 · 파일")
+                val camera = cameraIntent()
+                if (camera != null) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camera))
                 return try {
                     photoLauncher.launch(chooser)
                     true
                 } catch (e: ActivityNotFoundException) {
                     filePathCallback = null
-                    Toast.makeText(this@MainActivity, "사진 선택 앱을 찾지 못했습니다.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "사진 선택 앱을 찾지 못했습니다", Toast.LENGTH_SHORT).show()
                     false
                 }
             }
         }
     }
 
-    private fun createCameraIntent(): Intent? {
+    private fun cameraIntent(): Intent? {
         if (!granted(Manifest.permission.CAMERA)) return null
         return try {
             val dir = File(filesDir, "captures").apply { mkdirs() }
@@ -228,16 +252,53 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /* ------------------------------------------------ 공유 받기 */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShare(intent)
+        deliverPendingShare()
+    }
+
+    private fun handleShare(intent: Intent?) {
+        if (intent == null) return
+        if (intent.action != Intent.ACTION_SEND) return
+        try {
+            val obj = JSONObject()
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!text.isNullOrBlank()) obj.put("text", text)
+            val uri = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
+            if (uri != null) {
+                val mime = contentResolver.getType(uri) ?: "image/*"
+                if (mime.startsWith("image/")) {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    if (bytes != null && bytes.size < 6 * 1024 * 1024) {
+                        obj.put("image", "data:$mime;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
+                        obj.put("name", "공유한 사진")
+                    }
+                }
+            }
+            if (obj.length() > 0) pendingShareJson = obj.toString()
+        } catch (e: Exception) {
+            // 무시
+        }
+    }
+
+    private fun deliverPendingShare() {
+        val json = pendingShareJson ?: return
+        pendingShareJson = null
+        webView.evaluateJavascript("window.__jvShare && window.__jvShare($json)", null)
+    }
+
+    /* ------------------------------------------------ 음성 · TTS */
     private fun setupTts() {
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val res = tts?.setLanguage(Locale.KOREAN)
                 ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
-                if (!ttsReady) {
-                    tts?.setLanguage(Locale.getDefault())
-                    ttsReady = true
-                }
-                tts?.setSpeechRate(1.0f)
+                if (!ttsReady) { tts?.setLanguage(Locale.getDefault()); ttsReady = true }
+                tts?.setSpeechRate(speechRate)
             }
         }
     }
@@ -246,38 +307,21 @@ class MainActivity : AppCompatActivity() {
         val needed = mutableListOf<String>()
         if (!granted(Manifest.permission.CAMERA)) needed.add(Manifest.permission.CAMERA)
         if (!granted(Manifest.permission.RECORD_AUDIO)) needed.add(Manifest.permission.RECORD_AUDIO)
-        if (needed.isNotEmpty()) {
-            permissionLauncher.launch(needed.toTypedArray())
-        }
+        if (needed.isNotEmpty()) permissionLauncher.launch(needed.toTypedArray())
     }
 
-    private fun setupBackHandling() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                webView.evaluateJavascript("(window.__jarvisBack && window.__jarvisBack()) ? 1 : 0") { result ->
-                    if (result != "1") {
-                        moveTaskToBack(true)
-                    }
-                }
-            }
-        })
-    }
-
-    private fun granted(permission: String): Boolean =
-        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-
-    private fun sendSpeech(text: String, isFinal: Boolean, error: String?) {
+    private fun sendSpeech(text: String, error: String?) {
         val obj = JSONObject()
         obj.put("text", text)
-        obj.put("final", isFinal)
+        obj.put("final", true)
         if (error != null) obj.put("error", error)
-        val js = "window.__jarvisOnSpeech && window.__jarvisOnSpeech(" + obj.toString() + ")"
+        val js = "window.__jvOnSpeech && window.__jvOnSpeech(" + obj.toString() + ")"
         webView.post { webView.evaluateJavascript(js, null) }
     }
 
-    private fun startListeningNative() {
+    private fun startListening() {
         if (!granted(Manifest.permission.RECORD_AUDIO)) {
-            sendSpeech("", true, "마이크 권한을 허용해 주세요.")
+            sendSpeech("", "마이크 권한을 허용해 주세요.")
             permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
             return
         }
@@ -285,106 +329,184 @@ class MainActivity : AppCompatActivity() {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ko-KR")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "자비스에게 말하세요")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "무엇을 도와드릴까요?")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
-        try {
-            speechLauncher.launch(intent)
-        } catch (e: ActivityNotFoundException) {
-            sendSpeech("", true, "이 기기에서 음성 인식 앱을 찾지 못했습니다. 키보드로 입력해 주세요.")
+        try { speechLauncher.launch(intent) } catch (e: ActivityNotFoundException) {
+            sendSpeech("", "이 기기에서 음성 인식 앱을 찾지 못했습니다.")
         }
     }
 
     private fun speakNative(text: String) {
         if (text.isBlank()) return
-        if (!ttsReady) {
-            Toast.makeText(this, "음성 엔진을 준비하는 중입니다. 잠시 후 다시 시도해 주세요.", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (!ttsReady) { Toast.makeText(this, "음성 엔진을 준비 중입니다", Toast.LENGTH_SHORT).show(); return }
         tts?.stop()
-        tts?.setSpeechRate(currentSpeechRate)
+        tts?.setSpeechRate(speechRate)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-utterance")
     }
 
-    private var currentSpeechRate = 1.0f
-
-    /** 웹(PWA)에서 부르는 네이티브 기능 */
-    inner class Bridge {
-        @JavascriptInterface
-        fun speak(text: String) {
-            runOnUiThread { speakNative(text) }
+    /* ------------------------------------------------ 상태바 */
+    private fun applyBars(isDark: Boolean) {
+        val bg = Color.parseColor(if (isDark) "#0E1012" else "#F7F7F5")
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            var flags = window.decorView.systemUiVisibility
+            flags = if (isDark) flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            else flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                flags = if (isDark) flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                else flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
+            window.decorView.systemUiVisibility = flags
         }
+    }
 
-        @JavascriptInterface
-        fun stopSpeaking() {
-            runOnUiThread { tts?.stop() }
-        }
-
-        @JavascriptInterface
-        fun setSpeechRate(rate: Double) {
-            // WebView 브리지는 double 을 넘깁니다(float 은 지원되지 않음)
-            currentSpeechRate = rate.toFloat().coerceIn(0.6f, 1.6f)
-        }
-
-        @JavascriptInterface
-        fun startListening() {
-            runOnUiThread { startListeningNative() }
-        }
-
-        @JavascriptInterface
-        fun stopListening() {
-            // RecognizerIntent 는 별도 화면에서 동작하므로 별도 정지가 필요 없습니다.
-        }
-
-        @JavascriptInterface
-        fun setKeepAwake(on: Boolean) {
-            runOnUiThread {
-                if (on) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else {
-                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    private fun setupBack() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                webView.evaluateJavascript("(window.__jvBack && window.__jvBack()) ? 1 : 0") { r ->
+                    if (r != "1") moveTaskToBack(true)
                 }
             }
+        })
+    }
+
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == SAVE_REQUEST) {
+            val content = pendingSaveContent ?: ""
+            val name = pendingSaveName ?: "jarvis-one.txt"
+            pendingSaveContent = null
+            pendingSaveName = null
+            if (resultCode != RESULT_OK || data?.data == null) {
+                Toast.makeText(this, "저장을 취소했습니다", Toast.LENGTH_SHORT).show()
+                return
+            }
+            try {
+                contentResolver.openOutputStream(data.data!!)?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8)); out.flush()
+                }
+                Toast.makeText(this, "💾 $name 저장 완료", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "저장하지 못했습니다: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+            return
         }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /** 웹에서 부르는 네이티브 기능 */
+    inner class Bridge {
+        @JavascriptInterface
+        fun appVersion(): String = "1.1.0"
+
+        @JavascriptInterface
+        fun isApp(): Boolean = true
+
+        @JavascriptInterface
+        fun saveText(name: String, content: String): Boolean {
+            return try {
+                val safe = if (name.matches(Regex(".*\\.(md|txt|html|json|csv)$", RegexOption.IGNORE_CASE))) name else "$name.txt"
+                pendingSaveContent = content
+                pendingSaveName = safe
+                val mime = when {
+                    safe.endsWith(".html", true) -> "text/html"
+                    safe.endsWith(".md", true) -> "text/markdown"
+                    safe.endsWith(".json", true) -> "application/json"
+                    else -> "text/plain"
+                }
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mime
+                    putExtra(Intent.EXTRA_TITLE, safe)
+                }
+                runOnUiThread { startActivityForResult(intent, SAVE_REQUEST) }
+                true
+            } catch (e: Exception) {
+                pendingSaveContent = null; pendingSaveName = null; false
+            }
+        }
+
+        @JavascriptInterface
+        fun saveFile(name: String, base64: String): Boolean = saveText(name, base64)
+
+        @JavascriptInterface
+        fun getPendingShare(): String {
+            val s = pendingShareJson ?: ""
+            pendingShareJson = null
+            return s
+        }
+
+        @JavascriptInterface
+        fun speak(text: String) = runOnUiThread { speakNative(text) }
+
+        @JavascriptInterface
+        fun stopSpeaking() = runOnUiThread { tts?.stop() }
+
+        @JavascriptInterface
+        fun setSpeechRate(rate: Double) { speechRate = rate.toFloat().coerceIn(0.6f, 1.6f) }
+
+        @JavascriptInterface
+        fun startListening() = runOnUiThread { this@MainActivity.startListening() }
+
+        @JavascriptInterface
+        fun stopListening() {}
 
         @JavascriptInterface
         fun openExternal(url: String) {
             runOnUiThread {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (e: Exception) {
-                    // 무시
-                }
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
             }
         }
 
         @JavascriptInterface
+        fun setTheme(dark: Boolean) = runOnUiThread { applyBars(dark) }
+
+        @JavascriptInterface
         fun getInfo(): String {
-            val obj = JSONObject()
-            obj.put("platform", "android")
-            obj.put("sdk", Build.VERSION.SDK_INT)
-            obj.put("model", Build.MODEL)
-            obj.put("version", BuildConfig.VERSION_NAME)
-            obj.put("tts", ttsReady)
-            return obj.toString()
+            val o = JSONObject()
+            o.put("platform", "android")
+            o.put("sdk", Build.VERSION.SDK_INT)
+            o.put("model", Build.MODEL)
+            o.put("version", "1.1.0")
+            o.put("tts", ttsReady)
+            return o.toString()
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        webView.onResume()
+    private fun assetPathFor(path: String): String? {
+        if (path == "/" || path == "/assets" || path == "/assets/") return "www/index.html"
+        if (path == "/assets/www" || path == "/assets/www/") return "www/index.html"
+        if (!path.startsWith("/assets/")) return null
+        return path.removePrefix("/assets/")
     }
+
+    private fun mimeFor(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
+        "html", "htm" -> "text/html"
+        "js", "mjs" -> "application/javascript"
+        "css" -> "text/css"
+        "json", "webmanifest" -> "application/json"
+        "svg" -> "image/svg+xml"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "ico" -> "image/x-icon"
+        "woff" -> "font/woff"
+        "woff2" -> "font/woff2"
+        "ttf" -> "font/ttf"
+        "apk" -> "application/vnd.android.package-archive"
+        else -> "application/octet-stream"
+    }
+
+    override fun onResume() { super.onResume(); webView.onResume() }
+    override fun onPause() { super.onPause(); webView.onPause() }
 
     override fun onDestroy() {
-        try {
-            tts?.stop()
-            tts?.shutdown()
-        } catch (e: Exception) {
-            // 무시
-        }
+        try { tts?.stop(); tts?.shutdown() } catch (e: Exception) {}
         tts = null
-        webView.destroy()
+        if (::webView.isInitialized) { webView.loadUrl("about:blank"); webView.destroy() }
         super.onDestroy()
     }
 }

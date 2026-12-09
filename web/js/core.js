@@ -1,0 +1,589 @@
+/* =========================================================
+   JARVIS ONE — core (상태 · 저장 · 열쇠 · 라우터 · UI 유틸)
+   브라우저와 Node(테스트) 양쪽에서 쓸 수 있게 내보냅니다.
+   ========================================================= */
+(function (root) {
+  'use strict';
+
+  var J = root.J = root.J || {};
+  J.VERSION = '1.0.0';
+  J.APK_FILE = 'jarvis-one-debug.apk';
+  J.APK_URL = 'https://khh3369.github.io/jarvis/jarvis-one-debug.apk';
+  J.LIVE_URL = 'https://khh3369.github.io/jarvis/';
+
+  var LS = {
+    settings: 'jarvisOne.settings.v1',
+    chat: 'jarvisOne.chat.v1',
+    history: 'jarvisOne.history.v1',
+    rooms: 'jarvisOne.rooms.v1',
+    reminders: 'jarvisOne.reminders.v1'
+  };
+  J.LS = LS;
+
+  /* ---------------------------------------------- 서비스 · 모델 */
+  J.SERVICES = {
+    gemini: {
+      id: 'gemini', label: 'Gemini', emoji: '✨', base: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      keyPage: 'https://aistudio.google.com/apikey', prefix: 'AIza', hint: 'AIza… · Google AI Studio 무료 키',
+      free: true, models: { fast: 'gemini-2.5-flash', strong: 'gemini-2.5-pro' }
+    },
+    openrouter: {
+      id: 'openrouter', label: 'OpenRouter', emoji: '🌐', base: 'https://openrouter.ai/api/v1',
+      keyPage: 'https://openrouter.ai/settings/keys', prefix: 'sk-or-', hint: 'sk-or-v1-… · 무료 모델 다수',
+      free: true, models: { fast: 'google/gemma-4-31b-it:free', strong: 'nvidia/nemotron-3-ultra-550b-a55b:free' }
+    },
+    openai: {
+      id: 'openai', label: 'ChatGPT (OpenAI)', emoji: '🤖', base: 'https://api.openai.com/v1',
+      keyPage: 'https://platform.openai.com/api-keys', prefix: 'sk-', hint: 'sk-… · 결제 등록 필요',
+      free: false, models: { fast: 'gpt-5-mini', strong: 'gpt-5.2' }
+    },
+    anthropic: {
+      id: 'anthropic', label: 'Claude (Anthropic)', emoji: '✳️', base: 'https://api.anthropic.com/v1',
+      keyPage: 'https://console.anthropic.com/settings/keys', prefix: 'sk-ant-', hint: 'sk-ant-… · 크레딧 필요',
+      free: false, models: { fast: 'claude-haiku-4.5', strong: 'claude-sonnet-5' }
+    },
+    local: {
+      id: 'local', label: '내 서버 · Hermes/Ollama', emoji: '🖥️', base: 'http://127.0.0.1:8000/v1',
+      keyPage: '', prefix: '', hint: 'OpenAI 호환 주소 (예: http://192.168.0.10:8000/v1)',
+      free: true, models: { fast: 'hermes3', strong: 'hermes3' }
+    }
+  };
+  J.SERVICE_ORDER = ['gemini', 'openrouter', 'openai', 'anthropic', 'local'];
+
+  /* 키 앞자리로 서비스를 알아냅니다 (키-주소 불일치 자동 감지). */
+  J.serviceOfKey = function (key) {
+    var k = String(key || '').trim();
+    if (!k) return '';
+    if (/^AIza/.test(k)) return 'gemini';
+    if (/^sk-or-/.test(k)) return 'openrouter';
+    if (/^sk-ant-/.test(k)) return 'anthropic';
+    if (/^sk-/.test(k)) return 'openai';
+    if (/^magpie$/.test(k)) return 'local';
+    return '';
+  };
+  J.serviceOfBase = function (base) {
+    var b = String(base || '').toLowerCase();
+    if (!b) return '';
+    if (b.indexOf('openrouter.ai') !== -1) return 'openrouter';
+    if (b.indexOf('generativelanguage.googleapis.com') !== -1) return 'gemini';
+    if (b.indexOf('api.openai.com') !== -1) return 'openai';
+    if (b.indexOf('api.anthropic.com') !== -1) return 'anthropic';
+    if (/127\.0\.0\.1|localhost|192\.168\.|10\.\d+\.|:11434|:8000|:3425/.test(b)) return 'local';
+    return '';
+  };
+  J.isChineseModel = function (id) {
+    return /(^|\/)(qwen|deepseek|glm|zhipu|moonshot|kimi|minimax|baidu|ernie|yi-|01-ai|internlm|stepfun|hunyuan|doubao|baichuan|lingyiwanwu|sensetime|tencent|bytedance)/i.test(String(id || ''));
+  };
+  J.isFreeModel = function (id) { return /:free\s*$/i.test(String(id || '')); };
+
+  /* ---------------------------------------------- 상태 */
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  J.clone = clone;
+
+  J.defaults = function () {
+    return {
+      settings: {
+        auto: true,                 // 완전 자동 (기본)
+        mode: 'free',               // free | paid
+        paidAI: 'claude',           // claude | chatgpt | gemini
+        theme: 'auto',              // auto | light | dark
+        font: 'normal',             // small | normal | large
+        kakao: false,               // 카톡 하늘색 배경
+        speak: false,               // 답변 자동 읽기
+        speechRate: 1.0,
+        demo: true,                 // 키가 없으면 데모
+        models: {
+          gemini: { fast: 'gemini-2.5-flash', strong: 'gemini-2.5-pro' },
+          openrouter: { fast: 'google/gemma-4-31b-it:free', strong: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
+          openai: { fast: 'gpt-5-mini', strong: 'gpt-5.2' },
+          anthropic: { fast: 'claude-haiku-4.5', strong: 'claude-sonnet-5' },
+          local: { fast: 'hermes3', strong: 'hermes3' }
+        },
+        keys: { gemini: [], openrouter: [], openai: [], anthropic: [] },
+        activeKey: {},
+        local: { base: '', key: 'magpie', model: 'hermes3' },
+        lastMode: 'auto',
+        seenIntro: false
+      },
+      chat: { currentId: '', sessions: [] },
+      history: [],
+      rooms: [],
+      reminders: []
+    };
+  };
+
+  function readJSON(key, fallback) {
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(key);
+      if (!raw) return fallback;
+      var v = JSON.parse(raw);
+      return v == null ? fallback : v;
+    } catch (e) { return fallback; }
+  }
+  function writeJSON(key, value) {
+    try {
+      if (root.localStorage) root.localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  J.readJSON = readJSON;
+  J.writeJSON = writeJSON;
+
+  J.ST = null;
+
+  J.load = function () {
+    var d = J.defaults();
+    var s = readJSON(LS.settings, {});
+    var st = J.ST = {
+      settings: Object.assign(d.settings, s || {}),
+      chat: Object.assign(d.chat, readJSON(LS.chat, {}) || {}),
+      history: readJSON(LS.history, []) || [],
+      rooms: readJSON(LS.rooms, []) || [],
+      reminders: readJSON(LS.reminders, []) || []
+    };
+    // 중첩 기본값 보정
+    ['gemini', 'openrouter', 'openai', 'anthropic'].forEach(function (sv) {
+      if (!Array.isArray(st.settings.keys[sv])) st.settings.keys[sv] = [];
+    });
+    if (!st.settings.models || typeof st.settings.models !== 'object') st.settings.models = d.settings.models;
+    Object.keys(d.settings.models).forEach(function (sv) {
+      st.settings.models[sv] = Object.assign(d.settings.models[sv], st.settings.models[sv] || {});
+    });
+    st.settings.local = Object.assign(d.settings.local, st.settings.local || {});
+    return st;
+  };
+
+  J.saveSettings = function () { return writeJSON(LS.settings, J.ST.settings); };
+  J.saveChat = function () {
+    var c = J.ST.chat;
+    // 최근 40 세션 · 세션당 120 메시지로 제한 (기기 저장 한도 보호)
+    if (c.sessions.length > 40) c.sessions = c.sessions.slice(0, 40);
+    c.sessions.forEach(function (s) { if (s.messages.length > 120) s.messages = s.messages.slice(-120); });
+    return writeJSON(LS.chat, c);
+  };
+  J.saveHistory = function () {
+    if (J.ST.history.length > 60) J.ST.history = J.ST.history.slice(0, 60);
+    return writeJSON(LS.history, J.ST.history);
+  };
+  J.saveRooms = function () {
+    J.ST.rooms.forEach(function (r) { if (r.messages.length > 200) r.messages = r.messages.slice(-200); });
+    return writeJSON(LS.rooms, J.ST.rooms);
+  };
+  J.saveReminders = function () { return writeJSON(LS.reminders, J.ST.reminders); };
+  J.saveAll = function () { J.saveSettings(); J.saveChat(); J.saveHistory(); J.saveRooms(); J.saveReminders(); };
+
+  /* ---------------------------------------------- 열쇠 보관함 */
+  J.keyList = function (service) {
+    var l = (J.ST.settings.keys || {})[service];
+    return Array.isArray(l) ? l : [];
+  };
+  J.addKey = function (service, key) {
+    key = String(key || '').trim();
+    if (!key) return null;
+    var list = J.keyList(service);
+    var found = list.filter(function (k) { return k.key === key; })[0];
+    if (found) { J.setActiveKey(service, found.id); return found; }
+    var entry = { id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), key: key, at: Date.now(), label: '열쇠 ' + (list.length + 1) };
+    list.push(entry);
+    J.ST.settings.keys[service] = list;
+    J.ST.settings.activeKey[service] = entry.id;
+    J.saveSettings();
+    return entry;
+  };
+  J.removeKey = function (service, id) {
+    var list = J.keyList(service).filter(function (k) { return k.id !== id; });
+    J.ST.settings.keys[service] = list;
+    if (J.ST.settings.activeKey[service] === id) J.ST.settings.activeKey[service] = list[0] ? list[0].id : '';
+    J.saveSettings();
+  };
+  J.setActiveKey = function (service, id) {
+    J.ST.settings.activeKey[service] = id;
+    J.saveSettings();
+  };
+  J.activeEntry = function (service) {
+    var list = J.keyList(service);
+    if (!list.length) return null;
+    var id = J.ST.settings.activeKey[service];
+    return list.filter(function (k) { return k.id === id; })[0] || list[0];
+  };
+  J.activeKey = function (service) {
+    if (service === 'local') return J.ST.settings.local.key || '';
+    var e = J.activeEntry(service);
+    return e ? e.key : '';
+  };
+  J.hasKey = function (service) {
+    if (service === 'local') return !!J.ST.settings.local.base;
+    return J.keyList(service).length > 0;
+  };
+  J.hasAnyKey = function () {
+    return ['gemini', 'openrouter', 'openai', 'anthropic'].some(J.hasKey) || !!J.ST.settings.local.base;
+  };
+  /* 열쇠가 없으면 언제나 데모. 열쇠가 있으면 실제 호출(원하면 강제 데모). */
+  J.demoActive = function () {
+    if (!J.hasAnyKey()) return true;
+    return !!J.ST.settings.forceDemo;
+  };
+  J.maskKey = function (key) {
+    var k = String(key || '');
+    if (k.length <= 10) return k.slice(0, 3) + '•••';
+    return k.slice(0, 6) + '…' + k.slice(-4);
+  };
+
+  /* 모델 선택: 역할(fast/strong) 또는 서비스/모델을 돌려줍니다. */
+  J.modelFor = function (service, role) {
+    var m = (J.ST.settings.models || {})[service] || {};
+    return m[role || 'fast'] || (J.SERVICES[service] && J.SERVICES[service].models[role || 'fast']) || '';
+  };
+  /* 지금 설정에서 실제로 쓸 수 있는 서비스 목록 */
+  J.readyServices = function () {
+    var list = ['gemini', 'openrouter', 'openai', 'anthropic'];
+    if (J.ST.settings.local.base) list.push('local');
+    return list.filter(function (s) { return J.hasKey(s); });
+  };
+  /* 역할별 기본 목표 */
+  J.defaultTarget = function (role) {
+    role = role || 'fast';
+    var ready = J.readyServices();
+    if (J.ST.settings.mode === 'paid') {
+      var p = J.ST.settings.paidAI;
+      var svc = p === 'claude' ? 'anthropic' : (p === 'chatgpt' ? 'openai' : 'gemini');
+      if (J.hasKey(svc)) return { service: svc, model: J.modelFor(svc, role === 'fast' ? 'strong' : 'strong') };
+    }
+    if (ready.indexOf('gemini') !== -1) return { service: 'gemini', model: J.modelFor('gemini', role) };
+    if (ready.indexOf('openrouter') !== -1) return { service: 'openrouter', model: J.modelFor('openrouter', role) };
+    if (ready.indexOf('openai') !== -1) return { service: 'openai', model: J.modelFor('openai', role) };
+    if (ready.indexOf('anthropic') !== -1) return { service: 'anthropic', model: J.modelFor('anthropic', role) };
+    if (ready.indexOf('local') !== -1) return { service: 'local', model: J.ST.settings.local.model };
+    return { service: 'gemini', model: J.modelFor('gemini', role) };
+  };
+  /* 3대장 역할 → 서비스 */
+  J.vendorService = function (vendor) {
+    if (vendor === 'claude') return 'anthropic';
+    if (vendor === 'chatgpt') return 'openai';
+    if (vendor === 'gemini') return 'gemini';
+    return 'openrouter';
+  };
+  /* 특정 제공사를 쓰되, 열쇠가 없으면 쓸 수 있는 다른 곳으로 */
+  J.targetForVendor = function (vendor, role) {
+    var svc = J.vendorService(vendor);
+    if (J.hasKey(svc)) return { service: svc, model: J.modelFor(svc, role || 'strong'), vendor: vendor };
+    var d = J.defaultTarget(role || 'strong');
+    return { service: d.service, model: d.model, vendor: vendor, fallbackVendor: true };
+  };
+
+  /* ---------------------------------------------- 유틸 */
+  J.uid = function (p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
+  J.esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  J.clip = function (s, n) {
+    s = String(s || '');
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
+  };
+  J.fmtTime = function (ts) {
+    var d = new Date(ts || Date.now());
+    var h = d.getHours(), m = d.getMinutes();
+    var ap = h < 12 ? '오전' : '오후';
+    h = h % 12; if (!h) h = 12;
+    return ap + ' ' + h + ':' + (m < 10 ? '0' : '') + m;
+  };
+  J.fmtDay = function (ts) {
+    var d = new Date(ts || Date.now()), n = new Date();
+    var same = d.toDateString() === n.toDateString();
+    if (same) return '오늘';
+    var y = new Date(n.getTime() - 864e5);
+    if (d.toDateString() === y.toDateString()) return '어제';
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+  };
+  J.fmtWhen = function (ts) {
+    var diff = Date.now() - (ts || 0);
+    if (diff < 60e3) return '방금';
+    if (diff < 3600e3) return Math.floor(diff / 60e3) + '분 전';
+    if (diff < 864e5) return Math.floor(diff / 3600e3) + '시간 전';
+    if (diff < 7 * 864e5) return Math.floor(diff / 864e5) + '일 전';
+    return J.fmtDay(ts) + ' ' + J.fmtTime(ts);
+  };
+  J.sleep = function (ms, signal) {
+    return new Promise(function (res, rej) {
+      var t = setTimeout(res, ms);
+      if (signal && signal.addEventListener) {
+        signal.addEventListener('abort', function () { clearTimeout(t); rej(J.abortErr()); }, { once: true });
+      }
+    });
+  };
+  J.abortErr = function () { var e = new Error('중지되었습니다.'); e.name = 'AbortError'; return e; };
+  J.isAbort = function (e) { return e && (e.name === 'AbortError' || e.code === 20); };
+
+  J.toast = function (msg, ms) {
+    var el = root.document && root.document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(J._toastT);
+    J._toastT = setTimeout(function () { el.classList.remove('show'); }, ms || 2200);
+  };
+  J.haptic = function (n) {
+    try { if (root.navigator && root.navigator.vibrate) root.navigator.vibrate(n || 8); } catch (e) {}
+  };
+
+  /* 아주 가벼운 마크다운 → HTML (먼저 이스케이프) */
+  J.md = function (text) {
+    var s = J.esc(text);
+    var blocks = [];
+    s = s.replace(/```([\s\S]*?)```/g, function (_, code) {
+      blocks.push('<pre><code>' + code.replace(/^\n/, '') + '</code></pre>');
+      return '\u0000B' + (blocks.length - 1) + '\u0000';
+    });
+    s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/^###\s+(.+)$/gm, '<h3>$1</h3>');
+    s = s.replace(/^##\s+(.+)$/gm, '<h3>$1</h3>');
+    s = s.replace(/^#\s+(.+)$/gm, '<h3>$1</h3>');
+    // 표 (| a | b | / | --- | --- |)
+    s = s.replace(/(?:^|\n)((?:\|[^\n]*\|[ \t]*(?:\n|$))+)/g, function (m, body) {
+      var rows = body.trim().split('\n').map(function (r) { return r.trim(); }).filter(Boolean);
+      if (rows.length < 2) return m;
+      var sep = rows[1];
+      if (!/^\|?[\s:|-]+\|?$/.test(sep) || sep.indexOf('-') === -1) return m;
+      var cells = function (r) { return r.replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); }); };
+      var head = cells(rows[0]);
+      var html = '<div class="md-table-wrap"><table class="md-table"><thead><tr>' +
+        head.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>';
+      rows.slice(2).forEach(function (r) {
+        html += '<tr>' + cells(r).map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>';
+      });
+      html += '</tbody></table></div>';
+      return '\n' + html + '\n';
+    });
+    // 목록
+    s = s.replace(/(?:^|\n)((?:[-*•]\s+.+(?:\n|$))+)/g, function (m, body) {
+      var items = body.trim().split('\n').map(function (l) { return '<li>' + l.replace(/^[-*•]\s+/, '') + '</li>'; }).join('');
+      return '\n<ul>' + items + '</ul>';
+    });
+    s = s.replace(/(?:^|\n)((?:\d+[.)]\s+.+(?:\n|$))+)/g, function (m, body) {
+      var items = body.trim().split('\n').map(function (l) { return '<li>' + l.replace(/^\d+[.)]\s+/, '') + '</li>'; }).join('');
+      return '\n<ol>' + items + '</ol>';
+    });
+    // 문단
+    s = s.split(/\n{2,}/).map(function (p) {
+      var t = p.trim();
+      if (!t) return '';
+      if (/^<(ul|ol|h3|pre|div class="md-table-wrap")/.test(t)) return t;
+      return '<p>' + t.replace(/\n/g, '<br>') + '</p>';
+    }).join('');
+    s = s.replace(/\u0000B(\d+)\u0000/g, function (_, i) { return blocks[+i]; });
+    return s;
+  };
+  J.plain = function (text) {
+    return String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/[#*`>]/g, '').replace(/\s+/g, ' ').trim();
+  };
+
+  /* ---------------------------------------------- 시트 · 스크림 */
+  J.sheet = function (opts) {
+    var doc = root.document;
+    if (!doc) return;
+    J.closeSheet(true);
+    var host = doc.getElementById('sheet-host');
+    var scrim = doc.createElement('div');
+    scrim.className = 'scrim';
+    var sheet = doc.createElement('div');
+    sheet.className = 'sheet';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.innerHTML =
+      '<div class="sheet-grab"></div>' +
+      '<div class="sheet-head"><h3>' + J.esc(opts.title || '') + '</h3>' +
+      '<button class="x" aria-label="닫기">✕</button></div>' +
+      '<div class="sheet-body">' + (opts.body || '') + '</div>';
+    host.appendChild(scrim);
+    host.appendChild(sheet);
+    requestAnimationFrame(function () { scrim.classList.add('show'); sheet.classList.add('show'); });
+    function close() { J.closeSheet(); }
+    scrim.addEventListener('click', close);
+    sheet.querySelector('.x').addEventListener('click', close);
+    J._sheet = { scrim: scrim, sheet: sheet };
+    if (typeof opts.onMount === 'function') opts.onMount(sheet);
+    return sheet;
+  };
+  J.closeSheet = function (instant) {
+    var doc = root.document;
+    if (!doc) return;
+    if (!J._sheet) {
+      var host0 = doc.getElementById('sheet-host');
+      if (host0) host0.innerHTML = '';
+      return;
+    }
+    var s = J._sheet; J._sheet = null;
+    if (instant) { s.scrim.remove(); s.sheet.remove(); return; }
+    s.scrim.classList.remove('show');
+    s.sheet.classList.remove('show');
+    setTimeout(function () { s.scrim.remove(); s.sheet.remove(); }, 260);
+  };
+
+  /* ---------------------------------------------- 의도 라우터 */
+  var RE = {
+    app: /(앱|어플|애플리케이션|프로그램|게임|웹사이트|웹페이지|웹앱|홈페이지|툴|도구|빌드|코딩|코드\s*짜|구현해)/i,
+    talk: /(토론|논쟁|찬반|여러\s*관점|관점들|의견들|회의|단톡|누가\s*맞|비교\s*토론|전문가\s*들|\bvs\b|뭐\s*살까|어떤\s*게\s*나|장단점)/i,
+    dt: /(조사|리서치|보고서|기획|카드뉴스|블로그|유튜브|대본|원고|초안|콘텐츠|요약|정리해|분석|글\s*써|글을\s*써|작성|발표|ppt|제안서|사업계획|스크립트)/i,
+    reverse: /(역설계|리버싱|뜯어|분석해줘|벤치마킹|오마주|이\s*앱\s*구조|apk)/i,
+    link: /(https?:\/\/[^\s]+)/i
+  };
+  J.route = function (text, opts) {
+    opts = opts || {};
+    var t = String(text || '').trim();
+    var files = opts.files || [];
+    var hasApk = files.some(function (f) { return /\.apk$/i.test(f.name || ''); });
+    var hasImage = files.some(function (f) { return /^image\//.test(f.type || '') || /\.(png|jpe?g|webp|gif|heic)$/i.test(f.name || ''); });
+    var hasFile = files.length > 0;
+    var mode = opts.mode || 'auto';
+
+    if (mode !== 'auto') {
+      return { mode: mode, title: { jarvis: '바로 답합니다', dreamteam: '4단계 드림팀', talk: 'AI 단톡방' }[mode], why: '직접 고른 방식으로 진행합니다', icon: { jarvis: '⚡', dreamteam: '🚀', talk: '💬' }[mode] };
+    }
+    if (hasApk || (hasFile && RE.reverse.test(t))) {
+      return { mode: 'talk', reverse: true, title: '역설계 단톡방', why: '파일 구조를 AI들이 나눠 뜯고, 벤치마킹·오마주까지 정리합니다', icon: '🔍' };
+    }
+    var wantApp = RE.app.test(t) || (/만들어|제작해/.test(t) && /(기능|화면|버튼|설치|실행|앱|게임)/.test(t) && !/(글|블로그|카드뉴스|보고서|대본|원고)/.test(t));
+    var wantTalk = RE.talk.test(t);
+    var wantDt = RE.dt.test(t) || (RE.link.test(t) && t.length > 12);
+
+    if (wantApp && t.length > 4) {
+      return { mode: 'talk', build: true, title: '앱 만들기 단톡방', why: '설계 → 교차 검증 → 코드 → 시뮬레이션까지 자동으로 완주합니다', icon: '🛠️' };
+    }
+    if (wantTalk && !wantDt) {
+      return { mode: 'talk', title: 'AI 단톡방', why: '여러 AI가 각자 답하고 서로 비평한 뒤 하나로 합칩니다', icon: '💬' };
+    }
+    if (wantDt || (wantApp && wantDt)) {
+      return { mode: 'dreamteam', title: '4단계 드림팀', why: '조사 → 초안 → 검수 → 완성으로 자동 완주합니다', icon: '🚀' };
+    }
+    if (t.length > 90 && !hasImage) {
+      return { mode: 'dreamteam', title: '4단계 드림팀', why: '긴 요청이라 조사·초안·검수를 거쳐 완성도 높게 만듭니다', icon: '🚀' };
+    }
+    return { mode: 'jarvis', title: '바로 답합니다', why: hasImage ? '사진을 읽고 바로 답합니다' : '짧은 질문은 즉시 답하는 게 빠릅니다', icon: '⚡' };
+  };
+
+  /* ---------------------------------------------- 기록 · 알람 */
+  J.addRecord = function (kind, data) {
+    var rec = {
+      id: data.id || J.uid('r'),
+      kind: kind,
+      title: J.clip(data.title || '제목 없음', 80),
+      summary: J.clip(J.plain(data.summary || ''), 160),
+      at: data.at || Date.now(),
+      refId: data.refId || data.id || ''
+    };
+    var list = J.ST.history.filter(function (r) { return !(r.kind === kind && r.refId === rec.refId); });
+    list.unshift(rec);
+    J.ST.history = list.slice(0, 60);
+    J.saveHistory();
+    return rec;
+  };
+  J.touchRecord = function (kind, refId) {
+    var r = J.ST.history.filter(function (x) { return x.kind === kind && x.refId === refId; })[0];
+    if (!r) return;
+    r.at = Date.now();
+    J.ST.history = [r].concat(J.ST.history.filter(function (x) { return x !== r; }));
+    J.saveHistory();
+  };
+  J.addReminder = function (text, dueAt) {
+    var r = { id: J.uid('m'), text: String(text || '').trim(), dueAt: dueAt || 0, done: false, at: Date.now() };
+    if (!r.text) return null;
+    J.ST.reminders.unshift(r);
+    J.saveReminders();
+    return r;
+  };
+  J.dueReminders = function () {
+    var now = Date.now();
+    return J.ST.reminders.filter(function (r) { return !r.done && (!r.dueAt || r.dueAt <= now); });
+  };
+  J.openReminders = function () { return J.ST.reminders.filter(function (r) { return !r.done; }); };
+  J.completeReminder = function (id) {
+    J.ST.reminders.forEach(function (r) { if (r.id === id) r.done = true; });
+    J.saveReminders();
+  };
+
+  /* ---------------------------------------------- 파일 · 다운로드 */
+  J.download = function (name, content, mime) {
+    try {
+      if (root.AndroidBridge && root.AndroidBridge.saveText) {
+        root.AndroidBridge.saveText(name, String(content));
+        J.toast('저장 위치를 고르세요');
+        return true;
+      }
+      var blob = new Blob([content], { type: mime || 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = root.document.createElement('a');
+      a.href = url; a.download = name;
+      root.document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
+      return true;
+    } catch (e) { J.toast('저장하지 못했습니다'); return false; }
+  };
+  J.copy = function (text) {
+    var t = String(text || '');
+    try {
+      if (root.navigator && root.navigator.clipboard && root.navigator.clipboard.writeText) {
+        root.navigator.clipboard.writeText(t).then(function () { J.toast('복사했습니다'); }, function () { J.toast('복사하지 못했습니다'); });
+        return;
+      }
+    } catch (e) {}
+    try {
+      var ta = root.document.createElement('textarea');
+      ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      root.document.body.appendChild(ta); ta.select();
+      root.document.execCommand('copy'); ta.remove();
+      J.toast('복사했습니다');
+    } catch (e) { J.toast('복사하지 못했습니다'); }
+  };
+
+  /* 이미지 축소(저장 용량 보호) */
+  J.shrinkImage = function (dataUrl, maxSide) {
+    return new Promise(function (resolve) {
+      if (!root.document || !root.Image) return resolve(dataUrl);
+      var img = new root.Image();
+      img.onload = function () {
+        var m = maxSide || 900;
+        var w = img.width, h = img.height;
+        var scale = Math.min(1, m / Math.max(w, h));
+        if (scale >= 1 && dataUrl.length < 220000) return resolve(dataUrl);
+        var c = root.document.createElement('canvas');
+        c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+        var ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        try { resolve(c.toDataURL('image/jpeg', 0.82)); } catch (e) { resolve(dataUrl); }
+      };
+      img.onerror = function () { resolve(dataUrl); };
+      img.src = dataUrl;
+    });
+  };
+
+  J.fileToDataUrl = function (file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(fr.result); };
+      fr.onerror = function () { reject(new Error('파일을 읽지 못했습니다')); };
+      fr.readAsDataURL(file);
+    });
+  };
+  J.fileToText = function (file) {
+    return new Promise(function (resolve, reject) {
+      var fr = new FileReader();
+      fr.onload = function () { resolve(String(fr.result || '')); };
+      fr.onerror = function () { reject(new Error('파일을 읽지 못했습니다')); };
+      fr.readAsText(file);
+    });
+  };
+
+  /* ---------------------------------------------- 데모(키 없이 체험) */
+  J.demo = {
+    on: function () { return J.demoActive(); }
+  };
+
+  /* Node 테스트용 */
+  if (typeof module !== 'undefined' && module.exports) module.exports = J;
+})(typeof window !== 'undefined' ? window : globalThis);

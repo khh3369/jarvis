@@ -1,0 +1,381 @@
+/* =========================================================
+   JARVIS ONE — 설정 (열쇠 한 번 · 완전 자동 · 화면)
+   ========================================================= */
+(function (root) {
+  'use strict';
+  var J = root.J;
+  var doc = root.document;
+  function $(id) { return doc.getElementById(id); }
+
+  var S = {};
+  J.settings = S;
+
+  function on(sw) { return sw ? ' on' : ''; }
+  function checked(sw) { return sw ? 'true' : 'false'; }
+
+  function keyCard(svc) {
+    var info = J.SERVICES[svc];
+    var list = J.keyList(svc);
+    var active = J.activeEntry(svc);
+    return '<div class="keycard" data-svc="' + svc + '">' +
+      '<div class="kh"><span class="em">' + info.emoji + '</span>' +
+      '<div class="grow"><b>' + info.label + '</b><span>' + J.esc(info.hint) + '</span></div>' +
+      '<span class="ok' + (list.length ? '' : ' off') + '">' + (list.length ? '연결됨 ' + list.length : '없음') + '</span></div>' +
+      (list.length ? '<div class="keys">' + list.map(function (k) {
+        return '<span class="keypill' + (active && active.id === k.id ? ' on' : '') + '">' +
+          (active && active.id === k.id ? '<span class="use">사용</span>' : '') +
+          J.esc(J.maskKey(k.key)) +
+          '<button class="x" data-keyuse="' + svc + '|' + k.id + '" aria-label="이 키 사용" title="이 키 사용">✓</button>' +
+          '<button class="x" data-keydel="' + svc + '|' + k.id + '" aria-label="삭제" title="삭제">✕</button></span>';
+      }).join('') + '</div>' : '') +
+      '<div class="kl"><input type="text" data-keyin="' + svc + '" placeholder="' + J.esc(info.hint) + '" autocomplete="off" spellcheck="false" aria-label="' + info.label + ' 열쇠">' +
+      '<button class="btn soft sm" data-keysave="' + svc + '">저장</button></div>' +
+      '<div class="row" style="margin-top:8px;gap:8px">' +
+      (list.length ? '<button class="mini-btn" style="border:1px solid var(--line)" data-keytest="' + svc + '">연결 확인</button>' : '') +
+      (info.keyPage ? '<a class="mini-btn" style="border:1px solid var(--line)" href="' + info.keyPage + '" target="_blank" rel="noopener">키 발급 페이지 ↗</a>' : '') +
+      '</div>' +
+      '</div>';
+  }
+
+  function render() {
+    var host = $('set-root');
+    if (!host) return;
+    var st = J.ST.settings;
+    var anyKey = J.hasAnyKey();
+    host.innerHTML =
+      /* 시작 */
+      '<div class="set-group">' +
+        '<h4>시작</h4>' +
+        '<div class="set-row"><div class="si">⚡</div><div class="stx"><b>완전 자동</b><span>버튼 한 번이면 4단계·토론·앱 제작까지 알아서 완주합니다</span></div>' +
+        '<div class="sx"><button class="switch' + on(st.auto) + '" id="sw-auto" role="switch" aria-checked="' + checked(st.auto) + '"></button></div></div>' +
+        '<div class="set-row"><div class="si">💎</div><div class="stx"><b>유료 1개만 쓰기</b><span>' + (st.mode === 'paid' ? '지금: ' + ({ claude: '클로드', chatgpt: '챗GPT', gemini: '제미나이' }[st.paidAI]) + '만 유료' : '지금: 완전 무료 조합') + '</span></div>' +
+        '<div class="sx"><button class="btn ghost sm" id="btn-paid">바꾸기</button></div></div>' +
+        '<div class="set-row"><div class="si">' + (anyKey ? '🔗' : '🧪') + '</div><div class="stx"><b>' + (anyKey ? '연결됨' : '체험 모드') + '</b><span>' + (anyKey ? J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ') : '열쇠 없이도 화면과 흐름을 모두 써볼 수 있습니다') + '</span></div>' +
+        (anyKey ? '<div class="sx"><span class="pill ok">정상</span></div>' : '<div class="sx"><button class="btn soft sm" id="btn-gokeys">열쇠 넣기</button></div>') + '</div>' +
+        '<div class="set-row"><div class="si">✨</div><div class="stx"><b>무료 모델 자동 세팅</b><span>무료 모델·기본 모델을 한 번에 맞춥니다</span></div>' +
+        '<div class="sx"><button class="btn soft sm" id="btn-free">⚡ 자동</button></div></div>' +
+      '</div>' +
+
+      /* 열쇠 */
+      '<div class="set-group" id="keys-group">' +
+        '<h4>열쇠 보관함 · 한 번만</h4>' +
+        ['gemini', 'openrouter', 'openai', 'anthropic'].map(keyCard).join('') +
+        '<div class="keycard" data-svc="local">' +
+          '<div class="kh"><span class="em">🖥️</span><div class="grow"><b>내 서버 · Hermes/Ollama</b><span>' + J.esc(J.SERVICES.local.hint) + '</span></div>' +
+          '<span class="ok' + (st.local.base ? '' : ' off') + '">' + (st.local.base ? '연결됨' : '없음') + '</span></div>' +
+          '<div class="kl"><input type="url" id="local-base" value="' + J.esc(st.local.base || '') + '" placeholder="http://192.168.0.10:8000/v1" autocomplete="off" spellcheck="false" aria-label="내 서버 주소">' +
+          '<button class="btn soft sm" id="local-save">저장</button></div>' +
+          '<div class="kl" style="margin-top:8px"><input type="text" id="local-model" value="' + J.esc(st.local.model || '') + '" placeholder="모델 이름 (예: hermes3)" autocomplete="off" spellcheck="false" aria-label="모델 이름">' +
+          '<button class="btn ghost sm" id="local-test">확인</button></div>' +
+        '</div>' +
+      '</div>' +
+
+      /* 화면 */
+      '<div class="set-group">' +
+        '<h4>화면</h4>' +
+        '<div class="set-row"><div class="si">🌗</div><div class="stx"><b>화면 모드</b><span>눈이 편한 웜 화이트 / 다크</span></div>' +
+        '<div class="sx"><select id="sel-theme" style="min-height:40px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);padding:0 8px;font-size:var(--fs-sm)">' +
+        ['auto', 'light', 'dark'].map(function (t) {
+          return '<option value="' + t + '"' + (st.theme === t ? ' selected' : '') + '>' + ({ auto: '자동', light: '라이트', dark: '다크' }[t]) + '</option>';
+        }).join('') + '</select></div></div>' +
+        '<div class="set-row"><div class="si">🔠</div><div class="stx"><b>글자 크기</b><span>기본 16px · 크게 18px</span></div>' +
+        '<div class="sx"><select id="sel-font" style="min-height:40px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);padding:0 8px;font-size:var(--fs-sm)">' +
+        [['small', '조금 작게'], ['normal', '보통 16px'], ['large', '크게 18px']].map(function (t) {
+          return '<option value="' + t[0] + '"' + (st.font === t[0] ? ' selected' : '') + '>' + t[1] + '</option>';
+        }).join('') + '</select></div></div>' +
+        '<div class="set-row"><div class="si">💬</div><div class="stx"><b>카톡 하늘색 배경</b><span>AI TALK 대화방을 익숙한 색으로</span></div>' +
+        '<div class="sx"><button class="switch' + on(st.kakao) + '" id="sw-kakao" role="switch" aria-checked="' + checked(st.kakao) + '"></button></div></div>' +
+        '<div class="set-row"><div class="si">🔊</div><div class="stx"><b>답변 읽어주기</b><span>답이 나오면 소리로도</span></div>' +
+        '<div class="sx"><button class="switch' + on(st.speak) + '" id="sw-speak" role="switch" aria-checked="' + checked(st.speak) + '"></button></div></div>' +
+      '</div>' +
+
+      /* 도구 */
+      '<div class="set-group">' +
+        '<h4>도구</h4>' +
+        '<div class="set-row"><div class="si">📋</div><div class="stx"><b>복붙 프롬프트 10종</b><span>조사·초안·검수·최종에 바로 쓰는 문장</span></div>' +
+        '<div class="sx"><button class="btn ghost sm" id="btn-prompts">열기</button></div></div>' +
+        '<div class="set-row"><div class="si">🧠</div><div class="stx"><b>기억 알람</b><span>챙길 일을 모아 둡니다</span></div>' +
+        '<div class="sx"><button class="btn ghost sm" id="btn-mem">보기</button></div></div>' +
+        '<div class="set-row"><div class="si">🧹</div><div class="stx"><b>기록 비우기</b><span>대화·결과·대화방을 모두 지웁니다</span></div>' +
+        '<div class="sx"><button class="btn ghost sm" id="btn-clear" style="color:var(--danger)">비우기</button></div></div>' +
+      '</div>' +
+
+      /* 정보 */
+      '<div class="set-group">' +
+        '<h4>앱</h4>' +
+        '<div class="set-row"><div class="si">📱</div><div class="stx"><b>안드로이드 앱</b><span>APK로 설치하면 카메라·음성·공유가 바로 됩니다</span></div>' +
+        '<div class="sx"><a class="btn soft sm" href="' + J.APK_FILE + '" download>APK</a></div></div>' +
+        '<div class="set-row"><div class="si">🌐</div><div class="stx"><b>웹 주소</b><span>' + J.LIVE_URL + '</span></div>' +
+        '<div class="sx"><button class="btn ghost sm" id="btn-copyurl">복사</button></div></div>' +
+        '<div class="set-row"><div class="si">ℹ️</div><div class="stx"><b>JARVIS ONE</b><span>v' + J.VERSION + ' · 자비스 + 드림팀 + AI TALK</span></div></div>' +
+      '</div>';
+
+    bind();
+  }
+  S.render = function () { render(); if (J.app && J.app.refreshState) J.app.refreshState(); };
+
+  function bind() {
+    var host = $('set-root');
+    var st = J.ST.settings;
+
+    host.querySelector('#sw-auto').addEventListener('click', function () {
+      st.auto = !st.auto; J.saveSettings();
+      this.classList.toggle('on', st.auto); this.setAttribute('aria-checked', checked(st.auto));
+      $('dt-auto-pill') && ($('dt-auto-pill').textContent = st.auto ? '⚡ 자동 완주' : '👆 단계마다 확인');
+      J.toast(st.auto ? '완전 자동 — 알아서 완주합니다' : '단계마다 확인합니다');
+    });
+    host.querySelector('#btn-paid').addEventListener('click', paidSheet);
+    var gokeys = host.querySelector('#btn-gokeys');
+    if (gokeys) gokeys.addEventListener('click', function () {
+      var g = host.querySelector('#keys-group');
+      if (g) g.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var inp = host.querySelector('[data-keyin="gemini"]');
+      if (inp) setTimeout(function () { inp.focus(); }, 350);
+    });
+    host.querySelector('#btn-free').addEventListener('click', freeSetup);
+
+    // 열쇠 저장
+    host.querySelectorAll('[data-keysave]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var svc = b.dataset.keysave;
+        var inp = host.querySelector('[data-keyin="' + svc + '"]');
+        var key = (inp.value || '').trim();
+        if (!key) { J.toast('열쇠를 붙여넣어 주세요'); inp.focus(); return; }
+        var detected = J.serviceOfKey(key);
+        if (detected && detected !== svc) {
+          J.sheet({
+            title: '열쇠 종류가 다릅니다',
+            body: '<p class="small" style="line-height:1.7">붙여넣은 열쇠는 <b>' + J.SERVICES[detected].label + '</b> 열쇠로 보입니다.<br>' +
+              '지금은 <b>' + J.SERVICES[svc].label + '</b> 칸에 넣으려고 하셨습니다.</p>' +
+              '<div class="row mt16"><button class="btn primary grow" id="km-right">' + J.SERVICES[detected].label + ' 칸에 저장</button>' +
+              '<button class="btn ghost" id="km-anyway">그대로 저장</button></div>' +
+              '<p class="xs muted mt8">한 번만 맞게 넣으면 이후에는 자동으로 연결됩니다.</p>',
+            onMount: function (sheet) {
+              sheet.querySelector('#km-right').addEventListener('click', function () {
+                J.addKey(detected, key);
+                J.closeSheet();
+                render();
+                J.toast(J.SERVICES[detected].label + ' 연결 완료');
+              });
+              sheet.querySelector('#km-anyway').addEventListener('click', function () {
+                J.addKey(svc, key);
+                J.closeSheet(); render();
+                J.toast('저장했습니다');
+              });
+            }
+          });
+          return;
+        }
+        J.addKey(svc, key);
+        J.toast(J.SERVICES[svc].label + ' 열쇠를 저장했습니다');
+        render();
+      });
+    });
+    host.querySelectorAll('[data-keyin]').forEach(function (inp) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          var b = host.querySelector('[data-keysave="' + inp.dataset.keyin + '"]');
+          if (b) b.click();
+        }
+      });
+    });
+    host.querySelectorAll('[data-keydel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var p = b.dataset.keydel.split('|');
+        J.removeKey(p[0], p[1]);
+        render();
+        J.toast('지웠습니다');
+      });
+    });
+    host.querySelectorAll('[data-keyuse]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var p = b.dataset.keyuse.split('|');
+        J.setActiveKey(p[0], p[1]);
+        render();
+        J.toast('이 열쇠를 씁니다');
+      });
+    });
+    host.querySelectorAll('[data-keytest]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        var svc = b.dataset.keytest;
+        var old = b.textContent;
+        b.textContent = '확인 중…';
+        try {
+          var r = await J.ai.test(svc);
+          J.toast('연결 정상 · ' + r.ms + 'ms · ' + r.model);
+        } catch (e) {
+          J.toast(J.aiFriendly(e));
+        } finally { b.textContent = old; }
+      });
+    });
+
+    host.querySelector('#local-save').addEventListener('click', function () {
+      st.local.base = host.querySelector('#local-base').value.trim();
+      st.local.model = host.querySelector('#local-model').value.trim() || 'hermes3';
+      J.saveSettings();
+      J.toast('내 서버 주소를 저장했습니다');
+      render();
+    });
+    host.querySelector('#local-test').addEventListener('click', async function () {
+      var b = this; var old = b.textContent; b.textContent = '확인 중…';
+      try {
+        st.local.base = host.querySelector('#local-base').value.trim();
+        var r = await J.ai.test('local');
+        J.toast('연결 정상 · ' + r.ms + 'ms');
+      } catch (e) { J.toast(J.aiFriendly(e)); }
+      finally { b.textContent = old; }
+    });
+
+    host.querySelector('#sel-theme').addEventListener('change', function () {
+      st.theme = this.value;
+      J.saveSettings();
+      if (J.app) J.app.applyTheme();
+    });
+    host.querySelector('#sel-font').addEventListener('change', function () {
+      st.font = this.value;
+      J.saveSettings();
+      if (J.app) J.app.applyFont();
+    });
+    host.querySelector('#sw-kakao').addEventListener('click', function () {
+      st.kakao = !st.kakao; J.saveSettings();
+      this.classList.toggle('on', st.kakao); this.setAttribute('aria-checked', checked(st.kakao));
+      var rv = $('talk-roomview');
+      if (rv) rv.classList.toggle('kakao', st.kakao);
+    });
+    host.querySelector('#sw-speak').addEventListener('click', function () {
+      st.speak = !st.speak; J.saveSettings();
+      this.classList.toggle('on', st.speak); this.setAttribute('aria-checked', checked(st.speak));
+      J.toast(st.speak ? '답변을 읽어 드립니다' : '읽어주기를 껐습니다');
+    });
+    host.querySelector('#btn-prompts').addEventListener('click', function () { S.showPrompts(); });
+    host.querySelector('#btn-mem').addEventListener('click', function () { J.library.memorySheet(); });
+    host.querySelector('#btn-clear').addEventListener('click', function () {
+      J.sheet({
+        title: '기록을 비울까요?',
+        body: '<p class="small">대화 · 드림팀 결과 · AI TALK 대화방이 모두 지워집니다. 열쇠는 그대로 남습니다.</p>' +
+          '<div class="row mt16"><button class="btn primary grow" id="cl-yes" style="background:var(--danger)">비우기</button><button class="btn ghost" id="cl-no">취소</button></div>',
+        onMount: function (sheet) {
+          sheet.querySelector('#cl-no').addEventListener('click', J.closeSheet);
+          sheet.querySelector('#cl-yes').addEventListener('click', function () {
+            J.ST.chat = { currentId: '', sessions: [] };
+            J.ST.history = [];
+            J.ST.rooms = [];
+            J.ST.reminders = [];
+            J.saveAll();
+            J.closeSheet();
+            if (J.app) { J.app.go('studio'); }
+            J.studio.render();
+            J.talk.renderList();
+            J.library.render();
+            J.toast('모두 지웠습니다');
+          });
+        }
+      });
+    });
+    host.querySelector('#btn-copyurl').addEventListener('click', function () { J.copy(J.LIVE_URL); });
+  }
+
+  function paidSheet() {
+    var st = J.ST.settings;
+    var options = [
+      { id: 'free', emoji: '🆓', title: '완전 무료 조합', sub: '제미나이 무료 + OpenRouter 무료 모델' },
+      { id: 'claude', emoji: '✳️', title: '클로드만 유료', sub: '글쓰기·기획 비중이 크면' },
+      { id: 'chatgpt', emoji: '🎨', title: '챗GPT만 유료', sub: '이미지·검수 비중이 크면' },
+      { id: 'gemini', emoji: '✨', title: '제미나이만 유료', sub: '영상·검색 비중이 크면' }
+    ];
+    J.sheet({
+      title: '결제는 한 개만',
+      body: options.map(function (o) {
+        var sel = (o.id === 'free' && st.mode === 'free') || (st.mode === 'paid' && st.paidAI === o.id);
+        return '<button class="set-row" style="width:100%;text-align:left;border-top:1px solid var(--line)" data-paidopt="' + o.id + '">' +
+          '<div class="si">' + o.emoji + '</div><div class="stx"><b>' + o.title + '</b><span>' + o.sub + '</span></div>' +
+          '<div class="sx">' + (sel ? '<span class="pill ok">선택됨</span>' : '') + '</div></button>';
+      }).join('') + '<p class="xs muted mt12">한 개만 결제해도 나머지는 무료 구간으로 이어서 씁니다.</p>',
+      onMount: function (sheet) {
+        sheet.querySelectorAll('[data-paidopt]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var id = b.dataset.paidopt;
+            if (id === 'free') { st.mode = 'free'; }
+            else { st.mode = 'paid'; st.paidAI = id; }
+            J.saveSettings();
+            J.closeSheet();
+            render();
+            if (J.dreamteam) {
+              J.dreamteam.mode = st.mode;
+              J.dreamteam.paid = st.paidAI;
+            }
+            J.toast(id === 'free' ? '완전 무료 조합으로 바꿨습니다' : '유료 1개로 바꿨습니다 — 나머지는 무료로 이어집니다');
+          });
+        });
+      }
+    });
+  }
+
+  function freeSetup() {
+    var st = J.ST.settings;
+    st.mode = 'free';
+    st.auto = true;
+    st.models.gemini = { fast: 'gemini-2.5-flash', strong: 'gemini-2.5-pro' };
+    st.models.openrouter = { fast: (J.DT.FREE_MODELS[2] || 'google/gemma-4-31b-it:free'), strong: (J.DT.FREE_MODELS[1] || 'nvidia/nemotron-3-ultra-550b-a55b:free') };
+    st.models.openai = { fast: 'gpt-5-mini', strong: 'gpt-5.2' };
+    st.models.anthropic = { fast: 'claude-haiku-4.5', strong: 'claude-sonnet-5' };
+    J.saveSettings();
+    render();
+    if (!J.hasKey('gemini') && !J.hasKey('openrouter')) {
+      J.sheet({
+        title: '무료로 시작하려면',
+        body: '<p class="small" style="line-height:1.7">무료 모델은 <b>제미나이</b> 또는 <b>OpenRouter</b> 열쇠 하나만 있으면 됩니다. 둘 다 카드 등록 없이 무료로 발급됩니다.</p>' +
+          '<div class="mt16"><a class="btn primary block" href="' + J.SERVICES.gemini.keyPage + '" target="_blank" rel="noopener">✨ 제미나이 무료 키 받기</a></div>' +
+          '<div class="mt8"><a class="btn ghost block" href="' + J.SERVICES.openrouter.keyPage + '" target="_blank" rel="noopener">🌐 OpenRouter 무료 키 받기</a></div>' +
+          '<p class="xs muted mt12">받은 키를 위 열쇠 칸에 붙여넣고 저장만 누르면 끝입니다.</p>',
+        onMount: function (sheet) {
+          sheet.querySelectorAll('a.btn').forEach(function (a) {
+            a.addEventListener('click', function (e) {
+              if (root.AndroidBridge && root.AndroidBridge.openExternal) {
+                e.preventDefault();
+                root.AndroidBridge.openExternal(a.href);
+              }
+            });
+          });
+        }
+      });
+    } else {
+      J.toast('무료 모델로 세팅했습니다 — 이제 자동으로 완주합니다');
+    }
+  }
+
+  S.showPrompts = function () {
+    var list = J.DT.PROMPTS || [];
+    J.sheet({
+      title: '복붙 프롬프트 10종',
+      body: list.map(function (p, i) {
+        return '<div class="prompt-item">' +
+          '<div class="ph"><span class="badge">' + J.esc(p.badge) + '</span><b>' + J.esc(p.title) + '</b></div>' +
+          '<p>' + J.esc(p.when) + '</p>' +
+          '<pre>' + J.esc(p.body) + '</pre>' +
+          '<div class="pr"><button class="mini-btn" style="border:1px solid var(--line)" data-pcopy="' + i + '">복사</button>' +
+          '<button class="mini-btn" style="border:1px solid var(--line)" data-psend="' + i + '">스튜디오에서 쓰기</button></div>' +
+          '</div>';
+      }).join(''),
+      onMount: function (sheet) {
+        sheet.querySelectorAll('[data-pcopy]').forEach(function (b) {
+          b.addEventListener('click', function () { J.copy(list[+b.dataset.pcopy].body); });
+        });
+        sheet.querySelectorAll('[data-psend]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var p = list[+b.dataset.psend];
+            J.closeSheet();
+            J.app.go('studio');
+            var ta = $('st-input');
+            ta.value = p.body;
+            ta.dispatchEvent(new Event('input'));
+          });
+        });
+      }
+    });
+  };
+
+  S.init = function () { S.render(); };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = S;
+})(typeof window !== 'undefined' ? window : globalThis);

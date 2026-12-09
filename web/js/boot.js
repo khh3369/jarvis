@@ -1,0 +1,204 @@
+/* =========================================================
+   JARVIS ONE — 부팅 · 화면 전환 · 테마
+   ========================================================= */
+(function (root) {
+  'use strict';
+  var J = root.J;
+  var doc = root.document;
+  function $(id) { return doc.getElementById(id); }
+
+  var TABS = ['studio', 'dreamteam', 'talk', 'library', 'settings'];
+  var app = J.app = { tab: 'studio' };
+
+  app.refreshState = function () {
+    var stt = $('brand-state');
+    if (!stt) return;
+    if (J.hasAnyKey()) {
+      stt.textContent = (J.ST.settings.mode === 'paid' ? '유료 1개 · ' : '무료 조합 · ') + J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ');
+    } else {
+      stt.textContent = '체험 모드 · 열쇠 없이 사용 중';
+    }
+  };
+
+  app.applyTheme = function () {
+    var t = J.ST.settings.theme || 'auto';
+    var dark = t === 'dark' || (t === 'auto' && root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches);
+    doc.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var meta = doc.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#0E1012' : '#F7F7F5');
+    try { if (root.AndroidBridge && root.AndroidBridge.setTheme) root.AndroidBridge.setTheme(dark); } catch (e) {}
+  };
+
+  app.applyFont = function () {
+    doc.documentElement.setAttribute('data-font', J.ST.settings.font || 'normal');
+  };
+
+  app.go = function (tab, opts) {
+    if (TABS.indexOf(tab) === -1) tab = 'studio';
+    app.tab = tab;
+    TABS.forEach(function (t) {
+      var el = $('screen-' + t);
+      if (el) el.hidden = t !== tab;
+    });
+    app.paintTab(tab);
+    if (tab === 'library' && J.library) J.library.render();
+    if (tab === 'settings' && J.settings) J.settings.render();
+    if (tab === 'talk' && J.talk && J.talk.view === 'list') J.talk.renderList();
+    if (tab === 'studio' && J.studio) J.studio.render();
+    if (!opts || !opts.keepScroll) root.scrollTo({ top: 0, behavior: 'instant' in root ? 'instant' : 'auto' });
+    try { history.replaceState(null, '', '#' + tab); } catch (e) {}
+  };
+
+  app.paintTab = function (tab) {
+    doc.querySelectorAll('#tabbar .tabbtn').forEach(function (b) {
+      var on = b.dataset.tab === tab;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+  };
+
+  app.paintBadge = function () {
+    var n = J.talk ? J.talk.totalUnread() : 0;
+    var tb = doc.querySelector('#tabbar [data-tab="talk"]');
+    if (!tb) return;
+    var b = tb.querySelector('.badge');
+    if (n > 0) {
+      if (!b) { b = doc.createElement('span'); b.className = 'badge'; tb.appendChild(b); }
+      b.textContent = n > 99 ? '99+' : String(n);
+    } else if (b) b.remove();
+  };
+
+  app.toast = J.toast;
+
+  /* 첫 화면 안내 */
+  function firstRun() {
+    if (J.ST.settings.seenIntro) return;
+    J.ST.settings.seenIntro = true;
+    J.saveSettings();
+    J.sheet({
+      title: '이렇게 쓰면 됩니다',
+      body: '<div style="padding:4px 0 8px">' +
+        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">✍️</span><div><b>한 줄만 쓰세요</b><p class="small muted" style="margin-top:2px">“유튜브 요약해서 블로그 글로”처럼 편하게. 앱이 알맞은 방식을 고릅니다.</p></div></div>' +
+        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">⚡</span><div><b>버튼 한 번이면 끝</b><p class="small muted" style="margin-top:2px">4단계 완주 · AI 토론 · 앱 제작까지 손 대지 않아도 진행됩니다.</p></div></div>' +
+        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">🔑</span><div><b>열쇠는 한 번만</b><p class="small muted" style="margin-top:2px">지금은 체험 모드입니다. 무료 열쇠를 넣으면 실제 AI가 답합니다.</p></div></div>' +
+        '</div>' +
+        '<button class="btn primary block mt8" id="intro-go">시작하기</button>' +
+        '<p class="xs muted center" style="margin-top:8px">설정에서 언제든 바꿀 수 있습니다</p>',
+      onMount: function (sheet) {
+        sheet.querySelector('#intro-go').addEventListener('click', function () { J.closeSheet(); });
+      }
+    });
+  }
+
+  /* 체험 모드 안내 카드 (스튜디오 첫 화면) */
+  function demoCard() {
+    var host = $('st-empty');
+    if (!host || host.querySelector('#demo-card')) return;
+    if (J.hasAnyKey()) return;
+    var card = doc.createElement('div');
+    card.id = 'demo-card';
+    card.className = 'card';
+    card.style.marginTop = '18px';
+    card.innerHTML = '<div class="row" style="gap:10px;align-items:flex-start">' +
+      '<span style="font-size:20px">🧪</span><div class="grow"><div class="card-title">지금은 체험 모드</div>' +
+      '<div class="card-sub">화면과 흐름은 그대로 써볼 수 있습니다. 무료 열쇠 하나만 넣으면 실제 AI가 답합니다.</div></div></div>' +
+      '<div class="row mt12"><button class="btn soft sm grow" id="dc-keys">무료 열쇠 넣기</button>' +
+      '<button class="btn ghost sm" id="dc-later">나중에</button></div>';
+    host.insertBefore(card, host.firstChild);
+    card.querySelector('#dc-keys').addEventListener('click', function () { app.go('settings'); });
+    card.querySelector('#dc-later').addEventListener('click', function () { card.remove(); });
+  }
+  app.demoCard = demoCard;
+
+  app.init = function () {
+    app.applyTheme();
+    app.applyFont();
+    if (root.matchMedia) {
+      var mq = root.matchMedia('(prefers-color-scheme: dark)');
+      var onChange = function () { if (J.ST.settings.theme === 'auto') app.applyTheme(); };
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+      else if (mq.addListener) mq.addListener(onChange);
+    }
+
+    doc.querySelectorAll('#tabbar .tabbtn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.dataset.tab === 'talk' && J.talk && J.talk.view === 'room' && app.tab === 'talk') {
+          J.talk.closeRoom();
+        }
+        app.go(b.dataset.tab);
+      });
+    });
+    $('btn-theme').addEventListener('click', function () {
+      var cur = doc.documentElement.getAttribute('data-theme');
+      J.ST.settings.theme = cur === 'dark' ? 'light' : 'dark';
+      J.saveSettings();
+      app.applyTheme();
+      if (J.settings) J.settings.render();
+      J.toast(cur === 'dark' ? '라이트 모드' : '다크 모드');
+    });
+    $('btn-memory').addEventListener('click', function () { J.library.memorySheet(); });
+
+    // 스크롤 그림자
+    var onScroll = function () {
+      $('topbar').classList.toggle('scrolled', root.scrollY > 6);
+    };
+    root.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    // 모듈 초기화
+    J.studio.init();
+    J.dreamteam.init();
+    J.talk.init();
+    J.library.init();
+    J.settings.init();
+
+    // 상태 표시
+    app.refreshState();
+    app.paintBadge();
+    demoCard();
+
+    // 첫 진입 탭
+    var h = (location.hash || '').replace('#', '');
+    app.go(TABS.indexOf(h) !== -1 ? h : 'studio', { keepScroll: true });
+    firstRun();
+
+    // 서비스 워커 (앱 안에서는 캐시가 업데이트를 가리지 않게 건너뜀)
+    var isApp = /JarvisOneApp\/|JarvisApp\//.test(navigator.userAgent || '');
+    if (!isApp && 'serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+
+    // 안드로이드 뒤로 가기
+    root.__jvBack = function () {
+      if (J._sheet) { J.closeSheet(); return 1; }
+      if (J.talk && J.talk.view === 'room') { J.talk.closeRoom(); return 1; }
+      if (app.tab !== 'studio') { app.go('studio'); return 1; }
+      return 0;
+    };
+
+    // 앱에서 온 공유 내용
+    if (root.AndroidBridge && root.AndroidBridge.getPendingShare) {
+      try {
+        var raw = root.AndroidBridge.getPendingShare();
+        if (raw && raw !== 'null' && raw !== '') root.__jvShare(raw);
+      } catch (e) {}
+    }
+
+    // 외부 링크는 앱에서 브라우저로
+    doc.addEventListener('click', function (e) {
+      var a = e.target.closest('a[href^="http"]');
+      if (!a) return;
+      if (root.AndroidBridge && root.AndroidBridge.openExternal) {
+        e.preventDefault();
+        root.AndroidBridge.openExternal(a.href);
+      }
+    });
+  };
+
+  doc.addEventListener('DOMContentLoaded', function () {
+    J.load();
+    app.init();
+  });
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = app;
+})(typeof window !== 'undefined' ? window : globalThis);
