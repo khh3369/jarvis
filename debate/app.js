@@ -8341,6 +8341,7 @@
     const box = $('#strip-emoji');
     S.stripEmoji = !!(box && box.checked);
     saveSettings();
+    paintSwitchStates();
     refreshBubbles();
     toast(S.stripEmoji ? '🧹 이모티콘을 빼고 보여 드려요' : '이모티콘을 그대로 보여 드려요');
   }
@@ -8352,6 +8353,7 @@
     if (strip) {
       strip.checked = !!S.stripEmoji;
       strip.addEventListener('change', applyEmojiOption);
+      paintSwitchStates();
     }
     if ($('#think-body')) {
       $('#think-body').addEventListener('click', function (e) {
