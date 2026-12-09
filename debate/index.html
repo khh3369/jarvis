@@ -16,7 +16,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.3.0.2">
+<link rel="stylesheet" href="app.css?v=1.3.1.1">
 </head>
 <body>
 
@@ -50,14 +50,14 @@
       </div>
     </div>
     <div class="appbar-actions">
-      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.3.0)">v1.3.0</button>
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.3.1)">v1.3.1</button>
       <button class="icon-btn fs-btn" id="btn-font" type="button" aria-label="글자 크기: 보통 16px" title="글자 크기 바꾸기"><span aria-hidden="true">가</span></button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
         <svg viewBox="0 0 24 24" class="ico-moon" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
         <svg viewBox="0 0 24 24" class="ico-auto" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12.5" rx="2.5"/><path d="M8.5 20.5h7M12 17v3.5"/><path d="M8 12.2l2.4-4 2.3 3.2 1.6-2 1.7 2.8z" class="fill"/></svg>
       </button>
-      <button class="icon-btn" id="btn-history" type="button" aria-label="지난 대화 기록" title="지난 대화 기록">
+      <button class="icon-btn" id="btn-history" type="button" aria-label="대화목록" title="대화목록">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 12a8.4 8.4 0 1 0 2.6-6.1"/><path d="M3.4 4.6v4.2h4.2"/><path d="M12 8.1V12l2.8 1.8"/></svg>
         <span class="dot" id="history-dot" hidden></span>
       </button>
@@ -70,7 +70,7 @@
     <button type="button" class="tabbtn" role="tab" data-tab="ais" aria-selected="false"><span class="tb-ico" aria-hidden="true">🤖</span>참여 AI<span class="tb-badge" id="tab-ai-count">4</span></button>
     <button type="button" class="tabbtn" role="tab" data-tab="conn" aria-selected="false"><span class="tb-ico" aria-hidden="true">🔌</span>연결</button>
     <button type="button" class="tabbtn" role="tab" data-tab="tools" aria-selected="false"><span class="tb-ico" aria-hidden="true">🛠️</span>도구</button>
-    <button type="button" class="tabbtn" role="tab" data-tab="history" aria-selected="false"><span class="tb-ico" aria-hidden="true">📜</span>기록<span class="tb-badge" id="tab-hist-count" hidden>0</span></button>
+    <button type="button" class="tabbtn" role="tab" data-tab="history" aria-selected="false"><span class="tb-ico" aria-hidden="true">💬</span>대화목록<span class="tb-badge" id="tab-hist-count" hidden>0</span></button>
   </nav>
   </div>
 
@@ -86,7 +86,7 @@
       <section class="hero-mini">
         <p class="hero-kicker"><span class="live-dot"></span> MULTI-AI COUNCIL · 🏢 계열사 구조</p>
         <h2>여러 계열사의 AI가 각자 답하고, <em>하나로 합칩니다.</em></h2>
-        <p class="hero-desc">1단계 독립 제안 → 2단계 상호 비평 → 3단계 통합. 상위 대표 AI가 산하 자회사 AI를 지휘·취합하고, <b>신규 AI</b>는 OpenRouter에서 자동으로 찾아 초대합니다.</p>
+        <p class="hero-desc">AI들이 <b>각자 아이디어를 내고 → 서로 다듬고 → 하나로 정리</b>해요. 마지막에는 쓸 수 있는 <b>앱까지</b> 만들어 줍니다.</p>
       </section>
 
       <!-- ⚡ v1.2.9 — 오픈클로식 원스톱 자동 실행 · v1.3.0 시뮬레이션까지 -->
@@ -236,11 +236,11 @@
         </header>
 
         <div class="flow" id="flow-strip" aria-hidden="true">
-          <div class="flow-step"><b>1</b><span>독립 제안</span></div>
+          <div class="flow-step"><b>1</b><span>아이디어</span></div>
           <i>→</i>
-          <div class="flow-step"><b>2</b><span>상호 비평</span></div>
+          <div class="flow-step"><b>2</b><span>서로 다듬기</span></div>
           <i>→</i>
-          <div class="flow-step"><b>3</b><span>통합 결과</span></div>
+          <div class="flow-step"><b>3</b><span>최종 정리</span></div>
         </div>
 
         <p class="field-label">비평 라운드</p>
@@ -530,7 +530,7 @@
           <h3>앱 버전 · 업데이트</h3>
         </header>
         <div class="version-line">
-          <b>AI TALK <span class="ver-mono">v1.3.0</span></b>
+          <b>AI TALK <span class="ver-mono">v1.3.1</span></b>
           <span id="ver-channel">웹앱</span>
         </div>
         <div class="tool-actions">
@@ -540,28 +540,26 @@
       </section>
     </section>
 
-    <!-- ---------- 탭 5 · 기록 ---------- -->
-    <section class="tab-pane" id="pane-history" role="tabpanel" aria-label="기록" hidden>
-      <!-- 📌 v1.2.8 — 챙길 안건 기억함 -->
-      <section class="card" id="memory-card">
-        <header class="card-head">
-          <span class="card-ico" aria-hidden="true">📌</span>
-          <h3>챙길 안건 기억함</h3>
-          <span class="card-hint" id="memory-count">0개</span>
-        </header>
-        <p class="pane-desc">대화나 이어서 대화하다 나온 <b>미결 안건·다음 아이디어</b>를 자동으로 기억해 두고, 새 대화를 열 때 알람처럼 다시 꺼내 드립니다.</p>
-        <div class="mem-inline" id="memory-inline"></div>
-        <button type="button" class="btn ghost sm" id="btn-open-memory">📌 기억함 열기 · 직접 추가하기</button>
+    <!-- ---------- 탭 5 · 💬 대화목록 (v1.3.1 카톡 스타일) ---------- -->
+    <section class="tab-pane pane-roomlist" id="pane-history" role="tabpanel" aria-label="대화목록" hidden>
+      <!-- 📌 챙길 안건 — 목록을 가리지 않는 한 줄 슬림 바 -->
+      <section class="mem-slim" id="memory-card">
+        <button type="button" class="mem-slim-btn" id="btn-open-memory" aria-label="챙길 안건 기억함 열기">
+          <span class="mem-slim-ico" aria-hidden="true">📌</span>
+          <span class="mem-slim-text">
+            <b>챙길 안건 <span id="memory-count">0개</span></b>
+            <span class="mem-slim-sub" id="memory-inline">아직 챙길 안건이 없어요</span>
+          </span>
+          <span class="mem-slim-more" aria-hidden="true">보기 ›</span>
+        </button>
       </section>
-      <section class="card">
-        <header class="card-head">
-          <span class="card-ico" aria-hidden="true">📜</span>
-          <h3>지난 대화</h3>
-          <span class="card-hint" id="hist-count">0개</span>
-        </header>
-        <p class="pane-desc">항목을 누르면 그때의 제안 · 비평 · 내 의견 · 최종 결론이 그대로 열리고, <b>🚀 바로 실행</b> · <b>🛠️ 설계안 복사</b> · <b>결과 복사</b>도 다시 할 수 있습니다.</p>
-        <div class="hist-inline" id="history-list"></div>
-      </section>
+
+      <header class="roomlist-head">
+        <h3>💬 대화목록 <span class="roomlist-count" id="hist-count">0개</span></h3>
+        <button type="button" class="btn primary sm room-new" id="btn-new-room">➕ 새 대화방</button>
+      </header>
+      <p class="roomlist-hint">방을 누르면 그 대화방으로 들어가 이전 말풍선·결론·코드를 보며 <b>바로 이어서</b> 대화합니다. <b>⋯</b>는 예전처럼 읽기 전용으로 봅니다.</p>
+      <div class="roomlist" id="history-list"></div>
     </section>
 
     <div class="spacer"></div>
@@ -585,6 +583,17 @@
 
     <!-- 💬 v1.3.0 — 대화방 전환 바 -->
     <div id="room-bar-slot"></div>
+
+    <!-- 🧠 v1.3.1 — 생각 정리 (쟁점 · 결론 · 미정) -->
+    <details class="think-board" id="think-board" hidden>
+      <summary class="tb-summary">
+        <span class="tb-ico" aria-hidden="true">🧠</span>
+        <b>생각 정리</b>
+        <span class="tb-sub" id="think-sub">쟁점 · 결론 · 미정</span>
+        <span class="tb-caret" aria-hidden="true">▾</span>
+      </summary>
+      <div class="tb-body" id="think-body"></div>
+    </details>
 
     <div class="run-status" id="run-status">
       <span class="live-dot"></span>
@@ -634,10 +643,10 @@
 
     <section class="stage-section" id="stage-1">
       <div class="stage-head">
-        <span class="stage-num">1단계</span>
+        <span class="stage-num">1️⃣</span>
         <div class="stage-title">
-          <h4 id="stage-1-title">독립 제안</h4>
-          <p id="stage-1-sub">서로 보지 않고 각자 답을 만듭니다</p>
+          <h4 id="stage-1-title">아이디어 모으기</h4>
+          <p id="stage-1-sub">AI들이 각자 아이디어를 냅니다</p>
         </div>
         <button class="stage-toggle" id="btn-prop-view" type="button">요약 보기</button>
       </div>
@@ -647,10 +656,10 @@
 
     <section class="stage-section" id="stage-2" hidden>
       <div class="stage-head">
-        <span class="stage-num">2단계</span>
+        <span class="stage-num">2️⃣</span>
         <div class="stage-title">
-          <h4 id="stage-2-title">상호 비평 · 추천</h4>
-          <p id="stage-2-sub">모두의 안을 읽고 장점과 허점을 비교합니다</p>
+          <h4 id="stage-2-title">서로 다듬기</h4>
+          <p id="stage-2-sub">좋은 점은 살리고 아쉬운 점을 고칩니다</p>
         </div>
         <button class="stage-toggle" id="btn-crit-view" type="button">접어 보기</button>
       </div>
@@ -659,10 +668,10 @@
 
     <section class="stage-section" id="stage-3" hidden>
       <div class="stage-head">
-        <span class="stage-num">3단계</span>
+        <span class="stage-num">3️⃣</span>
         <div class="stage-title">
-          <h4>최종 선정 · 통합</h4>
-          <p>비교표와 통합 결과물을 완성합니다</p>
+          <h4>최종 정리</h4>
+          <p>하나로 정리해 알기 쉽게 보여 줍니다</p>
         </div>
       </div>
       <div id="result-slot"></div>
@@ -670,10 +679,10 @@
 
     <section class="stage-section code-stage" id="stage-4" hidden>
       <div class="stage-head">
-        <span class="stage-num code">4단계</span>
+        <span class="stage-num code">4️⃣</span>
         <div class="stage-title">
-          <h4>코드 설계 · 전원 검증 · 완성 · 시뮬레이션</h4>
-          <p>Claude·OpenClaw 초안 → 전원 교차 검증 → 완성 코드 → 실제 샌드박스 시뮬레이션 → 자동 수정 → 재시뮬레이션</p>
+          <h4>앱 만들기 · 자동 점검</h4>
+          <p>코드를 만들고 실제로 켜서 확인합니다</p>
         </div>
         <span class="code-status" id="code-status" hidden></span>
         <button type="button" class="btn ghost tiny code-refresh-btn" id="btn-code-refresh">🔄 새로고침 · 의견 반영</button>
@@ -744,6 +753,31 @@
 </aside>
 
 <!-- 📌 v1.2.8 — 챙길 안건 기억함 -->
+<aside class="sheet" id="sheet-appmake" aria-hidden="true" aria-label="이 코드로 앱 만들기">
+  <header class="sheet-head">
+    <h2>📱 이 코드로 앱 만들기</h2>
+    <button class="icon-btn small" id="sheet-appmake-close" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <div class="sheet-body">
+    <p class="appmake-lead">완성된 코드를 <b>내 폰에서 바로 앱처럼</b> 써 보세요. 아래에서 하나만 고르면 됩니다.</p>
+    <button type="button" class="appmake-opt primary" data-appmake="run">
+      <b>🖥️ 바로 실행하기</b><span>지금 전체화면으로 앱을 켜 봅니다</span>
+    </button>
+    <button type="button" class="appmake-opt" data-appmake="save">
+      <b>💾 앱 파일(.html)로 저장</b><span>파일로 받아 두면 언제든 다시 열 수 있어요</span>
+    </button>
+    <button type="button" class="appmake-opt" data-appmake="apk">
+      <b>📦 진짜 앱(APK)으로 만들기</b><span>설계+전체 코드를 복사해 피클에 붙여넣으면 APK로 만들어 줍니다</span>
+    </button>
+    <button type="button" class="appmake-opt plain" data-appmake="view">
+      <b>👁️ 전체 코드 보기</b><span>코드가 끝까지 다 보입니다</span>
+    </button>
+    <p class="appmake-note" id="appmake-note"></p>
+  </div>
+</aside>
+
 <aside class="sheet" id="sheet-memory" aria-hidden="true" aria-label="챙길 안건 기억함">
   <header class="sheet-head">
     <h2>📌 기억함 · 챙길 안건</h2>
@@ -831,6 +865,28 @@
   </div>
   <div class="lsp-body" id="lsp-body"></div>
 </aside>
+
+<!-- 👁️ v1.3.1 — 전체 코드 보기 (잘리지 않고 스크롤로 끝까지) -->
+<div class="modal modal-code" id="modal-code" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="code-view-title">
+  <div class="modal-card code-modal-card">
+    <header class="modal-head">
+      <h2 id="code-view-title">👁️ 전체 코드</h2>
+      <button type="button" class="icon-btn small" id="modal-code-close" aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="code-view-bar">
+      <span id="code-view-meta">0자</span>
+      <span class="cv-acts">
+        <button type="button" class="tiny-btn" data-codewatch="copy">📋 전체 코드 복사</button>
+        <button type="button" class="tiny-btn" data-codewatch="save">💾 .html 저장</button>
+      </span>
+    </div>
+    <div class="modal-body code-view-body">
+      <pre class="code-view-pre"><code id="code-view-code"></code></pre>
+    </div>
+  </div>
+</div>
 
 <!-- 💬 v1.3.0 — 새 대화방으로 옮기기 -->
 <div class="modal" id="modal-room" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-room-title">
@@ -952,7 +1008,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.3.0.2"></script>
-<script src="app.js?v=1.3.0.2"></script>
+<script src="demo.js?v=1.3.1.1"></script>
+<script src="app.js?v=1.3.1.1"></script>
 </body>
 </html>

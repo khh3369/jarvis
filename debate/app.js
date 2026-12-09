@@ -14,8 +14,8 @@
   const LS_REMINDERS = 'ai_talk_reminders_v1';
   const MAX_HISTORY = 15;
   const BATCH = 3;
-  const APP_VERSION = '1.3.0';
-  const APP_VERSION_CODE = 12;
+  const APP_VERSION = '1.3.1';
+  const APP_VERSION_CODE = 13;
   /* v1.2.9 — 🔍 역설계 도구(안드로이드 패키지 이름) */
   const TOOL_APPS = {
     appmanager: { pkg: 'io.github.muntashirakon.AppManager', label: 'AppManager' },
@@ -565,6 +565,11 @@
   let S = loadSettings();
   let D = null;
   let detailId = null;
+  /* v1.3.1 — 👁️ 전체 코드 보기에서 복사·저장할 코드 */
+  let codeViewHtml = '';
+  /* v1.3.1 — 📱 이 코드로 앱 만들기에서 다룰 코드 */
+  let appMakeHtml = '';
+  let appMakeTitle = '';
   let saveTimer = null;
   let historyTimer = null;
 
@@ -1037,7 +1042,7 @@
      v1.2.5 — ① 카테고리 가로 탭 (토론 · 참여 AI · 연결 · 도구 · 기록)
      ========================================================= */
   const TAB_ORDER = ['debate', 'ais', 'conn', 'tools', 'history'];
-  const TAB_LABEL = { debate: '대화방', ais: '참여 AI', conn: '연결', tools: '도구', history: '지난 대화' };
+  const TAB_LABEL = { debate: '대화방', ais: '참여 AI', conn: '연결', tools: '도구', history: '대화목록' };
 
   function switchTab(name, opts) {
     opts = opts || {};
@@ -1082,14 +1087,14 @@
     $('#reverse-group').hidden = !reverse;
     const t1 = $('#stage-1-title'), s1 = $('#stage-1-sub');
     const t2 = $('#stage-2-title'), s2 = $('#stage-2-sub');
-    if (t1) t1.textContent = reverse ? '1단계 · 역설계 분석' : '독립 제안';
+    if (t1) t1.textContent = reverse ? '🔍 앱 뜯어보기' : '아이디어 모오기';
     if (s1) s1.textContent = reverse
-      ? '각 AI가 대상의 구조·기능·장단점을 벤치마킹합니다'
-      : '서로 보지 않고 각자 답을 만듭니다';
-    if (t2) t2.textContent = reverse ? '2단계 · 오마주 전략 비평' : '상호 비평 · 추천';
+      ? '각 AI가 대상의 구조·기능·장단점을 살펴봅니다'
+      : 'AI들이 각자 아이디어를 냅니다';
+    if (t2) t2.textContent = reverse ? '🔍 따라 만들기 다듬기' : '서로 다듬기';
     if (s2) s2.textContent = reverse
-      ? '장점 보강·단점 제거와 오마주 전략을 서로 비판합니다'
-      : '모두의 안을 읽고 장점과 허점을 비교합니다';
+      ? '살릴 장점과 없앨 단점을 서로 의논합니다'
+      : '좋은 점은 살리고 아쉬운 점을 고칩니다';
     const auto = $('#auto-code');
     if (auto) auto.checked = !!S.codeAuto;
     const one = $('#onestop');
@@ -2448,6 +2453,8 @@
     if (key) headers.Authorization = 'Bearer ' + key;
     const body = { model: model, messages: messages, stream: false };
     if (opts.temperature != null) body.temperature = opts.temperature;
+    /* v1.3.1 — 긴 코드가 잘리지 않도록 출력 토큰을 넉넉히 */
+    if (Number(opts.maxTokens) > 0) body.max_tokens = Number(opts.maxTokens);
 
     let res;
     try {
@@ -2462,6 +2469,9 @@
       const retryAfter = Number(res.headers.get('retry-after')) || 0;
       if (res.status === 400 && body.temperature != null && /temperature|stream|unsupported/i.test(detail)) {
         return chatOnce(Object.assign({}, opts, { temperature: null }));
+      }
+      if (res.status === 400 && body.max_tokens != null && /max_tokens|unsupported/i.test(detail)) {
+        return chatOnce(Object.assign({}, opts, { maxTokens: 0 }));
       }
       const err = httpError(res.status, detail);
       err.retryAfter = retryAfter ? retryAfter * 1000 : 0;
@@ -2501,7 +2511,8 @@
           : '다른 무료 모델로 재시도 ' + (i + 1) + '/' + chain.length + '...');
         const t = await chatOnce({
           base: opts.base, key: opts.key, model: chain[i],
-          messages: opts.messages, signal: opts.signal, temperature: opts.temperature
+          messages: opts.messages, signal: opts.signal, temperature: opts.temperature,
+          maxTokens: opts.maxTokens
         });
         if (t && t.trim()) return t;
         lastErr = ApiError('http', '빈 응답을 받았습니다.', '', 0);
@@ -2525,6 +2536,8 @@
 
     const body = { model: model, messages: messages, stream: true };
     if (opts.temperature != null) body.temperature = opts.temperature;
+    /* v1.3.1 — 긴 코드가 잘리지 않도록 출력 토큰을 넉넉히 */
+    if (Number(opts.maxTokens) > 0) body.max_tokens = Number(opts.maxTokens);
 
     let res;
     try {
@@ -2539,6 +2552,9 @@
       const retryAfter = Number(res.headers.get('retry-after')) || 0;
       if (res.status === 400 && body.temperature != null && /temperature|stream|unsupported/i.test(detail)) {
         return streamOnce(Object.assign({}, opts, { temperature: null }));
+      }
+      if (res.status === 400 && body.max_tokens != null && /max_tokens|unsupported/i.test(detail)) {
+        return streamOnce(Object.assign({}, opts, { maxTokens: 0 }));
       }
       const err = httpError(res.status, detail);
       err.retryAfter = retryAfter ? retryAfter * 1000 : 0;
@@ -3861,9 +3877,9 @@
     return '<section class="result-card">' +
       '<header class="result-head">' +
         '<span class="rh-avatar">⚖️</span>' +
-        '<div><h3>최종 결과</h3><p>' + (meta.count || 0) + '개 안 · 비평 ' + (meta.rounds || 0) + '라운드 · 심사 ' + esc(meta.judge ? meta.judge.via : '') + (meta.demo ? ' · 데모' : '') +
+        '<div><h3>최종 정리</h3><p>' + (meta.count || 0) + '개 안 · 비평 ' + (meta.rounds || 0) + '라운드 · 심사 ' + esc(meta.judge ? meta.judge.via : '') + (meta.demo ? ' · 데모' : '') +
           (meta.appliedAt ? ' · <b class="result-applied">✅ 최신 의견 반영 완료</b>' : '') + '</p></div>' +
-        '<span class="pill">3단계</span>' +
+        '<span class="pill">3️⃣</span>' +
       '</header>' +
       runCtaHTML('top') +
       refreshCtaHTML('top') +
@@ -4212,6 +4228,7 @@
   function closePreview() {
     if (pvAbort) { try { pvAbort.abort(); } catch (e) { } pvAbort = null; }
     $('#modal-preview').hidden = true;
+    $('#modal-preview').classList.remove('app-full');
     $('#modal-preview').setAttribute('aria-hidden', 'true');
     const f = $('#pv-frame');
     if (f) f.srcdoc = '';
@@ -4536,6 +4553,8 @@
     const slot = $('#room-bar-slot');
     if (!slot) return;
     slot.innerHTML = roomBarHTML();
+    /* v1.3.1 — 🧠 생각 정리 패널도 함께 갱신 */
+    renderThinkBoard();
   }
 
   /* 이전 방에서 새 방으로 가져갈 맥락 한 줄 */
@@ -4624,7 +4643,7 @@
     restoreRoom(rec);
   }
 
-  function restoreRoom(rec) {
+  function restoreRoom(rec, opts) {
     if (!rec) return;
     const ais = (rec.ais || []).map(function (a, i) {
       return {
@@ -4657,6 +4676,8 @@
       stage: 3, status: 'done', stopped: false, chatBusy: false, notesAppliedAt: rec.notesAppliedAt || 0,
       pendingRefine: false, abort: new AbortController()
     };
+    /* 화면이 없는 단위 테스트에서도 복원 결과(D)를 검사할 수 있게 */
+    if (!hasDom()) return D;
     enterDebateView();
     /* 1·2단계 */
     const props = $('#proposals');
@@ -4695,12 +4716,18 @@
     if ((D.chat || []).length) {
       $('#stage-chat').hidden = false;
       renderChatThread();
+    } else if (D.result) {
+      /* v1.3.1 — 결론만 있는 방을 열어도 바로 이어서 물어볼 수 있게 */
+      $('#stage-chat').hidden = false;
+      renderChatThread();
     }
     updateProgress();
     renderActions();
     renderRoomBar();
     window.scrollTo({ top: 0, behavior: 'auto' });
-    toast('💬 「' + clip(String(D.topic || ''), 24) + '」 대화방을 열었습니다');
+    toast('💬 「' + clip(String(D.topic || ''), 24) + '」 대화방을 열었습니다 · 바로 이어서 물어보세요');
+    /* v1.3.1 — 목록에서 방을 열면 입력창에 바로 커서를 둡니다. */
+    if (!opts || opts.focus !== false) focusContinue();
   }
 
   /* 이어서 대화에서 새 주제가 보이면 방을 옮길지 제안 */
@@ -5103,12 +5130,20 @@
     return '<article class="code-card running" id="code-d-' + i + '" style="--rc:' + ai.color + '">' +
       '<header class="code-card-head">' +
         '<span class="cc-avatar" aria-hidden="true">' + ai.emoji + '</span>' +
-        '<div class="cc-id"><b>' + esc(ai.name) + ' 설계 초안</b><span>' + esc(roleLine) + '</span></div>' +
+        '<div class="cc-id"><b>' + esc(ai.name) + ' 첫 코드</b><span>' + esc(roleLine) + '</span></div>' +
         '<span class="cc-status">작성 중</span>' +
       '</header>' +
       '<div class="cc-body" id="code-d-body-' + i + '"></div>' +
       '<div class="cc-html" id="code-d-html-' + i + '" hidden></div>' +
     '</article>';
+  }
+
+  /* v1.3.1 — 첫 코드 카드에서도 끝까지 보고 파일로 받기 */
+  function draftActionsHTML(i) {
+    return '<span class="cc-mini-acts">' +
+      '<button type="button" class="tiny-btn" data-draftact="view" data-i="' + i + '">👁️ 전체 코드 보기</button>' +
+      '<button type="button" class="tiny-btn" data-draftact="save" data-i="' + i + '">💾 .html 저장</button>' +
+    '</span>';
   }
 
   function reviewCardHTML(i, ai) {
@@ -5128,25 +5163,25 @@
     if (!slot) return;
     slot.innerHTML =
       '<div class="code-step">' +
-        '<div class="code-step-head"><span class="cs-num">4-1</span><b>코드 설계 · 초안</b><span class="cs-sub">3단계 결론을 실행 가능한 단일 HTML로</span></div>' +
+        '<div class="code-step-head"><span class="cs-num">①</span><b>첫 코드 만들기</b><span class="cs-sub">AI 두 명이 각자 코드를 만듭니다</span></div>' +
         '<div class="code-cards">' +
           codeCardHTML(0, designers[0], '전체 구조 · 기능 명세 · 문구') +
           codeCardHTML(1, designers[1], '실행 구조 · 상태 관리 · 예외') +
         '</div>' +
       '</div>' +
       '<div class="code-step" id="code-step-verify" hidden>' +
-        '<div class="code-step-head"><span class="cs-num">4-2</span><b>설계 참여 AI 전원 교차 검증</b><span class="cs-sub">' + D.ais.length + '명이 설계 의도와 코드를 대조</span></div>' +
+        '<div class="code-step-head"><span class="cs-num">②</span><b>함께 점검하기</b><span class="cs-sub">' + D.ais.length + '명이 빠진 것과 오류를 찾습니다</span></div>' +
         '<div class="code-cards verify" id="code-reviews">' +
           D.ais.map(function (ai, i) { return reviewCardHTML(i, ai); }).join('') +
         '</div>' +
       '</div>' +
       '<div class="code-step" id="code-step-final" hidden>' +
-        '<div class="code-step-head"><span class="cs-num">4-3</span><b>최종 완성 코드</b><span class="cs-sub">전원 검증 반영</span></div>' +
+        '<div class="code-step-head"><span class="cs-num">③</span><b>완성 코드</b><span class="cs-sub">점검 의견을 모두 반영</span></div>' +
         '<div id="code-final"></div>' +
       '</div>' +
       '<div class="code-step" id="code-step-sim" hidden>' +
-        '<div class="code-step-head"><span class="cs-num sim">4-4</span><b>🧪 샌드박스 시뮬레이션 · 자동 수정</b>' +
-          '<span class="cs-sub">완성 코드를 실제로 띄워 버튼·입력까지 조작해 확인합니다</span></div>' +
+        '<div class="code-step-head"><span class="cs-num sim">④</span><b>🧪 자동 점검</b>' +
+          '<span class="cs-sub">실제로 켜서 버튼·입력을 눌러 봅니다</span></div>' +
         '<div id="sim-body"></div>' +
       '</div>';
     $('#stage-4').hidden = false;
@@ -5176,10 +5211,18 @@
       b.type = 'button';
       b.className = 'cc-recon';
       b.setAttribute('data-recon', kind + ':' + i);
-      b.textContent = '🔄 재연결';
+      b.textContent = '🔄 다시 받기';
       body.appendChild(b);
     }
   }
+
+  /* v1.3.1 — 완성 코드가 중간에 잘리거나 "... 생략"으로 끝나지 않게 */
+  const CODE_MAX_TOKENS = 16000;
+  const FULL_CODE_RULE = '[전체 코드 규칙 — 반드시 지키세요]\n' +
+    '- // ... 생략 ... · /* 이하 생략 */ · (중략) · "..." 같은 생략 표시를 절대 쓰지 마세요.\n' +
+    '- <!DOCTYPE html>부터 </html>까지, 실행에 필요한 모든 요소를 100% 빠짐없이 한 번에 출력하세요.\n' +
+    '- CSS는 <style>, JS는 <script> 안에 모두 넣고 외부 파일을 참조하지 마세요.\n' +
+    '- 출력이 길어도 줄이지 마세요. 잘릴 위험이 있으면 설명을 더 짧게 쓰고 코드는 끝까지 쓰세요.';
 
   function codeDesignMessages(ai, which) {
     const sys = withPersona(ai.prompt, ai) + '\n\n[지금 할 일 — 4단계 코드 설계]\n' +
@@ -5188,6 +5231,7 @@
       '- 한국어 UI, 모바일 360px 기준, 터치 버튼 높이 40px 이상.\n' +
       '- 예시 데이터를 넣어 처음 열자마자 실제로 조작되게 합니다.\n' +
       '- 먼저 5~8줄로 구조·기능 명세·예외 처리를 다정한 해요체로 적고, 그 아래에 ```html 코드 블록으로 전체 코드를 넣습니다.\n' +
+      FULL_CODE_RULE + '\n' +
       (which === 0
         ? '- 당신은 전체 구조와 문구의 일관성을 책임집니다.\n'
         : '- 당신은 실행 구조와 예외 처리를 책임집니다. 상태를 한 곳에 모으고, 빈 입력·중복·연타·긴 입력을 막습니다.\n') +
@@ -5229,7 +5273,8 @@
       '두 설계 초안과 참여 AI 전원의 검증을 종합해, 지적된 보완을 빠짐없이 반영한 완성 HTML을 만드세요. 함께 만든 동료들에게 "다들 짚어 준 덕분에 이렇게 정리했어요" 하듯 자연스러운 해요체로 짧게 말한 뒤 코드를 넣습니다.\n' +
       '[규칙]\n- 외부 라이브러리 없이 단일 HTML(HTML+CSS+JS).\n- 한국어 UI, 모바일 360px, 터치 40px 이상, 예시 데이터로 바로 동작.\n' +
       '- 빈 입력·중복·연타·삭제 확인·카운터 재계산 등 검증 지적을 모두 반영.\n' +
-      '- 맨 앞에 5줄 이내로 무엇을 고쳤는지 다정한 해요체로 적고, 그 아래 ```html 코드 블록에 전체 코드만 넣습니다.';
+      '- 맨 앞에 5줄 이내로 무엇을 고쳤는지 다정한 해요체로 적고, 그 아래 ```html 코드 블록에 전체 코드만 넣습니다.\n' +
+      FULL_CODE_RULE;
     const user = '[3단계 합의 설계안]\n' + clip(designBrief(), 3500) +
       '\n\n[초안 A]\n```html\n' + clip(String((c.designs[0] || {}).html || ''), 2000) + '\n```' +
       '\n\n[초안 B]\n```html\n' + clip(String((c.designs[1] || {}).html || ''), 2000) + '\n```' +
@@ -6213,7 +6258,7 @@
 
     const designers = codeDesigners();
     await Promise.all([runCodeDesign(0, designers[0], myRun), runCodeDesign(1, designers[1], myRun)]);
-    if (D.stopped || myRun !== codeRunSeq) return;
+    if (!D || D.stopped || myRun !== codeRunSeq) return;
 
     if (!c.designs.some(function (d) { return d && d.html; })) {
       c.status = 'error';
@@ -6227,7 +6272,7 @@
     $('#code-step-verify').hidden = false;
     setCodeBadge('4-2 전원 검증 중');
     await runCodeReviews(myRun);
-    if (D.stopped || myRun !== codeRunSeq) return;
+    if (!D || D.stopped || myRun !== codeRunSeq) return;
 
     const okReviews = c.reviews.filter(function (r) { return r && r.status === 'done' && r.text; });
     if (!okReviews.length) {
@@ -6238,13 +6283,13 @@
     $('#code-step-final').hidden = false;
     setCodeBadge('4-3 완성 중');
     await runCodeFinal(myRun);
-    if (D.stopped || myRun !== codeRunSeq) return;
+    if (!D || D.stopped || myRun !== codeRunSeq) return;
 
     /* v1.3.0 — 완성 코드가 나오면 곧바로 실제 샌드박스 시뮬레이션 → 문제 재분석·수정 → 재시뮬레이션 */
     if (c.final && c.final.html) {
       setCodeBadge('🧪 시뮬레이션 준비');
       await runCodeSim(myRun);
-      if (D.stopped || myRun !== codeRunSeq) return;
+      if (!D || D.stopped || myRun !== codeRunSeq) return;
     }
 
     c.status = c.final ? 'done' : 'error';
@@ -6327,6 +6372,7 @@
         await streamChat({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: codeDesignMessages(ai, i), signal: D.abort.signal, temperature: 0.25,
+          maxTokens: CODE_MAX_TOKENS,
           keepPartial: false,
           onDelta: function (chunk) { full += chunk; body.textContent = full; },
           onNotice: function (msg) { setCodeCard(i, 'design', 'running', msg); },
@@ -6336,13 +6382,35 @@
         c.designs[i].text = String(full || '').trim();
         c.designs[i].html = extractHtml(full) || '';
       }
-      const ok = !!c.designs[i].html;
+      /* v1.3.1 — 빈 응답은 성공이 아닙니다(클로드 빈 초안). 단발 호출로 한 번 더 받아 봅니다. */
+      if (!String(c.designs[i].text || '').trim()) {
+        setCodeCard(i, 'design', 'running', '빈 응답 · 다시 받는 중…');
+        try {
+          const retryText = await chatOnceChain({
+            base: cfg.base, key: cfg.key, model: cfg.model,
+            messages: codeDesignMessages(ai, i), signal: D.abort.signal,
+            temperature: 0.25, maxTokens: CODE_MAX_TOKENS
+          });
+          if (retryText && String(retryText).trim()) {
+            c.designs[i].text = String(retryText).trim();
+            c.designs[i].html = extractHtml(retryText) || c.designs[i].html || '';
+          }
+        } catch (e) { /* 아래에서 실패로 표시 */ }
+      }
+      const hasText = !!String(c.designs[i].text || '').trim();
+      const ok = !!(hasText && c.designs[i].html);
       c.designs[i].status = ok ? 'done' : 'error';
-      setCodeCard(i, 'design', ok ? 'done' : 'error', ok ? 'HTML ' + c.designs[i].html.length.toLocaleString() + '자' : 'HTML 없음');
+      c.designs[i].empty = !ok;
+      setCodeCard(i, 'design', ok ? 'done' : 'error',
+        ok ? '코드 ' + c.designs[i].html.length.toLocaleString() + '자'
+          : (hasText ? '코드 없음 · 🔄 다시 받기' : '작성 실패 · 🔄 다시 받기'));
       const note = document.getElementById('code-d-html-' + i);
       if (note && ok) {
         note.hidden = false;
-        note.textContent = '초안 코드 준비됨 · 4-2 검증에서 대조합니다';
+        note.innerHTML = '✅ 첫 코드 준비 완료 · ' + c.designs[i].html.length.toLocaleString() + '자 ' + draftActionsHTML(i);
+      } else if (note) {
+        note.hidden = true;
+        note.innerHTML = '';
       }
     } catch (e) {
       if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) { setCodeCard(i, 'design', 'error', '중지됨'); return; }
@@ -6397,7 +6465,7 @@
           const i = cursor++;
           if (i >= conc && cooldown) {
             try { await sleep(cooldown, D.abort.signal); } catch (e) { return; }
-            if (D.stopped || myRun !== codeRunSeq) return;
+            if (!D || D.stopped || myRun !== codeRunSeq) return;
           }
           await runCodeReview(i, D.ais[i], myRun);
           done();
@@ -6487,6 +6555,7 @@
           await streamChat({
             base: cfg.base, key: cfg.key, model: cfg.model,
             messages: codeFinalMessages(allReviews), signal: D.abort.signal, temperature: 0.2,
+            maxTokens: CODE_MAX_TOKENS,
             keepPartial: false,
             onDelta: function (chunk) { full += chunk; pre.textContent = full; },
             onNotice: function (msg) { setCodeBadge('4-3 ' + msg); },
@@ -6507,7 +6576,8 @@
               setCodeBadge('4-3 단발 재시도 ' + (mi + 1) + '/' + chain.length);
               const t = await chatOnce({
                 base: cfg.base, key: cfg.key, model: chain[mi],
-                messages: codeFinalMessages(allReviews), signal: D.abort.signal, temperature: 0.2
+                messages: codeFinalMessages(allReviews), signal: D.abort.signal, temperature: 0.2,
+                maxTokens: CODE_MAX_TOKENS
               });
               if (t && extractHtml(t)) { full = t; pre.textContent = t; break; }
               lastErr = ApiError('http', '완성 HTML이 없는 응답을 받았습니다.', String(t || '').slice(0, 400));
@@ -6568,6 +6638,162 @@
     });
   }
 
+  /* =========================================================
+     v1.3.1 — 📋 전체 코드 복사 · 💾 .html 파일 저장 · 👁️ 전체 코드 보기
+     채팅창에서 긴 코드를 복사하다 잘리지 않게 파일로 바로 받습니다.
+     ========================================================= */
+  function currentCodeHtml() {
+    if (D && D.code && D.code.final && D.code.final.html) return String(D.code.final.html);
+    return '';
+  }
+
+  function codeFileName(topic) {
+    const base = String(topic || 'ai-talk')
+      .replace(/[\\/:*?"<>|\n\r\t]+/g, ' ')
+      .replace(/\s+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40);
+    return (base || 'ai-talk') + '.html';
+  }
+
+  /* kind: 'live'(지금 화면) | 'record'(기록 상세) */
+  function codeActionHTML(kind) {
+    const k = kind === 'record' ? 'data-reccode' : 'data-res';
+    const v = kind === 'record' ? ['copyall', 'save', 'view'] : ['codecopyall', 'codesave', 'codeview'];
+    return '<div class="cf-actions code-full-actions">' +
+      '<button type="button" class="btn ghost" ' + k + '="' + v[0] + '">📋 전체 코드 복사</button>' +
+      '<button type="button" class="btn ghost" ' + k + '="' + v[1] + '">💾 .html 파일로 저장</button>' +
+      '<button type="button" class="btn ghost" ' + k + '="' + v[2] + '">👁️ 전체 코드 보기</button>' +
+    '</div>';
+  }
+
+  async function copyAllCode(html) {
+    const code = String(html || currentCodeHtml() || '');
+    if (!code) { toast('복사할 완성 코드가 없습니다'); return false; }
+    await copyText(code, '📋 전체 코드 ' + code.length.toLocaleString() + '자를 복사했어요 · 끝까지 그대로 붙습니다');
+    return true;
+  }
+
+  /* 웹은 Blob 다운로드, APK는 AndroidBridge.saveFile(저장 위치 고르기) */
+  function saveCodeFile(html, name) {
+    const code = String(html || currentCodeHtml() || '');
+    if (!code) { toast('저장할 완성 코드가 없습니다'); return false; }
+    const fname = name || codeFileName(D && D.topic);
+    try {
+      const bridge = (typeof window !== 'undefined' && window.AndroidBridge) || null;
+      if (bridge && typeof bridge.saveFile === 'function') {
+        const opened = bridge.saveFile(fname, code);
+        toast(opened === false
+          ? '파일 저장을 열지 못했습니다 · 📋 전체 코드 복사로 대신해 주세요'
+          : '💾 저장할 위치를 고르면 ' + fname + ' 로 저장됩니다');
+        return opened !== false;
+      }
+    } catch (e) { /* 웹으로 계속 */ }
+    try {
+      if (typeof Blob === 'undefined' || typeof document === 'undefined' || !document.createElement) throw new Error('no-dom');
+      const blob = new Blob([code], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fname; a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { try { a.remove(); URL.revokeObjectURL(url); } catch (e) { } }, 1500);
+      toast('💾 ' + fname + ' 로 저장했어요');
+      return true;
+    } catch (e) {
+      toast('파일로 저장하지 못했습니다 · 📋 전체 코드 복사로 대신해 주세요');
+      return false;
+    }
+  }
+
+  /* 코드 전체가 잘리지 않고 스크롤로 끝까지 보이는 뷰어 */
+  function openCodeViewer(html, title) {
+    if (!hasDom()) return false;
+    const code = String(html || currentCodeHtml() || '');
+    if (!code) { toast('볼 완성 코드가 없습니다'); return false; }
+    const m = $('#modal-code');
+    if (!m) { toast('코드 보기를 열 수 없습니다'); return false; }
+    codeViewHtml = code;
+    const pre = $('#code-view-code');
+    if (pre) pre.textContent = code;
+    const meta = $('#code-view-meta');
+    if (meta) {
+      meta.textContent = (title || (D && D.topic) || '완성 코드') + ' · ' +
+        code.split('\n').length.toLocaleString() + '줄 · ' + code.length.toLocaleString() + '자 · 끝까지 표시';
+    }
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    return true;
+  }
+
+  function closeCodeViewer() {
+    if (!hasDom()) return;
+    const m = $('#modal-code');
+    if (!m) return;
+    m.hidden = true;
+    m.setAttribute('aria-hidden', 'true');
+    if (!$('#modal-preview') || $('#modal-preview').hidden) document.body.style.overflow = '';
+  }
+
+  /* =========================================================
+     v1.3.1 — 📱 이 코드로 앱 만들기
+     ① 앱 파일(.html) 저장 ② 전체화면 실행 ③ APK 제작용 복사
+     ========================================================= */
+  function apkBuildRequestText(html, title) {
+    return 'AI TALK에서 만든 아래 앱을 안드로이드 APK 앱으로 만들어 줘:\n' +
+      '· 앱 이름: ' + String(title || '내 앱') + '\n' +
+      '· 단일 HTML 앱 (외부 라이브러리 없음)\n\n' +
+      '[전체 코드]\n```html\n' + String(html || '') + '\n```\n';
+  }
+
+  function openAppMake(html, title) {
+    if (!hasDom()) return false;
+    const code = String(html || currentCodeHtml() || '');
+    if (!code) { toast('먼저 4단계에서 완성 코드를 만들어 주세요'); return false; }
+    appMakeHtml = code;
+    appMakeTitle = String(title || (D && D.topic) || '내 앱');
+    const note = $('#appmake-note');
+    if (note) {
+      note.textContent = '«' + appMakeTitle + '» · ' + code.length.toLocaleString() + '자 · 끝까지 잘리지 않고 저장됩니다';
+    }
+    openSheet('#sheet-appmake');
+    return true;
+  }
+
+  function appMakeAction(kind) {
+    const code = String(appMakeHtml || currentCodeHtml() || '');
+    if (!code) { toast('먼저 완성 코드를 만들어 주세요'); return false; }
+    if (kind === 'view') { closeSheet('#sheet-appmake'); return openCodeViewer(code, appMakeTitle); }
+    if (kind === 'save') { return saveCodeFile(code, codeFileName(appMakeTitle)); }
+    if (kind === 'run') { closeSheet('#sheet-appmake'); return openCodeRunFull(code, '내 앱 · 전체화면 실행 (sandbox 격리)'); }
+    if (kind === 'apk') {
+      copyText(apkBuildRequestText(code, appMakeTitle), '📦 APK 제작용 설계+전체 코드를 복사했어요 · 피클 채팅에 붙여넣으면 APK로 만들어 드려요');
+      return true;
+    }
+    return false;
+  }
+
+  /* 미리보기 모달을 화면 가득 채우는 앱 모드로 */
+  function openCodeRunFull(html, note) {
+    if (!hasDom()) return false;
+    const code = normalizeHtml(html || '');
+    if (!code) { toast('실행할 코드가 없습니다'); return false; }
+    const m = $('#modal-preview');
+    if (!m) return false;
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    m.classList.add('app-full');
+    const sub = $('#modal-preview-sub');
+    if (sub) sub.textContent = '내 앱 · 전체화면 실행';
+    const title = $('#modal-preview-title');
+    if (title) title.textContent = '📱 내 앱 실행';
+    setPreviewWidth('mobile');
+    showPreviewFrame(code, note || '내 앱 · 전체화면 실행 (sandbox 격리)');
+    return true;
+  }
+
   function renderCodeFinalCard() {
     const c = D && D.code;
     const slot = $('#code-final');
@@ -6581,11 +6807,12 @@
       (text ? '<div class="cf-note">' + mdToHtml(text) + '</div>' : '') +
       (html
         ? '<div class="cf-actions">' +
+            '<button type="button" class="btn primary makeapp-btn" data-res="makeapp"><span class="run-ico">📱</span> 이 코드로 앱 만들기</button>' +
             '<button type="button" class="btn run-btn" data-res="coderun"><span class="run-ico">🚀</span> 완성 앱 바로 실행하기</button>' +
             '<button type="button" class="btn ghost" data-res="simrerun">🧪 다시 시뮬레이션 · 자동 수정</button>' +
             '<button type="button" class="btn ghost" data-res="coderefresh">🔄 새로고침 · 내 의견 반영해 다시</button>' +
             '<button type="button" class="btn ghost" data-res="codecopy">🛠️ 설계 · 코드 복사</button>' +
-          '</div>'
+          '</div>' + codeActionHTML('live')
         : '<p class="hint">완성 HTML이 없습니다. 다시 실행하면 새로 만듭니다.</p>') +
       '</section>';
   }
@@ -6641,47 +6868,56 @@
     const designs = code.designs || [];
     const reviews = code.reviews || [];
     const final = code.final || {};
-    let html = '<div class="code-step"><div class="code-step-head"><span class="cs-num">4-1</span><b>설계 초안</b>' +
+    let html = '<div class="code-step"><div class="code-step-head"><span class="cs-num">①</span><b>첫 코드 만들기</b>' +
       '<span class="cs-sub">' + designs.length + '명</span></div><div class="code-cards">';
-    designs.forEach(function (d) {
-      html += '<article class="code-card done" style="--rc:' + esc(d.color || '#6a5bff') + '">' +
+    designs.forEach(function (d, i) {
+      const empty = !String(d.text || '').trim() && !String(d.html || '').trim();
+      html += '<article class="code-card ' + (empty ? 'error' : 'done') + '" style="--rc:' + esc(d.color || '#6a5bff') + '">' +
         '<header class="code-card-head"><span class="cc-avatar" aria-hidden="true">' + (d.emoji || '🤖') + '</span>' +
-        '<div class="cc-id"><b>' + esc(d.name || '설계자') + ' 설계 초안</b><span>' +
-        (d.html ? 'HTML ' + String(d.html).length.toLocaleString() + '자' : '텍스트') + '</span></div></header>' +
-        '<div class="cc-body">' + esc(clip(String(d.text || ''), 900)) + '</div></article>';
+        '<div class="cc-id"><b>' + esc(d.name || 'AI') + ' 첫 코드</b><span>' +
+        (empty ? '작성 실패 · 🔄 다시 받기' : (d.html ? '코드 ' + String(d.html).length.toLocaleString() + '자' : '글만 있음')) + '</span></div></header>' +
+        '<div class="cc-body">' + (empty
+          ? '응답이 비어 있었어요 · 4단계를 다시 실행하면 이 AI 코드를 새로 받아 옵니다.'
+          : esc(clip(String(d.text || ''), 900))) +
+          (d.html ? '<span class="cc-mini-acts">' +
+            '<button type="button" class="tiny-btn" data-recdraft="view" data-i="' + i + '">👁️ 전체 코드 보기</button>' +
+            '<button type="button" class="tiny-btn" data-recdraft="save" data-i="' + i + '">💾 .html 저장</button>' +
+          '</span>' : '') +
+        '</div></article>';
     });
     html += '</div></div>';
 
     if (reviews.length) {
-      html += '<div class="code-step"><div class="code-step-head"><span class="cs-num">4-2</span><b>전원 교차 검증</b>' +
+      html += '<div class="code-step"><div class="code-step-head"><span class="cs-num">②</span><b>함께 점검하기</b>' +
         '<span class="cs-sub">' + reviews.length + '명</span></div><div class="code-cards verify">';
       reviews.forEach(function (r) {
         html += '<article class="code-card review done" style="--rc:' + esc(r.color || '#6a5bff') + '">' +
           '<header class="code-card-head"><span class="cc-avatar" aria-hidden="true">' + (r.emoji || '🤖') + '</span>' +
-          '<div class="cc-id"><b>' + esc(r.name || 'AI') + '</b><span>검증</span></div></header>' +
+          '<div class="cc-id"><b>' + esc(r.name || 'AI') + '</b><span>점검</span></div></header>' +
           '<div class="cc-body">' + esc(clip(String(r.text || ''), 700)) + '</div></article>';
       });
       html += '</div></div>';
     }
 
     if (final && (final.html || final.text)) {
-      html += '<div class="code-step"><div class="code-step-head"><span class="cs-num">4-3</span><b>완성 코드</b>' +
+      html += '<div class="code-step"><div class="code-step-head"><span class="cs-num">③</span><b>완성 코드</b>' +
         '<span class="cs-sub">' + esc(final.via || '') + '</span></div><section class="code-final-card">' +
         '<header class="cf-head"><span class="cf-ico">⚙️</span><div><b>완성 코드</b><span>' +
           esc(final.via || '') + ' · ' + (final.html ? String(final.html).length.toLocaleString() + '자' : 'HTML 없음') + '</span></div></header>' +
         (code.sim && code.sim.attempts ? simVerdictHTML(code.sim) : '') +
         (final.html
           ? '<div class="cf-actions">' +
+              '<button type="button" class="btn primary makeapp-btn" data-reccode="makeapp"><span class="run-ico">📱</span> 이 코드로 앱 만들기</button>' +
               '<button type="button" class="btn run-btn" data-reccode="run"><span class="run-ico">🚀</span> 완성 앱 바로 실행하기</button>' +
               '<button type="button" class="btn ghost" data-reccode="copy">🛠️ 설계 · 코드 복사</button>' +
-            '</div>'
+            '</div>' + codeActionHTML('record')
           : '') +
       '</section></div>';
     }
 
     /* v1.3.0 — 4-4 시뮬레이션 기록 */
     if (code.sim && code.sim.events && code.sim.events.length) {
-      html += '<div class="code-step"><div class="code-step-head"><span class="cs-num sim">4-4</span><b>🧪 시뮬레이션 · 자동 수정</b>' +
+      html += '<div class="code-step"><div class="code-step-head"><span class="cs-num sim">④</span><b>🧪 자동 점검 · 고치기</b>' +
         '<span class="cs-sub">' + esc(code.sim.summary || (code.sim.attempts + '차')) + '</span></div><div class="sim-timeline">' +
         code.sim.events.map(function (ev) { return simEventHTML(ev); }).join('') +
         '</div></div>';
@@ -6740,7 +6976,10 @@
   function codeCtaHTML(meta) {
     if (!D) return '';
     const done = !!meta.code;
+    /* v1.3.1 — 결과 화면에서도 전체 코드 복사·파일 저장·전체 보기 */
+    const full = (done && currentCodeHtml() && (!detailId || D.id === detailId)) ? codeActionHTML('live') : '';
     return '<div class="code-cta">' +
+      '<button type="button" class="btn primary makeapp-btn" data-res="makeapp"><span class="run-ico">📱</span> 이 코드로 앱 만들기</button>' +
       '<button type="button" class="btn code-btn" data-res="codestage">' +
         '<span class="run-ico" aria-hidden="true">⚙️</span> ' +
         (done ? '코드 설계·검증 다시 실행' : 'Claude·OpenClaw 코드 설계·검증 완성') +
@@ -6749,7 +6988,7 @@
         (done ? '4단계 결과는 아래에 있습니다 · 다시 누르면 새로 만듭니다'
           : '4단계 · 두 AI 초안 → 참여 AI 전원 교차 검증 → 완성 코드') +
       '</span>' +
-    '</div>';
+    '</div>' + full;
   }
 
   /* =========================================================
@@ -7031,7 +7270,7 @@
   /* ---------------------------------------------------- 기록 */
   function getHistory() {
     try {
-      const raw = JSON.parse(localStorage.getItem(LS_HISTORY) || '[]');
+      const raw = JSON.parse(storeGet(LS_HISTORY) || '[]');
       return Array.isArray(raw) ? raw : [];
     } catch (e) { return []; }
   }
@@ -7133,16 +7372,22 @@
     if (!D.proposals.some(function (p) { return p.text; }) && !D.result) return;
     const entry = currentEntry();
     if (!entry) return;
+    /* v1.3.1 — 대화목록의 마지막 대화 시각 */
+    entry.updatedAt = Date.now();
     const list = getHistory();
     const idx = list.findIndex(function (r) { return r.id === entry.id; });
     if (idx >= 0) list[idx] = entry; else list.unshift(entry);
     while (list.length > MAX_HISTORY) list.pop();
+    const json = JSON.stringify(list);
     try {
-      localStorage.setItem(LS_HISTORY, JSON.stringify(list));
+      if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem(LS_HISTORY, json);
+      else memStore[LS_HISTORY] = json;
     } catch (e) {
-      // 저장 공간 부족 → 오래된 기록을 줄여 재시도
+      /* 저장 공간 부족 → 오래된 기록을 줄여 재시도 */
+      const small = JSON.stringify(list.slice(0, 5));
       try {
-        localStorage.setItem(LS_HISTORY, JSON.stringify(list.slice(0, 5)));
+        if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem(LS_HISTORY, small);
+        else memStore[LS_HISTORY] = small;
       } catch (e2) { /* ignore */ }
     }
     updateHistoryDot();
@@ -7155,41 +7400,315 @@
     renderTabs();
   }
 
+  /* =========================================================
+     v1.3.1 — 💬 카톡 스타일 대화목록 (채팅방 목록)
+     방을 누르면 읽기 전용 모달이 아니라 그 대화방으로 들어가 바로 이어서 대화합니다.
+     ========================================================= */
+  const ROOM_PREVIEW_MAX = 64;
+
+  /* 미리보기 한 줄: 코드블록·마크다운 기호를 걷어내고 한 줄로 자릅니다. */
+  function roomLine(s, max) {
+    const t = String(s == null ? '' : s)
+      .replace(/```[\s\S]*?```/g, ' 코드 ')
+      .replace(/[#*>`_|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return clip(t, max || ROOM_PREVIEW_MAX);
+  }
+
+  /* 마지막으로 나눈 대화(없으면 결론) 한 줄 */
+  function roomPreviewText(rec) {
+    if (!rec) return '아직 대화가 없습니다';
+    const chat = (rec.chat || []).filter(function (m) {
+      return m && (m.text || (m.attachments && m.attachments.length));
+    });
+    if (chat.length) {
+      const m = chat[chat.length - 1];
+      const body = m.text
+        ? roomLine(m.text)
+        : ('📎 ' + ((m.attachments && m.attachments[0] && m.attachments[0].name) || '첨부 파일'));
+      const who = m.role === 'user' ? '나: ' : (m.role === 'sys' ? '' : (m.name ? m.name + ': ' : ''));
+      return clip(who + body, ROOM_PREVIEW_MAX);
+    }
+    const raw = String(rec.result || '');
+    if (raw) {
+      const pick = raw.match(/선정\s*[:：]\s*\**\s*([^\n]{2,90})/);
+      if (pick) return clip('🏆 ' + roomLine(pick[1]), ROOM_PREVIEW_MAX);
+      const line = raw.split('\n').map(function (x) { return roomLine(x, 200); })
+        .filter(function (x) { return x.length >= 8; })[0];
+      if (line) return clip('🏆 ' + line, ROOM_PREVIEW_MAX);
+    }
+    const props = (rec.proposals || []).filter(function (p) { return p.text; });
+    if (props.length) return clip(roomLine(props[props.length - 1].text), ROOM_PREVIEW_MAX);
+    const notes = (rec.notes || []).filter(function (n) { return n.text; });
+    if (notes.length) return clip('나: ' + roomLine(notes[notes.length - 1].text), ROOM_PREVIEW_MAX);
+    return '아직 대화가 없습니다 · 눌러서 이어가세요';
+  }
+
+  /* 카톡처럼 오늘은 시:분, 어제는 '어제', 그 전은 날짜 */
+  function roomTimeLabel(ts, now) {
+    const t = Number(ts) || 0;
+    if (!t) return '';
+    const d = new Date(t);
+    const n = now ? new Date(now) : new Date();
+    const p = function (x) { return x < 10 ? '0' + x : '' + x; };
+    const sameDay = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+    if (sameDay) return p(d.getHours()) + ':' + p(d.getMinutes());
+    const y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+    if (d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate()) return '어제';
+    if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+    return d.getFullYear() + '. ' + (d.getMonth() + 1) + '. ' + d.getDate() + '.';
+  }
+
+  /* 방 상태 배지 — ✅ 완성 · 💬 이어서 가능 · ⏳ 대화 중 · 📝 기록 */
+  function roomBadge(rec, opts) {
+    opts = opts || {};
+    if (opts.current && (rec.status === 'running' || rec.status === 'synthesizing')) return { text: '⏳ 대화 중', cls: 'ing' };
+    if (rec.code && rec.code.final && rec.code.final.html) return { text: '✅ 완성', cls: 'done' };
+    if (rec.result) return { text: '💬 이어서 가능', cls: 'cont' };
+    if ((rec.chat || []).length) return { text: '💬 대화', cls: 'cont' };
+    return { text: '📝 기록', cls: 'ing' };
+  }
+
+  /* 참여 AI 대표 아이콘을 겹쳐 놓은 그룹 아바타 */
+  function roomAvatarHTML(ais, count) {
+    const list = (ais || []).slice(0, 3);
+    const n = Number(count) || (ais || []).length;
+    const chips = list.map(function (a, i) {
+      return '<i class="rav-c" style="--c:' + esc(a.color || '#6a5bff') + ';z-index:' + (10 - i) + '" title="' + esc(a.name || '') + '">' +
+        esc(a.emoji || '🤖') + '</i>';
+    }).join('');
+    return '<span class="rav' + (list.length > 1 ? ' group' : '') + '" role="img" aria-label="참여 AI ' + n + '명">' + chips +
+      (n > list.length ? '<i class="rav-more">+' + (n - list.length) + '</i>' : '') + '</span>';
+  }
+
+  /* 기록 하나 → 채팅방 한 줄 */
+  function chatRoomOf(rec, opts) {
+    opts = opts || {};
+    const ais = (rec.ais || []).map(function (a) {
+      return { name: a.name || '', emoji: a.emoji || '🤖', color: a.color || '' };
+    });
+    const chatTs = (rec.chat || []).map(function (m) { return Number((m && m.ts) || 0); });
+    const lastChat = chatTs.length ? Math.max.apply(null, chatTs) : 0;
+    const at = Number(rec.updatedAt) || lastChat || Number(rec.createdAt) || 0;
+    return {
+      id: rec.id,
+      topic: rec.topic || '이름 없는 대화방',
+      createdAt: Number(rec.createdAt) || at,
+      at: at,
+      ais: ais,
+      aiCount: ais.length,
+      current: !!opts.current,
+      status: rec.status || 'done',
+      preview: roomPreviewText(rec),
+      time: roomTimeLabel(at, opts.now),
+      badge: roomBadge(rec, { current: !!opts.current }),
+      code: !!(rec.code && rec.code.final && rec.code.final.html),
+      chatN: (rec.chat || []).length,
+      mode: rec.mode || 'normal'
+    };
+  }
+
+  /* 지금 열려 있는 방 + 기록의 지난 방 = 대화목록 (최근 대화 순) */
+  function chatRooms(now) {
+    const out = [];
+    const alive = !!(D && (D.proposals.some(function (p) { return p.text; }) || D.result || (D.chat || []).length));
+    if (alive) out.push(chatRoomOf(D, { current: true, now: now }));
+    getHistory().forEach(function (r) {
+      if (D && r.id === D.id) return;
+      out.push(chatRoomOf(r, { now: now }));
+    });
+    out.sort(function (a, b) { return b.at - a.at; });
+    return out;
+  }
+
+  function roomItemHTML(r) {
+    return '<div class="room-item' + (r.current ? ' current' : '') + '" data-id="' + esc(r.id) + '" role="button" tabindex="0"' +
+        ' aria-label="' + esc(r.topic) + ' 대화방 열고 이어서 대화하기">' +
+      roomAvatarHTML(r.ais, r.aiCount) +
+      '<div class="room-main">' +
+        '<div class="room-line">' +
+          '<b class="room-title">' + esc(r.topic) + '</b>' +
+          '<span class="room-n" aria-label="참여 AI ' + r.aiCount + '명">' + r.aiCount + '</span>' +
+          (r.mode === 'reverse' ? '<span class="room-tag">🔍 역설계</span>' : '') +
+          (r.current ? '<span class="room-badge now">지금</span>' : '') +
+        '</div>' +
+        '<p class="room-preview">' + esc(r.preview) + '</p>' +
+      '</div>' +
+      '<div class="room-side">' +
+        '<span class="room-time">' + esc(r.time) + '</span>' +
+        '<span class="room-badge ' + r.badge.cls + '">' + esc(r.badge.text) + '</span>' +
+        '<span class="room-acts">' +
+          '<button type="button" class="room-act" data-more="' + esc(r.id) + '" aria-label="읽기 전용 기록으로 보기" title="자세히 보기">⋯</button>' +
+          '<button type="button" class="room-act danger" data-del="' + esc(r.id) + '" aria-label="대화방 목록에서 지우기" title="목록에서 지우기">✕</button>' +
+        '</span>' +
+      '</div>' +
+    '</div>';
+  }
+
   function renderHistoryList() {
-    const list = getHistory();
     const box = $('#history-list');
     if (!box) return;
     renderMemoryInline();
+    const rooms = chatRooms();
     const cnt = $('#hist-count');
-    if (cnt) cnt.textContent = list.length + '개';
-    if (!list.length) {
-      box.innerHTML = '<div class="hist-empty"><b>아직 기록이 없습니다</b>첫 대화를 시작하면 여기에 자동으로 저장됩니다.</div>';
+    if (cnt) cnt.textContent = rooms.length + '개';
+    if (!rooms.length) {
+      box.innerHTML = '<div class="hist-empty room-empty"><b>아직 대화방이 없습니다</b>오른쪽 위 <b>➕ 새 대화방</b>을 눌러 첫 대화를 시작해 보세요.</div>';
       return;
     }
-    box.innerHTML = list.map(function (r) {
-      const d = new Date(r.createdAt);
-      const p = function (n) { return n < 10 ? '0' + n : '' + n; };
-      const dateStr = p(d.getMonth() + 1) + '.' + p(d.getDate()) + '<br>' + p(d.getHours()) + ':' + p(d.getMinutes());
-      const n = (r.proposals || []).length;
-      const names = (r.ais || []).slice(0, 3).map(function (a) { return a.name; }).join(' · ');
-      const codeDone = !!(r.code && r.code.final && r.code.final.html);
-      return '<button type="button" class="hist-item" data-id="' + esc(r.id) + '">' +
-        '<span class="hist-date">' + dateStr + '</span>' +
-        '<span class="hist-main">' +
-          '<span class="hist-topic">' + esc(r.topic) + '</span>' +
-          '<span class="hist-meta">' +
-            (r.mode === 'reverse' ? '<span class="hist-mode reverse">🔍 역설계</span>' : '') +
-            '<span>' + n + '개 안</span><span class="dot-sep"></span>' +
-            '<span>비평 ' + (r.rounds || 0) + '라운드</span><span class="dot-sep"></span>' +
-            '<span>' + (r.demo ? '데모' : '실제 AI') + '</span>' +
-            (codeDone ? '<span class="dot-sep"></span><span class="hist-mode">⚙️ 완성 코드</span>' : '') +
-            ((r.chat || []).length ? '<span class="dot-sep"></span><span class="hist-mode">💬 대화 ' + r.chat.length + '</span>' : '') +
-            (names ? '<span class="dot-sep"></span><span>' + esc(names) + (r.ais.length > 3 ? ' 외' : '') + '</span>' : '') +
-          '</span>' +
-        '</span>' +
-        '<span class="hist-del" data-del="' + esc(r.id) + '" role="button" aria-label="삭제">✕</span>' +
-      '</button>';
-    }).join('');
+    box.innerHTML = rooms.map(roomItemHTML).join('');
+  }
+
+  /* 목록에서 방을 누르면 그 대화방으로 들어가 바로 이어서 대화합니다. */
+  function openRoomFromList(id) {
+    const rid = String(id || '');
+    if (!rid) return false;
+    if (D && D.id === rid) {
+      /* 이미 화면에 그려져 있는 방 — 지우지 않고 그대로 보여 줍니다. */
+      $('#view-setup').hidden = true;
+      $('#view-debate').hidden = false;
+      $('#startbar').hidden = true;
+      $('#debate-actions').hidden = false;
+      applyChatStyle();
+      renderRoomBar();
+      focusContinue();
+      return true;
+    }
+    const rec = getHistory().find(function (r) { return r.id === rid; });
+    if (!rec) { toast('그 대화방을 찾지 못했습니다'); return false; }
+    try { if (D) saveHistory(); } catch (e) { }
+    restoreRoom(rec);
+    return true;
+  }
+
+  /* 이어서 칠 입력창: 결론이 있으면 이어서 대화 입력창, 아니면 의견 입력창 */
+  function continueTarget(d) {
+    const dd = d || D;
+    if (dd && dd.result) return talkMode() ? '#opinion-input' : '#chat-input';
+    return '#opinion-input';
+  }
+
+  /* 방을 열자마자 바로 이어서 칠 수 있게 포커스를 줍니다(클릭과 같은 순간에 동기 호출). */
+  function focusContinue() {
+    if (!hasDom()) return '';
+    const sel = continueTarget();
+    const el = $(sel);
+    if (el) {
+      try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { } }
+      if (el.setSelectionRange && typeof el.value === 'string') {
+        try { const n = el.value.length; el.setSelectionRange(n, n); } catch (e) { }
+      }
+    }
+    const sec = $('#stage-chat');
+    if (sel === '#chat-input' && sec && !sec.hidden && sec.scrollIntoView) {
+      try { sec.scrollIntoView({ block: 'start', behavior: 'auto' }); } catch (e) { }
+    } else {
+      const card = $('#opinion-card');
+      if (card && card.scrollIntoView) { try { card.scrollIntoView({ block: 'end', behavior: 'auto' }); } catch (e) { } }
+    }
+    return sel;
+  }
+
+  /* =========================================================
+     v1.3.1 — 🧠 생각 정리 (쟁점 · 결론 · 미정)
+     ========================================================= */
+  function thinkLine(s, max) {
+    const t = String(s || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[#*>`_|]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return clip(t, max || 80);
+  }
+
+  /* 대화에서 지금까지 나온 쟁점·결론·미정(기억함 연동)을 한 모델로 */
+  function thinkBoardModel(d) {
+    const dd = d || D;
+    if (!dd) return { issues: [], conclusion: '', pending: [], score: 0 };
+    const issues = [];
+    (dd.proposals || []).filter(function (p) { return p && (p.text || p.title); }).slice(0, 4).forEach(function (p) {
+      const t = thinkLine(p.title || p.text, 72);
+      if (t && !issues.some(function (x) { return x.text === t; })) issues.push({ who: p.name || '', text: t });
+    });
+    let conclusion = '';
+    const raw = String((dd.result && dd.result.raw) || '');
+    if (raw) {
+      const pick = raw.match(/(?:최종\s*선정|최종\s*결론|선정)\s*[:：]\s*\**\s*([^\n]{2,140})/);
+      if (pick) conclusion = thinkLine(pick[1], 120);
+      if (!conclusion) {
+        const line = raw.split('\n').map(function (l) { return thinkLine(l, 200); })
+          .filter(function (l) { return l.length >= 8; })[0];
+        conclusion = thinkLine(line, 120);
+      }
+    }
+    const pending = openReminders().slice(0, 5).map(function (r) {
+      return { id: r.id, text: thinkLine(r.text, 64), topic: thinkLine(r.topic || '', 24) };
+    });
+    return {
+      issues: issues, conclusion: conclusion, pending: pending,
+      score: issues.length + pending.length + (conclusion ? 1 : 0)
+    };
+  }
+
+  function thinkBoardHTML(d) {
+    const m = thinkBoardModel(d);
+    const sec = function (icon, title, n, inner) {
+      return '<section class="tb-sec"><h4>' + icon + ' ' + title +
+        (n != null ? ' <span class="tb-num">' + n + '</span>' : '') + '</h4>' + inner + '</section>';
+    };
+    const issues = m.issues.length
+      ? '<ul class="tb-list">' + m.issues.map(function (x) {
+        return '<li><b>' + esc(x.who || 'AI') + '</b> ' + esc(x.text) + '</li>';
+      }).join('') + '</ul>'
+      : '<p class="tb-none">아직 정리된 쟁점이 없어요</p>';
+    const concl = m.conclusion
+      ? '<p class="tb-concl">' + esc(m.conclusion) + '</p>'
+      : '<p class="tb-none">아직 결론 전이에요 — 대화가 끝나면 확정된 내용이 여기에 모입니다</p>';
+    const pending = m.pending.length
+      ? '<ul class="tb-list pending">' + m.pending.map(function (x) {
+        return '<li><span>' + esc(x.text) + '</span> <em>' + esc(x.topic || '기억함') + '</em></li>';
+      }).join('') + '</ul>' +
+        '<button type="button" class="tiny-btn" data-think="memory">📌 기억함에서 관리</button>'
+      : '<p class="tb-none">미정으로 남은 안건이 없어요</p>';
+    return sec('⚖️', '쟁점', m.issues.length, issues) +
+      sec('✅', '결론', null, concl) +
+      sec('⏳', '미정', m.pending.length, pending);
+  }
+
+  function thinkSummaryText(d) {
+    const m = thinkBoardModel(d);
+    return '쟁점 ' + m.issues.length + ' · 결론 ' + (m.conclusion ? '✓' : '—') + ' · 미정 ' + m.pending.length;
+  }
+
+  function renderThinkBoard() {
+    if (!hasDom()) return;
+    const board = $('#think-board');
+    const body = $('#think-body');
+    const sub = $('#think-sub');
+    if (!board || !body) return;
+    const m = thinkBoardModel();
+    const hasTalk = !!(D && (D.result || (D.proposals || []).some(function (p) { return p.text; }) || (D.chat || []).length));
+    const show = !!(hasTalk && m.score > 0);
+    board.hidden = !show;
+    if (!show) return;
+    if (sub) sub.textContent = thinkSummaryText();
+    body.innerHTML = thinkBoardHTML();
+  }
+
+  /* ✕ — 방을 목록에서 지웁니다(기기 저장이라 되돌릴 수 없음을 알리고 확인). */
+  function leaveRoom(id) {
+    const rid = String(id || '');
+    if (!rid) return false;
+    const isCurrent = !!(D && D.id === rid);
+    const msg = isCurrent
+      ? '지금 열려 있는 대화방입니다.\n목록에서 지우고 설정 화면으로 돌아갈까요?\n대화 내용은 기기에만 저장되어 있어 되돌릴 수 없습니다.'
+      : '이 대화방을 목록에서 지울까요?\n대화 내용은 기기에만 저장되어 있어 되돌릴 수 없습니다.';
+    if (hasDom() && !confirm(msg)) return false;
+    if (isCurrent) backToSetup();
+    deleteRecord(rid);
+    switchTab('history', { keepScroll: true });
+    return true;
   }
 
   function openRecord(id) {
@@ -7273,14 +7792,14 @@
 
   function deleteRecord(id) {
     const list = getHistory().filter(function (r) { return r.id !== id; });
-    try { localStorage.setItem(LS_HISTORY, JSON.stringify(list)); } catch (e) { /* ignore */ }
+    storeSet(LS_HISTORY, JSON.stringify(list));
     updateHistoryDot();
     renderHistoryList();
     if (detailId === id) {
       detailId = null;
       closeSheet('#sheet-detail');
     }
-    toast('기록을 삭제했습니다');
+    toast('대화방을 목록에서 지웠습니다');
   }
 
   /* =========================================================
@@ -7645,25 +8164,22 @@
   function renderMemoryInline() {
     if (!hasDom()) return;
     const box = $('#memory-inline');
+    const host = $('#memory-card');
     const openNow = openReminders();
     const snoozed = getReminders().filter(function (r) { return r.status !== 'done' && r.snoozeUntil > Date.now(); });
-    if (!box) return;
     const cnt = $('#memory-count');
     if (cnt) cnt.textContent = openNow.length + '개';
+    if (host) host.classList.toggle('has', openNow.length > 0);
+    if (!box) return;
+    /* v1.3.1 — 거대한 카드 대신 채팅방 목록을 가리지 않는 한 줄 슬림 바로 */
     if (!openNow.length) {
-      box.innerHTML = '<div class="mem-empty small">' +
-        (snoozed.length
-          ? '⏰ 나중에 다시 알릴 안건 ' + snoozed.length + '개 · ' + esc(reminderWhen(snoozed[0].snoozeUntil)) + '에 다시 알려 드릴게요.'
-          : '아직 챙길 안건이 없습니다 · 토론이 끝나면 “나중에 ~” 한 줄을 자동으로 기억해 둡니다.') +
-        '</div>';
+      box.textContent = snoozed.length
+        ? '⏰ ' + snoozed.length + '개는 ' + reminderWhen(snoozed[0].snoozeUntil) + '에 다시 알려 드려요'
+        : '아직 챙길 안건이 없어요';
       return;
     }
-    box.innerHTML = openNow.slice(0, 3).map(function (r) {
-      return '<button type="button" class="mem-chip" data-rem="start" data-id="' + esc(r.id) + '">' +
-        '<b>🔔 ' + esc(excerpt(r.text, 46)) + '</b>' +
-        '<span>' + esc(r.topic || '이어서 볼 안건') + ' · ' + esc(reminderWhen(r.ts)) + '</span>' +
-      '</button>';
-    }).join('') + (openNow.length > 3 ? '<p class="mem-more-note">외 ' + (openNow.length - 3) + '개 · 기억함에서 모두 보기</p>' : '');
+    box.textContent = '🔔 ' + excerpt(openNow[0].text, 30) +
+      (openNow.length > 1 ? ' 외 ' + (openNow.length - 1) + '개' : '');
   }
 
   function openMemorySheet() {
@@ -7677,6 +8193,7 @@
     renderReminderBanner();
     renderMemorySheet();
     renderMemoryInline();
+    try { renderThinkBoard(); } catch (e) { }
   }
 
   /* ---------- 💬 결론 후 이어서 대화 (연속 대화 스레드) ---------- */
@@ -8186,19 +8703,21 @@
 
   async function sendChat(presetText, atts) {
     if (!D) return;
+    /* v1.3.1 — 답을 기다리는 동안 다른 방으로 돌아가도(null) 터지지 않게 방을 붙잡아 둡니다 */
+    const room = D;
     const input = $('#chat-input');
     const typed = presetText != null ? String(presetText) : String((input && input.value) || '');
     const text = typed.trim();
     const list = (atts || []).filter(Boolean);
     if (!text && !list.length) { focusChatInput(); return; }
-    if (!D.result) { toast('먼저 대화 결론을 만들어 주세요'); return; }
-    if (D.status === 'running' || D.status === 'synthesizing') { toast('대화가 끝난 뒤에 이어서 이야기할 수 있어요'); return; }
-    if (D.chatBusy) { toast('앞선 답변을 마저 쓰고 있어요'); return; }
+    if (!room.result) { toast('먼저 대화 결론을 만들어 주세요'); return; }
+    if (room.status === 'running' || room.status === 'synthesizing') { toast('대화가 끝난 뒤에 이어서 이야기할 수 있어요'); return; }
+    if (room.chatBusy) { toast('앞선 답변을 마저 쓰고 있어요'); return; }
 
-    const history = (D.chat || []).slice(-12);
-    D.chat = D.chat || [];
+    const history = (room.chat || []).slice(-12);
+    room.chat = room.chat || [];
     const unreadId = 'c' + Date.now().toString(36);
-    D.chat.push({
+    room.chat.push({
       role: 'user', text: clip(text || '(첨부만 보냈어요)', 1500), ts: Date.now(),
       attachments: sanitizeAttachments(list), unreadId: unreadId
     });
@@ -8208,14 +8727,14 @@
     const partner = chatPartner();
     const msg = {
       role: 'ai', text: '', ts: Date.now(), name: partner.name, emoji: partner.emoji,
-      color: partner.color, demo: !!D.demo, streaming: true,
+      color: partner.color, demo: !!room.demo, streaming: true,
       ack: list.length ? { apk: list.some(function (a) { return a.ext === 'apk'; }) } : null
     };
-    D.chat.push(msg);
+    room.chat.push(msg);
     unreadStart(unreadId, 1);
-    const idx = D.chat.length - 1;
-    D.chatBusy = true;
-    D.chatAbort = new AbortController();
+    const idx = room.chat.length - 1;
+    room.chatBusy = true;
+    room.chatAbort = new AbortController();
     renderChatThread();
     updateChatInputState();
     saveHistory();
@@ -8225,16 +8744,16 @@
 
     try {
       let full = '';
-      if (D.demo && window.DEBATE_DEMO && window.DEBATE_DEMO.followup) {
+      if (room.demo && window.DEBATE_DEMO && window.DEBATE_DEMO.followup) {
         full = window.DEBATE_DEMO.followup({
-          topic: D.topic, question: text, result: (D.result && D.result.raw) || '',
-          notes: (D.notes || []).map(function (n) { return n.text; }),
+          topic: room.topic, question: text, result: (room.result && room.result.raw) || '',
+          notes: (room.notes || []).map(function (n) { return n.text; }),
           partner: partner.name, history: history, attachments: list
         });
         await demoStream(full, function (chunk) {
           msg.text += chunk;
           paintChatBubble(idx);
-        }, D.chatAbort.signal, { chunk: 6, gap: 5, startDelay: 220 });
+        }, room.chatAbort.signal, { chunk: 6, gap: 5, startDelay: 220 });
       } else {
         full = await streamChat({
           base: partner.cfg.base, key: partner.cfg.key, model: partner.cfg.model,
@@ -8242,7 +8761,7 @@
             attachments: list,
             vision: modelSupportsVision(partner.cfg.model)
           }),
-          signal: D.chatAbort.signal, temperature: 0.6,
+          signal: room.chatAbort.signal, temperature: 0.6,
           onDelta: function (chunk) { msg.text += chunk; paintChatBubble(idx); },
           onReset: function () { msg.text = ''; paintChatBubble(idx); },
           onNotice: function (m) { msg.notice = m; }
@@ -8250,16 +8769,16 @@
       }
       msg.text = String(full || msg.text || '').trim();
       msg.streaming = false;
-      msg.agents = (D.demo && window.DEBATE_DEMO && window.DEBATE_DEMO.agentReports)
-        ? window.DEBATE_DEMO.agentReports({ topic: D.topic, speaker: { role: '대화' }, kind: 'critique' })
+      msg.agents = (room.demo && window.DEBATE_DEMO && window.DEBATE_DEMO.agentReports)
+        ? window.DEBATE_DEMO.agentReports({ topic: room.topic, speaker: { role: '대화' }, kind: 'critique' })
         : mergeAgents([], parseNewAgents(msg.text));
       unreadDone(unreadId);
-      const added = captureRemindersFrom(msg.text, { topic: D.topic });
+      const added = captureRemindersFrom(msg.text, { topic: room.topic });
       if (added.length) msg.reminders = added.map(function (r) { return r.id; });
     } catch (e) {
       msg.streaming = false;
       unreadDone(unreadId);
-      if (isAbort(e) || (D.chatAbort && D.chatAbort.signal.aborted)) {
+      if (isAbort(e) || (room.chatAbort && room.chatAbort.signal.aborted)) {
         msg.stopped = true;
         if (!msg.text) msg.text = '(중지되었습니다)';
       } else {
@@ -8270,22 +8789,25 @@
             messages: chatMessages(text, history, {
               attachments: list,
               vision: modelSupportsVision(partner.cfg.model)
-            }), signal: D.chatAbort.signal, temperature: 0.6
+            }), signal: room.chatAbort.signal, temperature: 0.6
           });
           msg.text = String(t || '').trim();
-          const added2 = captureRemindersFrom(msg.text, { topic: D.topic });
+          const added2 = captureRemindersFrom(msg.text, { topic: room.topic });
           if (added2.length) msg.reminders = added2.map(function (r) { return r.id; });
         } catch (e2) {
           msg.error = (friendlyNetError(e2) || {}).message || '답변을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
         }
       }
     } finally {
-      D.chatBusy = false;
-      renderChatThread();
-      updateChatInputState();
-      saveHistory();
-      renderReminderBanner();
-      renderMemoryInline();
+      room.chatBusy = false;
+      /* 방을 떠났으면(D=null) 화면은 그대로 두고 저장만 합니다. */
+      if (D === room) {
+        renderChatThread();
+        updateChatInputState();
+        saveHistory();
+        renderReminderBanner();
+        renderMemoryInline();
+      }
     }
   }
 
@@ -9292,16 +9814,31 @@
       if (openSheetId) closeSheet(openSheetId);
     });
 
+    /* v1.3.1 — 💬 대화목록: 방을 누르면 읽기 전용이 아니라 그 대화방으로 들어가 바로 이어서 대화 */
     $('#history-list').addEventListener('click', function (e) {
       const del = e.target.closest('[data-del]');
       if (del) {
         e.stopPropagation();
-        if (confirm('이 기록을 삭제할까요?')) deleteRecord(del.dataset.del);
+        leaveRoom(del.dataset.del);
         return;
       }
-      const item = e.target.closest('.hist-item');
-      if (item) openRecord(item.dataset.id);
+      const more = e.target.closest('[data-more]');
+      if (more) {
+        e.stopPropagation();
+        openRecord(more.dataset.more);
+        return;
+      }
+      const item = e.target.closest('.room-item');
+      if (item) openRoomFromList(item.dataset.id);
     });
+    $('#history-list').addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const item = e.target.closest ? e.target.closest('.room-item') : null;
+      if (!item) return;
+      e.preventDefault();
+      openRoomFromList(item.dataset.id);
+    });
+    if ($('#btn-new-room')) $('#btn-new-room').addEventListener('click', function () { openNewRoomModal(); });
 
     $('#sheet-detail-back').addEventListener('click', function () {
       closeSheet('#sheet-detail');
@@ -9354,12 +9891,27 @@
 
     /* 4단계 기록 — 완성 앱 실행 · 설계·코드 복사 */
     $('#detail-body').addEventListener('click', function (e) {
+      const rec = getHistory().find(function (r) { return r.id === detailId; });
+      if (!rec || !rec.code) return;
+      /* v1.3.1 — 기록의 첫 코드 카드에서도 끝까지 보기·저장 */
+      const rd = e.target.closest('[data-recdraft]');
+      if (rd) {
+        const d = (rec.code.designs || [])[Number(rd.dataset.i)];
+        if (d && d.html) {
+          if (rd.dataset.recdraft === 'view') openCodeViewer(d.html, (d.name || 'AI') + ' 첫 코드');
+          if (rd.dataset.recdraft === 'save') saveCodeFile(d.html, codeFileName((rec.topic || 'ai-talk') + '-' + (d.name || 'first')));
+        }
+        return;
+      }
       const b = e.target.closest('[data-reccode]');
       if (!b) return;
-      const rec = getHistory().find(function (r) { return r.id === detailId; });
-      if (!rec || !rec.code || !rec.code.final) return;
+      if (!rec.code.final) return;
       if (b.dataset.reccode === 'run') openCodeRun(rec.code.final.html, '기록의 4단계 완성 코드 · sandbox 격리 실행');
       if (b.dataset.reccode === 'copy') copyCodeFor(rec);
+      if (b.dataset.reccode === 'copyall') { copyAllCode(rec.code.final.html || ''); }
+      if (b.dataset.reccode === 'save') { saveCodeFile(rec.code.final.html || '', codeFileName(rec.topic)); }
+      if (b.dataset.reccode === 'view') { openCodeViewer(rec.code.final.html || '', rec.topic); }
+      if (b.dataset.reccode === 'makeapp') { openAppMake(rec.code.final.html || '', rec.topic); }
     });
 
     // v1.2.5 — 카테고리 가로 탭 (토론 · 참여 AI · 연결 · 도구 · 기록)
@@ -9608,6 +10160,22 @@
       if (b.dataset.res === 'codeprevrun') openCodeRun((D && D.code && D.code.prevFinal && D.code.prevFinal.html) || '', '이전 완성 코드 · sandbox');
       if (b.dataset.res === 'coderun') openCodeRun((D && D.code && D.code.final && D.code.final.html) || '');
       if (b.dataset.res === 'codecopy') copyCodeFor(null);
+      if (b.dataset.res === 'codecopyall') { copyAllCode(); }
+      if (b.dataset.res === 'codesave') { saveCodeFile(); }
+      if (b.dataset.res === 'codeview') { openCodeViewer(); }
+      if (b.dataset.res === 'makeapp') { openAppMake(); }
+      /* v1.3.1 — 첫 코드 카드의 전체 보기·저장 */
+    });
+
+    /* v1.3.1 — 첫 코드 카드의 전체 보기·저장 */
+    document.addEventListener('click', function (e) {
+      if (!D || !D.code) return;
+      const b = e.target.closest ? e.target.closest('[data-draftact]') : null;
+      if (!b) return;
+      const d = (D.code.designs || [])[Number(b.dataset.i)];
+      if (!d || !d.html) { toast('아직 코드가 없습니다'); return; }
+      if (b.dataset.draftact === 'view') openCodeViewer(d.html, (d.name || 'AI') + ' 첫 코드');
+      if (b.dataset.draftact === 'save') saveCodeFile(d.html, codeFileName((D.topic || 'ai-talk') + '-' + (d.name || 'first')));
     });
 
     /* v1.3.0 — 🔄 4단계 카드 재연결 · 4-3/시뮬레이션 다시 */
@@ -9662,6 +10230,32 @@
         }
       });
     }
+
+    /* v1.3.1 — 👁️ 전체 코드 보기 모달 */
+    if ($('#modal-code-close')) $('#modal-code-close').addEventListener('click', closeCodeViewer);    if ($('#modal-code')) {
+      $('#modal-code').addEventListener('click', function (e) {
+        if (e.target === $('#modal-code')) { closeCodeViewer(); return; }
+        const b = e.target.closest ? e.target.closest('[data-codewatch]') : null;
+        if (!b) return;
+        if (b.dataset.codewatch === 'copy') copyAllCode(codeViewHtml);
+        if (b.dataset.codewatch === 'save') saveCodeFile(codeViewHtml);
+      });
+    }
+    /* v1.3.1 — 📱 이 코드로 앱 만들기 시트 */
+    if ($('#sheet-appmake-close')) $('#sheet-appmake-close').addEventListener('click', function () { closeSheet('#sheet-appmake'); });
+    if ($('#sheet-appmake')) {
+      $('#sheet-appmake').addEventListener('click', function (e) {
+        const b = e.target.closest ? e.target.closest('[data-appmake]') : null;
+        if (!b) return;
+        appMakeAction(b.dataset.appmake);
+      });
+    }
+    /* v1.3.1 — 🧠 생각 정리의 미정 → 기억함 */
+    document.addEventListener('click', function (e) {
+      const b = e.target.closest ? e.target.closest('[data-think="memory"]') : null;
+      if (!b) return;
+      openMemorySheet();
+    });
 
     // 내 의견 보태기 (v1.2.4) · v1.2.6 입력 보강 · v1.2.7 즉시 반영/새로고침
     $('#btn-opinion').addEventListener('click', submitOpinion);
@@ -9971,6 +10565,49 @@
       beginNewRoom: beginNewRoom,
       activateRoom: activateRoom,
       restoreRoom: restoreRoom,
+      /* v1.3.1 — 💬 카톡 스타일 대화목록 */
+      ROOM_PREVIEW_MAX: ROOM_PREVIEW_MAX,
+      roomLine: roomLine,
+      roomPreviewText: roomPreviewText,
+      roomTimeLabel: roomTimeLabel,
+      roomBadge: roomBadge,
+      roomAvatarHTML: roomAvatarHTML,
+      chatRoomOf: chatRoomOf,
+      chatRooms: chatRooms,
+      roomItemHTML: roomItemHTML,
+      openRoomFromList: openRoomFromList,
+      continueTarget: continueTarget,
+      focusContinue: focusContinue,
+      leaveRoom: leaveRoom,
+      /* v1.3.1 — 🧠 생각 정리 · 📋 전체 코드 · 💾 파일 저장 · 👁️ 코드 보기 */
+      thinkLine: thinkLine,
+      thinkBoardModel: thinkBoardModel,
+      thinkBoardHTML: thinkBoardHTML,
+      thinkSummaryText: thinkSummaryText,
+      renderThinkBoard: renderThinkBoard,
+      CODE_MAX_TOKENS: CODE_MAX_TOKENS,
+      FULL_CODE_RULE: FULL_CODE_RULE,
+      currentCodeHtml: currentCodeHtml,
+      codeFileName: codeFileName,
+      codeActionHTML: codeActionHTML,
+      copyAllCode: copyAllCode,
+      saveCodeFile: saveCodeFile,
+      openCodeViewer: openCodeViewer,
+      closeCodeViewer: closeCodeViewer,
+      /* v1.3.1 — 📱 이 코드로 앱 만들기 */
+      openAppMake: openAppMake,
+      appMakeAction: appMakeAction,
+      apkBuildRequestText: apkBuildRequestText,
+      openCodeRunFull: openCodeRunFull,
+      draftActionsHTML: draftActionsHTML,
+      codeCardHTML: codeCardHTML,
+      __setHistory: function (list) {
+        memStore[LS_HISTORY] = JSON.stringify(list || []);
+        try {
+          if (typeof localStorage !== 'undefined' && localStorage) localStorage.setItem(LS_HISTORY, JSON.stringify(list || []));
+        } catch (e) { /* ignore */ }
+      },
+      __getHistory: getHistory,
       openNewRoomModal: openNewRoomModal,
       closeNewRoomModal: closeNewRoomModal,
       autoGrowTA: autoGrowTA,
