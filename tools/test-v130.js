@@ -80,7 +80,10 @@ const FIXTURE_HANDLER = '<!DOCTYPE html><html><head><meta name="viewport" conten
 
   console.log('\n[2] 대화 종료 → 프로그램 제작 자동 진입 (기본 ON)');
   has(appJs, '      codeAuto: true,', 'codeAuto 기본값 true');
-  has(appJs, 's.codeAuto = raw.codeAuto !== false;', '사용자가 끄지 않으면 ON 유지');
+  has(appJs, 'if (raw.codeAutoDefaultV130) s.codeAuto = raw.codeAuto !== false;', '한 번 옮긴 뒤에는 사용자 선택 존중');
+  has(appJs, 'else s.codeAuto = true;', '이전 설정에는 새 기본값(ON)을 적용');
+  has(appJs, 'codeAutoDefaultV130: true', '기본값 표시 저장');
+  eq(app.__getSettings().codeAuto, true, '저장된 설정이 없으면 codeAuto ON');
   has(appJs, "if ((D.codeAuto || D.oneStop) && !opts.noAutoCode && !opts.refine", '결론 뒤 4단계 자동 이어가기 유지');
   has(appJs, 'await runCodeSim(myRun);', '4-3 완성 뒤 시뮬레이션 자동 실행');
   has(appJs, "if (c.sim && c.sim.status !== 'pass') {", '시뮬레이션 미통과면 자동 실행 중단');

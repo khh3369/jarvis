@@ -411,7 +411,9 @@
       ais: defaultAIs(),
       custom: [],
       groups: [],
-      speedDefaultV123: true
+      speedDefaultV123: true,
+      /* v1.3.0 — 처음 한 번은 「대화 끝나면 제작·시뮬레이션」을 켜 둡니다(이후에는 사용자의 선택을 존중) */
+      codeAutoDefaultV130: true
     };
   }
 
@@ -486,8 +488,11 @@
     s.debateMode = raw.debateMode === 'reverse' ? 'reverse' : 'normal';
     s.tab = ['debate', 'ais', 'conn', 'tools', 'history'].indexOf(raw.tab) !== -1 ? raw.tab : 'debate';
     s.reverse = sanitizeReverse(raw.reverse);
-    /* v1.3.0 — 대화가 끝나면 프로그램 제작+시뮬레이션으로 이어가기: 사용자가 끄지 않는 한 ON */
-    s.codeAuto = raw.codeAuto !== false;
+    /* v1.3.0 — 대화가 끝나면 프로그램 제작+시뮬레이션으로 이어가기
+       새 기본값으로 한 번 옮긴 뒤에는 사용자가 끄고 켜는 값을 그대로 존중합니다. */
+    if (raw.codeAutoDefaultV130) s.codeAuto = raw.codeAuto !== false;
+    else s.codeAuto = true;
+    s.codeAutoDefaultV130 = true;
     s.oneStop = raw.oneStop !== false;
     s.chatStyle = raw.chatStyle === 'card' ? 'card' : 'bubble';
     s.autoTool = raw.autoTool !== false;
