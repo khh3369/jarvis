@@ -552,7 +552,7 @@
     ctx.setLineDash([]);
 
     // 노드
-    var labelBudget = 46;
+    var labelCand = [];
     G.nodes.forEach(function (nd) {
       if (!nodeVisible(nd)) return;
       var dim = q && !matchNode(nd, q);
@@ -595,24 +595,43 @@
         ctx.lineWidth = 1.6 / G.zoom;
         ctx.stroke();
       }
-      // 라벨
+      ctx.globalAlpha = 1;
       var wantLabel = nd.id === sel || neighbor[nd.id] || (q && !dim) || nd.kind === 'tag' || nd.deg >= 3 || G.nodes.length <= 30;
-      if (wantLabel && labelBudget > 0) {
-        labelBudget--;
-        ctx.globalAlpha = dim ? 0.2 : 1;
-        ctx.font = (11 / G.zoom) + 'px -apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        var text = J.clip(nd.label, 16);
-        var tw = ctx.measureText(text).width;
-        var ty = nd.y + nd.r + 3 / G.zoom;
-        if (!dark) {
-          ctx.fillStyle = 'rgba(247,247,245,.82)';
-          ctx.fillRect(nd.x - tw / 2 - 2 / G.zoom, ty - 1 / G.zoom, tw + 4 / G.zoom, 12 / G.zoom);
-        }
-        ctx.fillStyle = nd.kind === 'tag' ? (dark ? '#9BA1A4' : '#697077') : (dark ? '#F3F4F1' : '#141619');
-        ctx.fillText(text, nd.x, ty);
+      if (wantLabel) {
+        labelCand.push({
+          nd: nd, dim: dim,
+          pri: nd.id === sel ? 0 : neighbor[nd.id] ? 1 : (q && !dim) ? 2 : nd.kind === 'tag' ? 3 : 4 - Math.min(3, nd.deg)
+        });
       }
+    });
+    // 라벨: 겹치면 건너뛰고, 중요한 노드부터
+    labelCand.sort(function (a, b2) { return a.pri - b2.pri || b2.nd.deg - a.nd.deg; });
+    var placed = [], budget = 60;
+    labelCand.forEach(function (c) {
+      if (budget <= 0) return;
+      var nd = c.nd;
+      ctx.font = (11 / G.zoom) + 'px -apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      var text = J.clip(nd.label, 16);
+      var tw = ctx.measureText(text).width;
+      var ty = nd.y + nd.r + 3 / G.zoom;
+      var box = { x: nd.x - tw / 2 - 2 / G.zoom, y: ty - 1 / G.zoom, w: tw + 4 / G.zoom, h: 12 / G.zoom };
+      for (var i = 0; i < placed.length; i++) {
+        var p2 = placed[i];
+        if (box.x < p2.x + p2.w && box.x + box.w > p2.x && box.y < p2.y + p2.h && box.y + box.h > p2.y) {
+          if (c.pri > 1) return;
+        }
+      }
+      placed.push(box);
+      budget--;
+      ctx.globalAlpha = c.dim ? 0.2 : 1;
+      if (!dark) {
+        ctx.fillStyle = 'rgba(247,247,245,.82)';
+        ctx.fillRect(box.x, box.y, box.w, box.h);
+      }
+      ctx.fillStyle = nd.kind === 'tag' ? (dark ? '#9BA1A4' : '#697077') : (dark ? '#F3F4F1' : '#141619');
+      ctx.fillText(text, nd.x, ty);
       ctx.globalAlpha = 1;
     });
     ctx.restore();
