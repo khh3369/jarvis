@@ -809,7 +809,9 @@
       '    if(S.items.some(function(i){return i.text===v&&!i.done})){say("이미 있는 항목이에요");return;}\n' +
       '    S.items.push({text:v,done:false});inp.value="";render();say("추가했어요");\n' +
       '  }\n' +
-      '  document.getElementById("add").addEventListener("click",add);\n' +
+      (o.bug
+        ? '  document.getElementById("add-btn").addEventListener("click",add);\n'
+        : '  var addBtn=document.getElementById("add");if(addBtn){addBtn.addEventListener("click",add);}\n') +
       '  inp.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();add();}});\n' +
       '  document.getElementById("done-all").addEventListener("click",function(){\n' +
       '    var left=S.items.filter(function(i){return !i.done});\n' +
@@ -820,6 +822,13 @@
       '  render();\n' +
       '})();\n' +
       '</script>\n</body>\n</html>';
+  }
+
+  /* v1.3.0 — 데모 4-4 수정: 없는 id 참조를 실제 id로 바꾸고 null 가드를 넣습니다. */
+  function demoFixApp(html) {
+    return String(html || '')
+      .replace(/document\.getElementById\("add-btn"\)\.addEventListener\("click",add\);/, 'var addBtn=document.getElementById("add");if(addBtn){addBtn.addEventListener("click",add);}')
+      .replace(/document\.getElementById\('add-btn'\)\.addEventListener\('click',add\);/, 'var addBtn=document.getElementById("add");if(addBtn){addBtn.addEventListener("click",add);}');
   }
 
   window.DEBATE_DEMO = {
@@ -978,7 +987,25 @@
         '· 전원 검증에서 나온 지적을 모두 반영: 빈 입력·중복 입력 차단, 삭제 확인, 남은 일 재계산, 문구 통일, 버튼 높이 44px 이상, 목록만 스크롤.\n' +
         (notes.length ? '· 내 의견 「' + notes.slice(0, 2).join(' · ') + '」을(를) 화면 구성과 버튼 동작에 먼저 넣었어요.\n' : '') +
         '· 완성 코드는 외부 라이브러리 없는 단일 HTML이며, 모바일 360px에서 한 화면에 핵심이 들어옵니다.';
-      return { text: text, html: buildCompletedApp(t, design, { which: 'final' }) };
+      /* v1.3.0 — 데모는 4-3 완성본에 작은 실제 결함(없는 id 참조)을 하나 남겨 두고,
+         4-4 시뮬레이션이 그것을 잡아 고치는 흐름을 그대로 보여 줍니다. */
+      return { text: text, html: buildCompletedApp(t, design, { which: 'final', bug: true }) };
+    },
+
+    /* ---------- v1.3.0 · 4-4 시뮬레이션 문제 재분석 · 자동 수정 ---------- */
+    codeFix: function (opts) {
+      const o = opts || {};
+      const html = String(o.html || '');
+      const fixed = demoFixApp(html);
+      const n = (o.errors || []).length;
+      const text = '**[4-4 재분석 · 수정]**\n' +
+        '1차 시뮬레이션에서 스크립트가 첫 줄에서 멈춘 걸 찾았어요.' +
+        (n ? ' 리포트에 남은 문제 ' + n + '건을 하나씩 원인까지 짚어 봤어요.' : '') + '\n' +
+        '· 원인: `document.getElementById("add-btn")` — 화면에 있는 버튼 id는 `add`인데 없는 id를 찾았어요. 그래서 null이 나왔고, 그 null에 addEventListener를 붙이려다 TypeError로 스크립트가 중단됐어요.\n' +
+        '· 그 아래 render()까지 가지 못해 목록·카운터가 0으로 멈춰 있었고, 추가·완료·삭제 버튼도 반응하지 않았어요.\n' +
+        '· 수정: id를 `add`로 맞추고, 그 자리에 null 가드를 넣었어요. 예시 3건이 처음부터 보이고 모든 버튼이 다시 동작합니다.\n' +
+        '```html\n' + fixed + '\n```';
+      return { text: text, html: fixed };
     },
 
     prototypeHtml: function (opts) {

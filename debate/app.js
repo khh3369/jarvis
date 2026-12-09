@@ -14,8 +14,8 @@
   const LS_REMINDERS = 'ai_talk_reminders_v1';
   const MAX_HISTORY = 15;
   const BATCH = 3;
-  const APP_VERSION = '1.2.9';
-  const APP_VERSION_CODE = 11;
+  const APP_VERSION = '1.3.0';
+  const APP_VERSION_CODE = 12;
   /* v1.2.9 — 🔍 역설계 도구(안드로이드 패키지 이름) */
   const TOOL_APPS = {
     appmanager: { pkg: 'io.github.muntashirakon.AppManager', label: 'AppManager' },
@@ -402,7 +402,7 @@
       debateMode: 'normal',
       tab: 'debate',
       reverse: defaultReverse(),
-      codeAuto: false,
+      codeAuto: true,
       oneStop: true,
       chatStyle: 'bubble',
       autoTool: true,
@@ -486,7 +486,8 @@
     s.debateMode = raw.debateMode === 'reverse' ? 'reverse' : 'normal';
     s.tab = ['debate', 'ais', 'conn', 'tools', 'history'].indexOf(raw.tab) !== -1 ? raw.tab : 'debate';
     s.reverse = sanitizeReverse(raw.reverse);
-    s.codeAuto = raw.codeAuto === true;
+    /* v1.3.0 — 대화가 끝나면 프로그램 제작+시뮬레이션으로 이어가기: 사용자가 끄지 않는 한 ON */
+    s.codeAuto = raw.codeAuto !== false;
     s.oneStop = raw.oneStop !== false;
     s.chatStyle = raw.chatStyle === 'card' ? 'card' : 'bubble';
     s.autoTool = raw.autoTool !== false;
@@ -4869,6 +4870,11 @@
       '<div class="code-step" id="code-step-final" hidden>' +
         '<div class="code-step-head"><span class="cs-num">4-3</span><b>최종 완성 코드</b><span class="cs-sub">전원 검증 반영</span></div>' +
         '<div id="code-final"></div>' +
+      '</div>' +
+      '<div class="code-step" id="code-step-sim" hidden>' +
+        '<div class="code-step-head"><span class="cs-num sim">4-4</span><b>🧪 샌드박스 시뮬레이션 · 자동 수정</b>' +
+          '<span class="cs-sub">완성 코드를 실제로 띄워 버튼·입력까지 조작해 확인합니다</span></div>' +
+        '<div id="sim-body"></div>' +
       '</div>';
     $('#stage-4').hidden = false;
   }
@@ -4948,6 +4954,695 @@
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
   }
 
+  /* =========================================================
+     v1.3.0 — 🧪 실제 브라우저 샌드박스 시뮬레이션
+     완성 코드(4-3)를 숨은 iframe(sandbox="allow-scripts")에 실제로 띄워
+     ① 문법·런타임 오류 ② 화면 렌더·가로 넘침 ③ 버튼·입력 자동 조작을
+     확인하고, 문제가 있으면 원인을 재분석해 코드를 고쳐 다시 돌립니다.
+     ========================================================= */
+  const SIM_MAX_FIX = 2;          /* 1차 + 수정 1회 + 수정 2회 = 최대 3회 시뮬레이션 */
+  const SIM_TIMEOUT_MS = 8000;
+  const SIM_CODE_LIMIT = 60000;
+  const SIM_GLOBALS = ['alert', 'confirm', 'prompt', 'print', 'open', 'close', 'focus', 'blur',
+    'event', 'this', 'window', 'document', 'console', 'history', 'location', 'setTimeout',
+    'setInterval', 'requestAnimationFrame', 'return', 'if', 'for', 'while', 'switch',
+    'function', 'typeof', 'void', 'new', 'delete', 'catch', 'try', 'await'];
+
+  function simReEsc(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  /* 화면에 실제로 보이는 글자만 남깁니다(태그·스크립트·스타일·head 제거) */
+  function simVisibleText(html) {
+    let body = String(html || '');
+    const bm = body.match(/<body\b[^>]*>([\s\S]*)<\/body>/i);
+    if (bm) body = bm[1];
+    else body = body.replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, ' ');
+    return body
+      .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&[a-z#0-9]+;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function simStripComments(code) {
+    return String(code || '')
+      .replace(/\/\*[\s\S]*?\*\//g, ' ')
+      .replace(/(^|[^:'"\\])\/\/[^\n]*/g, '$1 ');
+  }
+
+  function simScripts(html) {
+    const out = [];
+    const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+    let m;
+    while ((m = re.exec(String(html || '')))) {
+      if (/\bsrc\s*=/i.test(m[1])) continue;
+      if (/type\s*=\s*["']?(application\/(ld\+)?json|text\/(template|plain))/i.test(m[1])) continue;
+      out.push({ attrs: m[1], code: m[2] });
+    }
+    return out;
+  }
+
+  function simIdMap(html) {
+    const map = {};
+    const re = /\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+    let m;
+    while ((m = re.exec(String(html || '')))) {
+      const id = String(m[1] || m[2] || m[3] || '').trim();
+      if (id) map[id] = (map[id] || 0) + 1;
+    }
+    return map;
+  }
+
+  /* 스크립트 안에서 정의된 함수·변수 이름 (인라인 onclick 오류 판정에 씁니다) */
+  function simDefinedNames(code) {
+    const names = {};
+    const add = function (n) { if (n) names[n] = true; };
+    let m;
+    const reFn = /function\s+([A-Za-z_$][\w$]*)/g;
+    while ((m = reFn.exec(code))) add(m[1]);
+    const reVar = /(?:var|let|const)\s+([A-Za-z_$][\w$]*)\s*=/g;
+    while ((m = reVar.exec(code))) add(m[1]);
+    const reAssign = /(?:^|[;\s{}])([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?(?:function|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/g;
+    while ((m = reAssign.exec(code))) add(m[1]);
+    const reWin = /(?:window|self|globalThis)\s*\.\s*([A-Za-z_$][\w$]*)\s*=/g;
+    while ((m = reWin.exec(code))) add(m[1]);
+    const reObj = /([A-Za-z_$][\w$]*)\s*:\s*(?:async\s+)?function/g;
+    while ((m = reObj.exec(code))) add(m[1]);
+    return names;
+  }
+
+  /* DOM 없이도 돌아가는 정적 검사 — 문법 오류 · 없는 id/함수 참조 · 빈 화면 */
+  function simStaticScan(html) {
+    const raw = String(html || '');
+    const errors = [];
+    const warnings = [];
+    const err = function (kind, message, where) { errors.push({ level: 'error', kind: kind, message: message, where: where || '' }); };
+    const warn = function (kind, message, where) { warnings.push({ level: 'warning', kind: kind, message: message, where: where || '' }); };
+    const text = simVisibleText(raw);
+
+    if (!/<(html|body|div|main|section|canvas|svg)[\s>]/i.test(raw) || raw.trim().length < 40) {
+      err('empty-doc', 'HTML 문서가 비어 있어 화면에 아무것도 그려지지 않습니다.', 'document');
+      return { errors: errors, warnings: warnings, renderChars: 0 };
+    }
+
+    const scripts = simScripts(raw);
+    const code = simStripComments(scripts.map(function (s) { return s.code; }).join('\n;\n'));
+
+    /* ① 문법 오류 — 실제로 컴파일해 봅니다 */
+    scripts.forEach(function (s, i) {
+      if (!String(s.code).trim()) return;
+      if (/type\s*=\s*["']?module/i.test(s.attrs)) { warn('module', '모듈 스크립트는 정적 검사에서 제외했습니다.', 'script ' + (i + 1)); return; }
+      try { new Function(s.code); }
+      catch (e) {
+        err('syntax', '문법 오류: ' + String((e && e.message) || e).replace(/^SyntaxError:\s*/, ''), 'script ' + (i + 1));
+      }
+    });
+
+    /* ② 없는 id를 찾으면 null에서 TypeError로 스크립트가 멈춥니다 */
+    const ids = simIdMap(raw);
+    const idRefs = [];
+    let m;
+    const reId = /document\s*\.\s*getElementById\s*\(\s*(['"])([A-Za-z0-9_:.\-]+)\1\s*\)/g;
+    while ((m = reId.exec(raw))) idRefs.push(m[2]);
+    const reQs = /document\s*\.\s*querySelector(?:All)?\s*\(\s*(['"])#([A-Za-z0-9_:.\-]+)\1\s*\)/g;
+    while ((m = reQs.exec(raw))) idRefs.push(m[2]);
+    const reDollar = /\$\s*\(\s*(['"])#([A-Za-z0-9_:.\-]+)\1\s*\)/g;
+    while ((m = reDollar.exec(raw))) idRefs.push(m[2]);
+    const missing = [];
+    idRefs.forEach(function (id) {
+      if (ids[id] || missing.indexOf(id) !== -1) return;
+      /* 코드가 그 이름으로 요소를 직접 만들어 붙이는 경우(id="x" 를 JS로 지정)는 넘깁니다. */
+      const quoted = (code.match(new RegExp('([\'"])' + simReEsc(id) + '\\1', 'g')) || []).length;
+      const refCount = idRefs.filter(function (x) { return x === id; }).length;
+      if (quoted > refCount) return;
+      missing.push(id);
+    });
+    missing.forEach(function (id) {
+      err('null-ref', 'id "' + id + '" 요소를 찾지 못해 null에 붙으려다 실행이 멈춥니다(TypeError).', 'getElementById("' + id + '")');
+    });
+
+    /* ③ 인라인 onclick이 부르는 함수가 없는 경우 — 누르면 바로 오류 */
+    const defined = simDefinedNames(code);
+    const handlerRe = /\son[a-z]+\s*=\s*("([^"]*)"|'([^']*)')/gi;
+    while ((m = handlerRe.exec(raw))) {
+      const body = m[2] != null ? m[2] : m[3];
+      const callRe = /(^|[^\w$.])([A-Za-z_$][\w$]*)\s*\(/g;
+      let c;
+      while ((c = callRe.exec(String(body || '')))) {
+        const name = c[2];
+        if (SIM_GLOBALS.indexOf(name) !== -1 || defined[name]) continue;
+        if (new RegExp('([\'"])' + simReEsc(name) + '\\1').test(code)) continue;
+        err('handler', '버튼을 누르면 "' + name + '" 함수를 찾지 못해 오류가 납니다.', 'onclick="' + String(body).slice(0, 40) + '"');
+      }
+    }
+
+    /* ④ 빈 화면 · 구조 · 자원 */
+    if (!text) {
+      if (!scripts.length) err('blank', '화면에 보이는 글자가 없습니다(빈 화면).', 'body');
+      else warn('blank-static', '정적 HTML에는 글자가 없습니다 — 스크립트가 그려 주는지 실제 시뮬레이션에서 확인합니다.', 'body');
+    }
+    ['div', 'section', 'ul', 'button', 'main', 'table', 'form'].forEach(function (tag) {
+      const open = (raw.match(new RegExp('<' + tag + '\\b', 'gi')) || []).length;
+      const close = (raw.match(new RegExp('</' + tag + '\\s*>', 'gi')) || []).length;
+      if (open > close) warn('unclosed', '<' + tag + '> ' + (open - close) + '개가 닫히지 않았습니다 — 화면 구조가 깨질 수 있어요.', tag);
+    });
+    const dupIds = Object.keys(ids).filter(function (k) { return ids[k] > 1; });
+    if (dupIds.length) warn('dup-id', 'id가 겹칩니다: ' + dupIds.slice(0, 3).join(', ') + ' — 한 곳만 잡혀 버튼이 안 먹을 수 있어요.', 'id');
+    if (/<script[^>]+src\s*=\s*["']https?:/i.test(raw) || /<link[^>]+href\s*=\s*["']https?:/i.test(raw)) {
+      warn('external', '외부 파일을 불러옵니다 — 인터넷이 없으면 화면이 비어 보일 수 있어요.', 'resource');
+    }
+    if (!/<meta[^>]+name\s*=\s*["']viewport["']/i.test(raw)) {
+      warn('no-viewport', 'viewport 메타 태그가 없어 폰에서 글자가 아주 작게 보일 수 있어요.', 'head');
+    }
+    return { errors: errors, warnings: warnings, renderChars: text.length };
+  }
+
+  /* 샌드박스 안에서 도는 감시 스크립트 — 오류·렌더·버튼/입력 조작을 모아 부모로 보냅니다.
+     (toString()으로 문자열화해 주입하므로 바깥 변수를 쓰지 않습니다) */
+  function simProbe() {
+    var R = { errors: [], warnings: [], clicks: [], testedButtons: 0, testedInputs: 0, renderChars: 0, overflow: false, runtime: true };
+    function push(list, level, kind, message, where) {
+      if (list.length > 24) return;
+      list.push({
+        level: level,
+        kind: kind,
+        message: String(message == null ? '' : message).slice(0, 220),
+        where: String(where || '').slice(0, 90)
+      });
+    }
+    function err(kind, message, where) { push(R.errors, 'error', kind, message, where); }
+    function warn(kind, message, where) { push(R.warnings, 'warning', kind, message, where); }
+    function send() {
+      if (R.sent) return;
+      R.sent = true;
+      try { parent.postMessage({ type: 'ai-talk-sim', report: R }, '*'); } catch (e) { }
+    }
+    function textLen() {
+      var b = document.body;
+      if (!b) return 0;
+      var t = b.innerText;
+      if (t == null) t = b.textContent;
+      return String(t || '').replace(/\s+/g, ' ').trim().length;
+    }
+    window.onerror = function (msg, src, line, col, e) {
+      err('runtime', (e && e.message) || msg, (src ? String(src).split('/').pop() : '') + (line ? ':' + line : '') + (col ? ':' + col : ''));
+      return true;
+    };
+    window.addEventListener('unhandledrejection', function (e) {
+      var r = e && e.reason;
+      err('promise', (r && r.message) || String(r || '처리되지 않은 Promise 거절'), 'promise');
+    });
+    var ce = console.error;
+    console.error = function () {
+      try {
+        var parts = [];
+        for (var i = 0; i < arguments.length; i++) {
+          var a = arguments[i];
+          parts.push((a && a.message) || String(a));
+        }
+        err('console', parts.join(' '), 'console.error');
+      } catch (x) { }
+      try { if (ce) ce.apply(console, arguments); } catch (x) { }
+    };
+    function visible(el) {
+      try {
+        var r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        if (!r || r.width <= 0 || r.height <= 0) return false;
+        var s = window.getComputedStyle ? window.getComputedStyle(el) : null;
+        if (s && (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0')) return false;
+        return true;
+      } catch (e) { return true; }
+    }
+    function label(el) {
+      var t = '';
+      try { t = el.getAttribute('aria-label') || el.textContent || el.value || el.getAttribute('placeholder') || ''; } catch (e) { }
+      t = String(t).replace(/\s+/g, ' ').trim();
+      if (!t) t = (el.tagName || '요소');
+      return t.slice(0, 40);
+    }
+    var mutations = 0;
+    function watch() {
+      try {
+        var mo = new MutationObserver(function (list) { mutations += list.length; });
+        mo.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+      } catch (e) { }
+    }
+    function interact() {
+      var ins = document.querySelectorAll('input:not([type=hidden]):not([type=file]),textarea,select');
+      for (var i = 0; i < ins.length && R.testedInputs < 6; i++) {
+        var el = ins[i];
+        if (!visible(el)) continue;
+        try {
+          if (el.tagName === 'SELECT') el.selectedIndex = Math.min(1, (el.options || []).length - 1);
+          else if (el.type === 'checkbox' || el.type === 'radio') el.click();
+          else el.value = el.type === 'number' ? '42' : '테스트 값';
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          R.testedInputs++;
+        } catch (e) { err('input', e.message || e, label(el)); }
+      }
+      var btns = document.querySelectorAll('button,[role=button],input[type=button],input[type=submit],a[href^="#"]');
+      for (var j = 0; j < btns.length && R.testedButtons < 12; j++) {
+        var b = btns[j];
+        if (!visible(b)) continue;
+        var before = R.errors.length;
+        var mu = mutations;
+        var tx = textLen();
+        try { b.click(); R.testedButtons++; }
+        catch (e) { err('click', e.message || e, label(b)); continue; }
+        if (R.errors.length > before) { R.clicks.push({ label: label(b), error: true, dom: 0, text: 0 }); continue; }
+        R.clicks.push({ label: label(b), error: false, dom: mutations - mu, text: textLen() - tx });
+      }
+    }
+    function finish() {
+      if (R.finished) return;
+      R.finished = true;
+      R.renderChars = textLen();
+      var de = document.documentElement;
+      R.overflow = ((de && de.scrollWidth) || 0) > (window.innerWidth || 0) + 2;
+      var visual = R.renderChars > 0 || !!document.querySelector('canvas,img,svg,video');
+      if (!visual) err('blank', '화면에 보이는 글자·그림이 없습니다(빈 화면).', 'body');
+      if (R.overflow) warn('overflow', '화면이 가로로 넘칩니다 — 가로 스크롤이 생겨요.', 'body');
+      if (!document.querySelector('button,[role=button],input,select,textarea,a[href]')) warn('no-action', '누를 수 있거나 입력할 수 있는 요소가 없습니다.', 'body');
+      var noop = 0;
+      for (var i = 0; i < R.clicks.length; i++) {
+        if (!R.clicks[i].error && !R.clicks[i].dom && !R.clicks[i].text) noop++;
+      }
+      if (noop && noop === R.clicks.length) warn('no-response', '버튼 ' + noop + '개를 눌렀지만 화면이 전혀 바뀌지 않았습니다.', 'button');
+      send();
+    }
+    function start() {
+      watch();
+      setTimeout(function () {
+        try { interact(); } catch (e) { err('harness', e.message || e, 'interact'); }
+        setTimeout(finish, 400);
+      }, 300);
+    }
+    try {
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+      else start();
+    } catch (e) { err('harness', e.message || e, 'start'); }
+    setTimeout(finish, 6000);
+  }
+
+  function simRuntimeAvailable() {
+    return typeof window !== 'undefined' && typeof document !== 'undefined' && !!document.body &&
+      typeof window.addEventListener === 'function';
+  }
+
+  function simInstrument(html) {
+    const probe = '<script>(' + simProbe.toString() + ')();<\/script>';
+    const src = String(html || '');
+    if (/<head\b[^>]*>/i.test(src)) return src.replace(/<head\b[^>]*>/i, function (m) { return m + probe; });
+    if (/<html\b[^>]*>/i.test(src)) return src.replace(/<html\b[^>]*>/i, function (m) { return m + probe; });
+    if (/<body\b[^>]*>/i.test(src)) return src.replace(/<body\b[^>]*>/i, function (m) { return probe + m; });
+    return probe + src;
+  }
+
+  /* 숨은 샌드박스 iframe에 실제로 띄워 결과를 받습니다 */
+  function simulateInSandbox(html) {
+    return new Promise(function (resolve) {
+      if (!simRuntimeAvailable()) { resolve(null); return; }
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.setAttribute('title', 'AI TALK 시뮬레이션 샌드박스');
+      frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:390px;height:820px;border:0;opacity:0;pointer-events:none;z-index:-1';
+      let settled = false;
+      const timer = setTimeout(function () {
+        done({
+          errors: [], warnings: [{ level: 'warning', kind: 'timeout', message: '시뮬레이션이 ' + Math.round(SIM_TIMEOUT_MS / 1000) + '초 안에 끝나지 않았습니다 — 스크립트가 멈춰 있을 수 있어요.', where: '' }],
+          testedButtons: 0, testedInputs: 0, renderChars: 0, overflow: false, runtime: false
+        });
+      }, SIM_TIMEOUT_MS);
+      function onMsg(e) {
+        if (!e || e.source !== frame.contentWindow) return;
+        const d = e.data;
+        if (!d || d.type !== 'ai-talk-sim' || !d.report) return;
+        done(d.report);
+      }
+      function cleanup() {
+        try { window.removeEventListener('message', onMsg); } catch (e) { }
+        try { if (frame.parentNode) frame.parentNode.removeChild(frame); } catch (e) { }
+      }
+      function done(report) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        cleanup();
+        resolve(report || null);
+      }
+      window.addEventListener('message', onMsg);
+      try {
+        document.body.appendChild(frame);
+        frame.srcdoc = simInstrument(html);
+      } catch (e) {
+        done({
+          errors: [], warnings: [{ level: 'warning', kind: 'harness', message: '샌드박스를 띄우지 못했습니다: ' + ((e && e.message) || e), where: '' }],
+          testedButtons: 0, testedInputs: 0, renderChars: 0, overflow: false, runtime: false
+        });
+      }
+    });
+  }
+
+  function simDedupe(list) {
+    const seen = {};
+    const out = [];
+    (list || []).forEach(function (x) {
+      if (!x) return;
+      const k = String(x.kind || '') + '|' + String(x.message || '').slice(0, 120);
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push(x);
+    });
+    return out;
+  }
+
+  function simSummary(r) {
+    if (!r) return '';
+    const bits = [];
+    bits.push(r.pass ? '오류 0건' : '오류 ' + (r.errors || []).length + '건');
+    if ((r.warnings || []).length) bits.push('경고 ' + r.warnings.length + '건');
+    bits.push('화면 ' + Number(r.renderChars || 0).toLocaleString() + '자');
+    bits.push('버튼 ' + (r.testedButtons || 0) + '개 · 입력 ' + (r.testedInputs || 0) + '개 조작');
+    if (r.overflow) bits.push('가로 넘침');
+    return (r.pass ? '✅ 통과 · ' : '⚠️ 문제 있음 · ') + bits.join(' · ');
+  }
+
+  /* 정적 검사 + 실제 샌드박스 실행을 합친 최종 리포트 */
+  async function simulateGeneratedApp(html) {
+    const st = simStaticScan(html);
+    let rt = null;
+    if (simRuntimeAvailable()) {
+      try { rt = await simulateInSandbox(html); } catch (e) { rt = null; }
+    }
+    const errors = simDedupe((st.errors || []).concat((rt && rt.errors) || []));
+    const warnings = simDedupe((st.warnings || []).concat((rt && rt.warnings) || []));
+    const report = {
+      pass: errors.length === 0,
+      errors: errors,
+      warnings: warnings,
+      testedButtons: (rt && rt.testedButtons) || 0,
+      testedInputs: (rt && rt.testedInputs) || 0,
+      renderChars: rt ? (rt.renderChars || 0) : (st.renderChars || 0),
+      overflow: !!(rt && rt.overflow),
+      runtime: !!(rt && rt.runtime),
+      clicked: (rt && rt.clicks) || [],
+      at: Date.now()
+    };
+    report.summary = simSummary(report);
+    return report;
+  }
+
+  /* 1차 → 문제 확인 → 재분석·수정 → 재시뮬레이션 (최대 SIM_MAX_FIX회 수정) */
+  async function simLoop(opts) {
+    const o = opts || {};
+    const simulate = typeof o.simulate === 'function' ? o.simulate : simulateGeneratedApp;
+    const fix = typeof o.fix === 'function' ? o.fix : null;
+    const maxFix = typeof o.maxFix === 'number' ? o.maxFix : SIM_MAX_FIX;
+    let html = String(o.html || '');
+    const runs = [];
+    const fixes = [];
+    let n = 0;
+    while (true) {
+      n++;
+      const report = await simulate(html, n);
+      runs.push({ n: n, at: Date.now(), report: report, html: html });
+      if (o.onRun) { try { o.onRun(report, n, html); } catch (e) { } }
+      if (report && report.pass) break;
+      if (n > maxFix || !fix) break;
+      if (o.shouldStop && o.shouldStop()) break;
+      let fixed = null;
+      try { fixed = await fix(report, html, n); } catch (e) { fixed = null; }
+      if (!fixed || !fixed.html) break;
+      fixes.push({ after: n, text: String(fixed.text || ''), html: String(fixed.html), via: String(fixed.via || '') });
+      if (o.onFix) { try { o.onFix(fixed, n, report); } catch (e) { } }
+      html = String(fixed.html);
+    }
+    const last = runs[runs.length - 1] || null;
+    return {
+      html: html,
+      runs: runs,
+      fixes: fixes,
+      pass: !!(last && last.report && last.report.pass),
+      attempts: runs.length
+    };
+  }
+
+  function simProblemsText(report) {
+    const lines = [];
+    ((report && report.errors) || []).forEach(function (e, i) {
+      lines.push((i + 1) + '. [오류 · ' + simKindLabel(e.kind) + '] ' + e.message + (e.where ? ' — ' + e.where : ''));
+    });
+    ((report && report.warnings) || []).forEach(function (w, i) {
+      lines.push('W' + (i + 1) + '. [경고 · ' + simKindLabel(w.kind) + '] ' + w.message + (w.where ? ' — ' + w.where : ''));
+    });
+    return lines.join('\n') || '(문제 없음)';
+  }
+
+  function simFixMessages(report, html) {
+    const sys = JUDGE_PROMPT + '\n\n' + VOICE_RULE + '\n\n[지금 할 일 — 4-4 시뮬레이션 문제 재분석 · 수정]\n' +
+      '완성한 HTML을 실제 브라우저 샌드박스에 띄워 버튼·입력까지 조작해 봤더니 아래 문제가 나왔습니다. 원인을 정확히 짚고, 그 원인을 없앤 전체 HTML을 다시 만드세요.\n' +
+      '[규칙]\n' +
+      '- 문제마다 원인을 한 줄로 (어느 요소·어느 줄이 왜 그랬는지).\n' +
+      '- 다른 기능은 그대로 두고 문제만 고칩니다. 새 기능을 더하지 않습니다.\n' +
+      '- 외부 라이브러리 없는 단일 HTML, 한국어 UI, 모바일 360px, 터치 40px 이상.\n' +
+      '- 맨 앞에 3~5줄로 원인과 고친 점을 다정한 해요체로 적고, 그 아래 ```html 코드 블록에 전체 코드만 넣습니다.';
+    const user = '[시뮬레이션 결과]\n' + simSummary(report) +
+      '\n\n[문제 목록]\n' + simProblemsText(report) +
+      '\n\n[현재 완성 HTML]\n```html\n' + clip(String(html || ''), SIM_CODE_LIMIT) + '\n```' +
+      '\n\n위 문제를 모두 고친 전체 HTML을 만드세요.';
+    return [{ role: 'system', content: sys }, { role: 'user', content: user }];
+  }
+
+  const SIM_KIND = {
+    syntax: '문법 오류', runtime: '실행 오류', 'null-ref': '없는 id', handler: '없는 함수',
+    blank: '빈 화면', 'blank-static': '정적 빈 화면', console: '콘솔 오류', click: '클릭 오류',
+    input: '입력 오류', promise: 'Promise 오류', overflow: '가로 넘침', 'no-response': '반응 없음',
+    'no-action': '조작 요소 없음', unclosed: '태그 미닫힘', 'dup-id': 'id 중복', external: '외부 자원',
+    'no-viewport': '뷰포트 없음', timeout: '시간 초과', harness: '감시 오류', module: '모듈', 'empty-doc': '빈 문서'
+  };
+  function simKindLabel(kind) { return SIM_KIND[kind] || String(kind || '문제'); }
+
+  function simStatsHTML(report) {
+    const r = report || {};
+    return '<div class="sim-stats">' +
+      '<span class="' + (r.renderChars ? '' : 'bad') + '">화면 ' + Number(r.renderChars || 0).toLocaleString() + '자</span>' +
+      '<span>버튼 ' + (r.testedButtons || 0) + '개</span>' +
+      '<span>입력 ' + (r.testedInputs || 0) + '개</span>' +
+      '<span class="' + (r.overflow ? 'bad' : '') + '">' + (r.overflow ? '가로 넘침' : '가로 맞음') + '</span>' +
+      '<span>' + (r.runtime ? '실제 실행' : '정적 검사') + '</span>' +
+    '</div>';
+  }
+
+  function simIssuesHTML(report) {
+    const r = report || {};
+    const items = [];
+    (r.errors || []).forEach(function (e) {
+      items.push('<li class="err"><b>⛔ ' + esc(simKindLabel(e.kind)) + '</b> ' + esc(e.message) +
+        (e.where ? ' <code>' + esc(e.where) + '</code>' : '') + '</li>');
+    });
+    (r.warnings || []).forEach(function (w) {
+      items.push('<li class="warn"><b>⚠️ ' + esc(simKindLabel(w.kind)) + '</b> ' + esc(w.message) +
+        (w.where ? ' <code>' + esc(w.where) + '</code>' : '') + '</li>');
+    });
+    return items.length
+      ? '<ul class="sim-issues">' + items.join('') + '</ul>'
+      : '<p class="sim-clean">막힌 곳 없이 잘 돌아갔어요.</p>';
+  }
+
+  function simCardHTML(run) {
+    const r = (run && run.report) || {};
+    const n = (run && run.n) || 1;
+    return '<section class="sim-card ' + (r.pass ? 'pass' : 'fail') + '">' +
+      '<header class="sim-head"><span class="sim-ico">🧪</span><b>' + n + '차 시뮬레이션 결과</b>' +
+        '<span class="sim-verdict ' + (r.pass ? 'ok' : 'bad') + '">' +
+          (r.pass ? '✅ 통과 · 오류 0건' : '⚠️ 문제 ' + ((r.errors || []).length) + '건') + '</span></header>' +
+      simStatsHTML(r) + simIssuesHTML(r) +
+    '</section>';
+  }
+
+  function simFixCardHTML(fix) {
+    return '<article class="sim-fix">' +
+      '<header><span class="sim-fico">🔧</span><div><b>원인 재분석 · 수정</b>' +
+        '<span>' + esc(fix.via || '') + ' · ' + (fix.after || 1) + '차 문제 반영</span></div></header>' +
+      '<div class="sim-fix-body">' + mdToHtml(fix.text || '') + '</div>' +
+    '</article>';
+  }
+
+  function simVerdictHTML(sim) {
+    if (!sim || !sim.attempts) return '';
+    return '<div class="sim-verdict-bar ' + (sim.pass ? 'ok' : 'bad') + '">' +
+      '<span class="svb-ico">' + (sim.pass ? '✅' : '⚠️') + '</span>' +
+      '<div><b>' + (sim.pass ? '시뮬레이션 통과 · 오류 0건' : '시뮬레이션 문제 남음') + '</b>' +
+        '<span>' + esc(sim.summary || (sim.attempts + '차 시뮬레이션')) + '</span></div>' +
+    '</div>';
+  }
+
+  /* 카톡 단톡방에도 과정이 한 줄씩 올라오게 */
+  function pushSimChat(text, emoji) {
+    if (!D || !text) return;
+    if (!D.chat) D.chat = [];
+    D.chat.push({ role: 'sys', text: String(text), emoji: emoji || '🧪', ts: Date.now() });
+    if (hasDom()) { try { renderChatThread(); } catch (e) { } }
+  }
+
+  function simEventHTML(ev) {
+    if (!ev) return '';
+    if (ev.kind === 'fix') return simFixCardHTML(ev.fix || ev);
+    const run = ev.run || {
+      n: ev.n || 1,
+      report: {
+        pass: ev.pass, errors: ev.errors || [], warnings: ev.warnings || [],
+        renderChars: ev.renderChars, testedButtons: ev.testedButtons,
+        testedInputs: ev.testedInputs, overflow: ev.overflow, runtime: ev.runtime
+      }
+    };
+    return simCardHTML(run);
+  }
+
+  /* 4-4 단계 — 완성 코드를 실제로 돌려 보고, 문제가 있으면 고쳐 다시 돌립니다 */
+  async function runCodeSim(myRun) {
+    const c = D && D.code;
+    if (!c || !c.final || !c.final.html) return null;
+    const step = $('#code-step-sim');
+    if (step) step.hidden = false;
+    const body = $('#sim-body');
+    c.sim = { status: 'running', events: [], attempts: 0, pass: false, summary: '' };
+    if (!body) return null;
+    const designers = codeDesigners();
+    const fixer = (D.ais || []).find(function (a) { return a.id === D.judge.presetId; }) || designers[0] || D.ais[0] || {};
+
+    function paint() {
+      body.innerHTML = '<div class="sim-timeline">' +
+        c.sim.events.map(simEventHTML).join('') +
+        '<div id="sim-live"></div>' +
+      '</div>';
+    }
+    function live(html) {
+      const box = document.getElementById('sim-live');
+      if (box) box.innerHTML = html;
+    }
+
+    const out = await simLoop({
+      html: String(c.final.html),
+      maxFix: SIM_MAX_FIX,
+      shouldStop: function () { return !D || D.stopped || (myRun && myRun !== codeRunSeq); },
+      simulate: async function (h, n) {
+        setCodeBadge(n === 1 ? '🧪 1차 시뮬레이션 중' : '🧪 ' + n + '차 재시뮬레이션 중');
+        paint();
+        live('<div class="sim-live"><span class="spinner"></span>' +
+          (n === 1 ? '1차 시뮬레이션 · 코드를 실제로 띄워 버튼·입력을 눌러 보고 있어요…'
+                   : n + '차 재시뮬레이션 · 고친 코드를 다시 돌려 보고 있어요…') + '</div>');
+        return await simulateGeneratedApp(h);
+      },
+      onRun: function (report, n) {
+        c.sim.events.push({ kind: 'run', run: { n: n, report: report, at: Date.now() } });
+        c.sim.attempts = n;
+        c.sim.pass = !!report.pass;
+        c.sim.summary = report.summary;
+        paint();
+        if (n === 1) {
+          pushSimChat(report.pass
+            ? '1차 시뮬레이션 통과 · 오류 0건'
+            : '1차 시뮬레이션 → 문제 ' + (report.errors || []).length + '건 발견', report.pass ? '✅' : '⚠️');
+        } else {
+          pushSimChat(n + '차 재시뮬레이션 ' + (report.pass
+            ? '통과 · 오류 0건'
+            : '→ 아직 문제 ' + (report.errors || []).length + '건'), report.pass ? '✅' : '⚠️');
+        }
+      },
+      fix: async function (report, h, n) {
+        setCodeBadge('🔧 원인 재분석 · 수정 중');
+        pushSimChat('원인 재분석 및 수정 — ' + (report.errors || []).length + '건을 고쳐 다시 돌립니다', '🔧');
+        paint();
+        live('<div class="sim-live"><span class="spinner"></span>발견된 원인을 짚고 코드를 고치고 있어요…</div>' +
+          '<pre class="sim-fix-pre" id="sim-fix-pre"></pre>');
+        const pre = document.getElementById('sim-fix-pre');
+        let fixed = null;
+        if (D.demo) {
+          const demo = window.DEBATE_DEMO.codeFix({
+            topic: D.topic, html: h, errors: report.errors || [], warnings: report.warnings || []
+          });
+          await demoStream(demo.text, function (chunk) { if (pre) pre.textContent += chunk; }, D.abort.signal, { chunk: 6, gap: 4, startDelay: 150 });
+          fixed = { text: demo.text, html: demo.html || '', via: '데모 재분석' };
+        } else {
+          let full = '';
+          try {
+            const cfg = cfgFor(fixer);
+            await streamChat({
+              base: cfg.base, key: cfg.key, model: cfg.model,
+              messages: simFixMessages(report, h), signal: D.abort.signal, temperature: 0.2,
+              keepPartial: false,
+              onDelta: function (chunk) { full += chunk; if (pre) pre.textContent = full; },
+              onNotice: function (msg) { setCodeBadge('🔧 ' + msg); },
+              onReset: function () { full = ''; if (pre) pre.textContent = ''; },
+              onFallback: function (used) { setCodeBadge('🔧 우회: ' + used); }
+            });
+          } catch (e) {
+            if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) throw e;
+            setCodeBadge('🔧 단발 재시도');
+            try {
+              const cfg2 = cfgFor(fixer);
+              const t = await chatOnce({
+                base: cfg2.base, key: cfg2.key, model: cfg2.model,
+                messages: simFixMessages(report, h), signal: D.abort.signal, temperature: 0.2
+              });
+              if (t) full = t;
+            } catch (e2) { if (isAbort(e2)) throw e2; }
+          }
+          const html = extractHtml(full) || '';
+          fixed = { text: String(full || '').trim(), html: html, via: fixer.name || '판정 AI' };
+        }
+        if (!fixed || !fixed.html) {
+          pushSimChat('수정 코드를 받지 못했어요 · 완성 코드를 그대로 두고 결과를 보여 드립니다', '⚠️');
+          return null;
+        }
+        return fixed;
+      }
+    });
+
+    if (!D || D.stopped || (myRun && myRun !== codeRunSeq)) return out;
+    if (out.pass && out.html) {
+      c.final.html = out.html;
+      const lastFix = out.fixes.length ? out.fixes[out.fixes.length - 1] : null;
+      if (lastFix && lastFix.text) {
+        const note = String(lastFix.text).replace(/```html[\s\S]*?```/gi, '').trim();
+        c.final.text = String(c.final.text || '') + '\n\n' + note;
+      }
+      c.final.via = String(c.final.via || '') + (out.fixes.length ? ' · 시뮬 수정 반영' : ' · 시뮬 통과');
+      c.sim.status = 'pass';
+      c.sim.summary = '✅ 통과 · 오류 0건 · ' + out.attempts + '차 · ' + simSummary((out.runs[out.runs.length - 1] || {}).report).replace(/^✅ 통과 · /, '');
+      setCodeBadge('✅ 시뮬레이션 통과');
+      pushSimChat('최종 완성 — ' + out.attempts + '차 시뮬레이션 통과 · 오류 0건', '✅');
+      toast('✅ 시뮬레이션 통과 · 완성 앱이 준비됐습니다');
+    } else {
+      c.sim.status = 'fail';
+      c.sim.summary = (c.sim.summary || '') + (out.attempts ? ' · ' + out.attempts + '차까지 확인' : '');
+      setCodeBadge('⚠️ 시뮬레이션 문제 남음');
+      pushSimChat(out.attempts + '차까지 돌렸지만 고치지 못한 문제가 남았어요 · 미리보기에서 확인해 주세요', '⚠️');
+      toast('⚠️ 시뮬레이션에 문제가 남았습니다 · 카드에서 확인해 주세요');
+    }
+    paint();
+    renderCodeFinalCard();
+    saveHistory();
+    return out;
+  }
+
+  /* 완성 뒤 「🧪 다시 시뮬레이션 · 자동 수정」 */
+  async function rerunSimulation() {
+    if (!D || !D.code || !D.code.final || !D.code.final.html) { toast('완성 코드가 없습니다 · 4-3을 먼저 만들어 주세요'); return; }
+    if (D.code.sim && D.code.sim.status === 'running') { toast('시뮬레이션이 진행 중입니다'); return; }
+    $('#code-step-final').hidden = false;
+    $('#code-step-sim').hidden = false;
+    scrollToStage('#stage-4');
+    await runCodeSim(codeRunSeq);
+    renderActions();
+  }
+
   async function runCodeStage(opts) {
     opts = typeof opts === 'string' ? { reason: opts } : (opts || {});
     if (!D) return;
@@ -5002,19 +5697,35 @@
     await runCodeFinal(myRun);
     if (D.stopped || myRun !== codeRunSeq) return;
 
+    /* v1.3.0 — 완성 코드가 나오면 곧바로 실제 샌드박스 시뮬레이션 → 문제 재분석·수정 → 재시뮬레이션 */
+    if (c.final && c.final.html) {
+      setCodeBadge('🧪 시뮬레이션 준비');
+      await runCodeSim(myRun);
+      if (D.stopped || myRun !== codeRunSeq) return;
+    }
+
     c.status = c.final ? 'done' : 'error';
-    setCodeBadge(c.final ? (opts.reason === 'notes' ? '✅ 의견 반영 완료' : '완성') : '완성 실패');
+    setCodeBadge(c.final
+      ? (c.sim && c.sim.status === 'pass'
+        ? (opts.reason === 'notes' ? '✅ 의견 반영 · 시뮬 통과' : '✅ 시뮬레이션 통과')
+        : (opts.reason === 'notes' ? '✅ 의견 반영 완료' : '완성'))
+      : '완성 실패');
     saveHistory();
     renderActions();
     toast(c.final ? (opts.reason === 'notes' ? '내 의견을 반영해 코드까지 새로 완성했습니다' : '4단계 완료 · 완성 앱을 바로 실행해 보세요') : '완성 코드를 받지 못했습니다 · 4-3 다시 시도할 수 있어요');
-    /* v1.2.9 — ⚡ 원스톱: 완성되면 손 대지 않고 실행 미리보기까지 자동으로 엽니다. */
+    /* v1.2.9 — ⚡ 원스톱: 완성되면 손 대지 않고 실행 미리보기까지 자동으로 엽니다.
+       v1.3.0 — 시뮬레이션을 통과한 코드만 자동으로 엽니다(문제가 남으면 열지 않고 알려 줍니다). */
     if (c.final && c.final.html && D.oneStop && opts.reason !== 'notes') {
-      setTimeout(function () {
-        if (!D || !D.code || D.code.status !== 'done') return;
-        if (!D.code.final || !D.code.final.html) return;
-        openCodeRun(D.code.final.html, '⚡ 원스톱 · 완성 앱 자동 실행 (sandbox 격리)');
-        toast('⚡ 원스톱 완주 · 완성 앱을 바로 열었습니다');
-      }, 800);
+      if (c.sim && c.sim.status !== 'pass') {
+        toast('⚠️ 시뮬레이션에서 문제가 남아 자동 실행을 멈췄습니다 · 카드에서 확인해 주세요');
+      } else {
+        setTimeout(function () {
+          if (!D || !D.code || D.code.status !== 'done') return;
+          if (!D.code.final || !D.code.final.html) return;
+          openCodeRun(D.code.final.html, '⚡ 원스톱 · 시뮬레이션 통과 · 완성 앱 자동 실행 (sandbox 격리)');
+          toast('⚡ 원스톱 완주 · 시뮬레이션 통과한 앱을 바로 열었습니다');
+        }, 800);
+      }
     }
     if (D.result) {
       $('#result-slot').innerHTML = buildResultCard(D.result.raw, D.votes, {
@@ -5304,10 +6015,12 @@
     slot.innerHTML = '<section class="code-final-card">' +
       '<header class="cf-head"><span class="cf-ico">⚙️</span><div><b>완성 코드</b><span>' +
         esc(c.final.via || '') + ' · ' + (html ? html.length.toLocaleString() + '자' : 'HTML 없음') + '</span></div></header>' +
+      (c.sim && c.sim.attempts ? simVerdictHTML(c.sim) : '') +
       (text ? '<div class="cf-note">' + mdToHtml(text) + '</div>' : '') +
       (html
         ? '<div class="cf-actions">' +
             '<button type="button" class="btn run-btn" data-res="coderun"><span class="run-ico">🚀</span> 완성 앱 바로 실행하기</button>' +
+            '<button type="button" class="btn ghost" data-res="simrerun">🧪 다시 시뮬레이션 · 자동 수정</button>' +
             '<button type="button" class="btn ghost" data-res="coderefresh">🔄 새로고침 · 내 의견 반영해 다시</button>' +
             '<button type="button" class="btn ghost" data-res="codecopy">🛠️ 설계 · 코드 복사</button>' +
           '</div>'
@@ -5394,6 +6107,7 @@
         '<span class="cs-sub">' + esc(final.via || '') + '</span></div><section class="code-final-card">' +
         '<header class="cf-head"><span class="cf-ico">⚙️</span><div><b>완성 코드</b><span>' +
           esc(final.via || '') + ' · ' + (final.html ? String(final.html).length.toLocaleString() + '자' : 'HTML 없음') + '</span></div></header>' +
+        (code.sim && code.sim.attempts ? simVerdictHTML(code.sim) : '') +
         (final.html
           ? '<div class="cf-actions">' +
               '<button type="button" class="btn run-btn" data-reccode="run"><span class="run-ico">🚀</span> 완성 앱 바로 실행하기</button>' +
@@ -5401,6 +6115,14 @@
             '</div>'
           : '') +
       '</section></div>';
+    }
+
+    /* v1.3.0 — 4-4 시뮬레이션 기록 */
+    if (code.sim && code.sim.events && code.sim.events.length) {
+      html += '<div class="code-step"><div class="code-step-head"><span class="cs-num sim">4-4</span><b>🧪 시뮬레이션 · 자동 수정</b>' +
+        '<span class="cs-sub">' + esc(code.sim.summary || (code.sim.attempts + '차')) + '</span></div><div class="sim-timeline">' +
+        code.sim.events.map(function (ev) { return simEventHTML(ev); }).join('') +
+        '</div></div>';
     }
     return html;
   }
@@ -5785,6 +6507,27 @@
           text: clip(D.code.final.text, 4000),
           html: String(D.code.final.html || ''),
           via: D.code.final.via || ''
+        } : null,
+        sim: (D.code.sim && D.code.sim.attempts) ? {
+          pass: !!D.code.sim.pass,
+          attempts: D.code.sim.attempts,
+          summary: D.code.sim.summary || '',
+          events: (D.code.sim.events || []).map(function (ev) {
+            if (ev.kind === 'run') {
+              const r = ev.run.report || {};
+              const mapIssue = function (x) {
+                return { kind: x.kind, message: clip(String(x.message || ''), 200), where: String(x.where || '') };
+              };
+              return {
+                kind: 'run', n: ev.run.n, pass: !!r.pass,
+                errors: (r.errors || []).map(mapIssue),
+                warnings: (r.warnings || []).map(mapIssue),
+                renderChars: r.renderChars || 0, testedButtons: r.testedButtons || 0,
+                testedInputs: r.testedInputs || 0, overflow: !!r.overflow, runtime: !!r.runtime
+              };
+            }
+            return { kind: 'fix', after: ev.fix.after, text: clip(String(ev.fix.text || ''), 1200), via: ev.fix.via || '' };
+          })
         } : null
       } : null,
       ais: D.ais.map(function (a) { return { name: a.name, emoji: a.emoji, color: a.color, role: a.role, presetId: a.presetId }; }),
@@ -5803,7 +6546,7 @@
       notesAppliedAt: D.notesAppliedAt || 0,
       chat: (D.chat || []).filter(function (m) { return m && (m.text || (m.attachments && m.attachments.length)); }).slice(-24).map(function (m) {
         return {
-          role: m.role === 'user' ? 'user' : 'ai',
+          role: m.role === 'user' ? 'user' : (m.role === 'sys' ? 'sys' : 'ai'),
           text: clip(m.text, 2000),
           ts: m.ts || Date.now(),
           name: m.name || '', emoji: m.emoji || '', color: m.color || '',
@@ -6780,6 +7523,13 @@
   function chatMsgHTML(m, i) {
     const idx = ' data-i="' + i + '"';
     const atts = attachmentsHTML(m.attachments);
+    if (m.role === 'sys') {
+      return '<div class="chat-msg sys"' + idx + '>' +
+        '<div class="cm-sys"><span class="cm-sys-ico" aria-hidden="true">' + esc(m.emoji || '🧪') + '</span>' +
+          '<span class="cm-sys-tx">' + mdToHtml(m.text || '') + '</span>' +
+          '<span class="cm-sys-time">' + esc(fmtTime(m.ts)) + '</span></div>' +
+      '</div>';
+    }
     if (m.role === 'user') {
       const u = (D && D.unread && m.unreadId) ? D.unread[m.unreadId] : null;
       return '<div class="chat-msg user"' + idx + '>' +
@@ -8141,7 +8891,7 @@
       saveSettings();
       paintSwitchStates();
       renderSummary();
-      toast(S.codeAuto ? '🟢 코드 완성 자동 이어가기 ON · 결론이 나오면 4단계를 이어갑니다' : '🔴 코드 완성 자동 이어가기 OFF');
+      toast(S.codeAuto ? '🟢 대화 끝나면 제작·시뮬레이션 ON · 결론이 나오면 4단계를 이어갑니다' : '🔴 대화 끝나면 제작·시뮬레이션 OFF');
     });
 
     /* ---------- v1.2.9 — ⚡ 원스톱 · 🔴🟢 스위치 ---------- */
@@ -8281,6 +9031,7 @@
       if (b.dataset.res === 'refresh') refreshWithNotes();
       if (b.dataset.res === 'codestage') runCodeStage();
       if (b.dataset.res === 'coderefresh') refreshCodeOnly();
+      if (b.dataset.res === 'simrerun') rerunSimulation();
       if (b.dataset.res === 'codefinalretry') retryCodeFinal();
       if (b.dataset.res === 'codedraftrun') openCodeRun(codeDraftHtml(), '4-1 초안 코드 · sandbox');
       if (b.dataset.res === 'codedraftcopy') copyCodeDraft();
@@ -8564,6 +9315,27 @@
       codeReviewMessages: codeReviewMessages,
       codeFinalMessages: codeFinalMessages,
       codeCopyTextOf: codeCopyTextOf,
+      /* v1.3.0 — 🧪 샌드박스 시뮬레이션 · 재분석 · 자동 수정 · 재시뮬레이션 */
+      SIM_MAX_FIX: SIM_MAX_FIX,
+      simStaticScan: simStaticScan,
+      simVisibleText: simVisibleText,
+      simScripts: simScripts,
+      simDefinedNames: simDefinedNames,
+      simInstrument: simInstrument,
+      simProbe: simProbe,
+      simulateInSandbox: simulateInSandbox,
+      simulateGeneratedApp: simulateGeneratedApp,
+      simLoop: simLoop,
+      simSummary: simSummary,
+      simProblemsText: simProblemsText,
+      simFixMessages: simFixMessages,
+      simCardHTML: simCardHTML,
+      simEventHTML: simEventHTML,
+      simVerdictHTML: simVerdictHTML,
+      simKindLabel: simKindLabel,
+      runCodeSim: runCodeSim,
+      rerunSimulation: rerunSimulation,
+      codeRecordHTML: codeRecordHTML,
       buildCodeSkeleton: buildCodeSkeleton,
       currentEntry: currentEntry,
       /* v1.2.7 — 내 의견 즉시 설계·코드 수정 · 새로고침 · 4-2/4-3 복구 */
