@@ -7,7 +7,7 @@
   var doc = root.document;
   function $(id) { return doc.getElementById(id); }
 
-  var TABS = ['studio', 'dreamteam', 'talk', 'library', 'settings'];
+  var TABS = ['studio', 'dreamteam', 'talk', 'hub', 'library', 'settings'];
   var app = J.app = { tab: 'studio' };
 
   app.refreshState = function () {
@@ -35,6 +35,7 @@
 
   app.go = function (tab, opts) {
     if (TABS.indexOf(tab) === -1) tab = 'studio';
+    if (J.modules && !J.modules.isOn(tab)) tab = 'studio';
     app.tab = tab;
     TABS.forEach(function (t) {
       var el = $('screen-' + t);
@@ -44,7 +45,7 @@
     if (tab === 'library' && J.library) J.library.render();
     if (tab === 'settings' && J.settings) J.settings.render();
     if (tab === 'talk' && J.talk && J.talk.view === 'list') J.talk.renderList();
-    if (tab === 'studio' && J.studio) J.studio.render();
+    if (tab === 'studio' && J.studio) { J.studio.render(); app.renderCustomModules(); }
     if (!opts || !opts.keepScroll) root.scrollTo({ top: 0, behavior: 'instant' in root ? 'instant' : 'auto' });
     try { history.replaceState(null, '', '#' + tab); } catch (e) {}
   };
@@ -54,6 +55,36 @@
       var on = b.dataset.tab === tab;
       b.classList.toggle('on', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+  };
+
+  app.applyModules = function () {
+    TABS.forEach(function (id) {
+      var on = !J.modules || J.modules.isOn(id);
+      var b = doc.querySelector('#tabbar [data-tab="' + id + '"]');
+      if (b) b.hidden = !on;
+      var sc = $('screen-' + id);
+      if (sc) sc.hidden = !on || app.tab !== id;
+    });
+    if (J.modules && !J.modules.isOn(app.tab)) app.go('studio');
+    app.renderCustomModules();
+    app.paintBadge();
+  };
+
+  app.renderCustomModules = function () {
+    var host = $('my-modules');
+    if (!host) return;
+    var list = (J.modules && J.modules.activeCustom()) || [];
+    if (!list.length) { host.innerHTML = ''; return; }
+    host.innerHTML = '<div class="sec-head" style="padding:0;margin:18px 0 8px"><h3>내 모듈</h3><span>' + list.length + '개</span></div>' +
+      '<div class="chips" style="padding:0">' + list.map(function (m) {
+        return '<button class="chip" data-custom="' + m.id + '"><span class="em">' + (m.emoji || '🧩') + '</span>' + J.esc(m.name) + '</button>';
+      }).join('') + '</div>';
+    host.querySelectorAll('[data-custom]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var m = list.filter(function (x) { return x.id === b.dataset.custom; })[0];
+        if (m) J.modules.runCustom(m);
+      });
     });
   };
 
@@ -149,12 +180,14 @@
     J.studio.init();
     J.dreamteam.init();
     J.talk.init();
+    if (J.hub) J.hub.init();
     J.library.init();
     J.settings.init();
 
     // 상태 표시
     app.refreshState();
     app.paintBadge();
+    app.applyModules();
     demoCard();
 
     // 첫 진입 탭

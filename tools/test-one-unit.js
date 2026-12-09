@@ -10,6 +10,8 @@ require(path.join(root, 'data-dt.js'));
 require(path.join(root, 'data.js'));
 require(path.join(root, 'intent.js'));
 require(path.join(root, 'dreamteam.js'));
+require(path.join(root, 'modules.js'));
+require(path.join(root, 'hub.js'));
 
 const J = global.J;
 let fails = 0;
@@ -107,6 +109,25 @@ ok(J.DT.STAGES.length === 4, '4단계 정의');
 ok(J.DT.PROMPTS.length === 10, '프롬프트 10종');
 ok(J.DT.FREE_MODELS.every(m => /:free$/.test(m)), '무료 모델 목록 형식');
 ok(J.DT.STAGES.every(s => J.DT.AIS[s.ai]), '단계별 AI 매핑');
+
+console.log('\n[10] 모듈 레지스트리');
+ok(J.MODULES.length === 6, '기본 모듈 6개');
+ok(J.modules.isOn('studio') === true && J.modules.isOn('settings') === true, '스튜디오·설정은 고정');
+J.modules.setOn('hub', false);
+ok(J.modules.isOn('hub') === false, '허브 모듈 OFF');
+ok(J.modules.tabs().indexOf('hub') === -1, 'OFF 모듈은 탭 목록에서 제외', J.modules.tabs());
+J.modules.setOn('hub', true);
+ok(J.modules.tabs().indexOf('hub') >= 0, 'ON 하면 탭 복귀');
+const cm = J.modules.addCustom({ type: 'prompt', name: '뉴스 요약', prompt: '오늘 뉴스 3개 요약' });
+ok(J.modules.activeCustom().length === 1, '커스텀 모듈 추가');
+J.modules.toggleCustom(cm.id);
+ok(J.modules.activeCustom().length === 0, '커스텀 모듈 끄기');
+J.modules.removeCustom(cm.id);
+ok(J.modules.custom().length === 0, '커스텀 모듈 삭제');
+
+console.log('\n[11] 자동화 허브');
+ok(Array.isArray(J.hub.tools.mobile) && Array.isArray(J.hub.tools.pc), '도구 상태 구조');
+ok(typeof J.hub.verifyAll === 'function' && typeof J.hub.run === 'function', '검증·실행 함수');
 
 console.log('\n결과: ' + (fails ? fails + '건 실패' : '모두 통과'));
 process.exit(fails ? 1 : 0);

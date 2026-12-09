@@ -124,6 +124,41 @@ def handler(route, request):
         "access-control-allow-origin": "*",
     }, body=sse(text, anth))
 
+GH_REPOS = {
+    "termux/termux-app": dict(stars=66650, forks=8645, pushed="2026-11-05", license="NOASSERTION", lang="Java", desc="Termux — Android terminal"),
+    "RikkaApps/Shizuku": dict(stars=35950, forks=3930, pushed="2025-06-18", license="Apache-2.0", lang="Kotlin", desc="ADB/root privilege bridge"),
+    "SuperMonster003/AutoJs6": dict(stars=6764, forks=1848, pushed="2026-12-04", license="MPL-2.0", lang="Java", desc="Auto.js 6 fork"),
+    "termux/termux-tasker": dict(stars=1674, forks=276, pushed="2026-02-27", license="NOASSERTION", lang="Java", desc="Termux + Tasker"),
+    "Genymobile/scrcpy": dict(stars=156976, forks=14380, pushed="2026-12-06", license="Apache-2.0", lang="C", desc="Display and control Android"),
+    "n8n-io/n8n": dict(stars=213581, forks=61788, pushed="2026-12-09", license="NOASSERTION", lang="TypeScript", desc="Workflow automation"),
+    "activepieces/activepieces": dict(stars=25975, forks=4637, pushed="2026-12-09", license="NOASSERTION", lang="TypeScript", desc="AI workflow automation"),
+    "openinterpreter/openinterpreter": dict(stars=69050, forks=5950, pushed="2026-12-09", license="Apache-2.0", lang="Python", desc="Coding agent"),
+    "Significant-Gravitas/AutoGPT": dict(stars=188388, forks=45804, pushed="2026-12-09", license="NOASSERTION", lang="Python", desc="Autonomous agent"),
+    "browser-use/browser-use": dict(stars=123132, forks=13792, pushed="2026-12-09", license="MIT", lang="Python", desc="Browser automation"),
+}
+
+def gh_item(full, d):
+    owner, name = full.split("/")
+    return {"full_name": full, "name": name, "owner": {"login": owner},
+            "html_url": "https://github.com/" + full, "description": d["desc"],
+            "stargazers_count": d["stars"], "forks_count": d["forks"],
+            "pushed_at": d["pushed"] + "T00:00:00Z", "open_issues_count": 100,
+            "license": ({"spdx_id": d["license"], "name": d["license"]} if d["license"] else None),
+            "archived": False, "topics": [], "language": d["lang"], "has_downloads": True}
+
+def gh_handler(route, request):
+    url = request.url
+    if request.method == "OPTIONS":
+        return route.fulfill(status=204, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,OPTIONS"}, body="")
+    if "/search/repositories" in url:
+        names = ["Huanshere/VideoLingo", "termux/termux-app", "RikkaApps/Shizuku", "n8n-io/n8n", "browser-use/browser-use"]
+        items = [gh_item(n, GH_REPOS.get(n, dict(stars=4200, forks=310, pushed="2026-11-20", license="MIT", lang="JavaScript", desc="AI subtitle & translation"))) for n in names]
+        return route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body=json.dumps({"total_count": len(items), "items": items}, ensure_ascii=False))
+    m = re.search(r"/repos/([^/]+/[^/]+)$", url.split("?")[0])
+    if m and m.group(1) in GH_REPOS:
+        return route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body=json.dumps(gh_item(m.group(1), GH_REPOS[m.group(1)]), ensure_ascii=False))
+    return route.fulfill(status=404, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body='{"message":"Not Found"}')
+
 def overflow(page):
     return page.evaluate("() => ({ sw: document.documentElement.scrollWidth, vw: window.innerWidth, bw: document.body.scrollWidth })")
 
@@ -172,6 +207,7 @@ try:
         page.on("pageerror", lambda e: errors.append("PAGEERROR " + str(e)))
         page.on("console", lambda m: errors.append("CONSOLE " + m.text) if m.type == "error" else None)
         page.route("**/chat/completions", handler)
+        page.route("https://api.github.com/**", gh_handler)
         page.route("**/anthropic.com/**", handler)
         page.add_init_script("try{localStorage.setItem('jarvisOne.settings.v1', %s)}catch(e){}" % json.dumps(json.dumps(SETTINGS, ensure_ascii=False)))
         page.goto(f"http://127.0.0.1:{PORT}/index.html", wait_until="networkidle")
@@ -295,7 +331,49 @@ try:
         check_overflow(page, "설정")
         tabbar_overlap(page, "설정")
 
-        print("\n[8] 다크 모드 · 글자 크게")
+        print("\n[8] 자동화 허브 · 모듈 붙였다 떼기")
+        page.click('[data-tab="hub"]')
+        time.sleep(0.5)
+        ok(page.locator("#hub-recipes .room").count() >= 4, "모바일 레시피 카드 4개")
+        page.wait_for_selector("#hub-tools-mobile .tool-card", timeout=25000)
+        n_tools = page.locator("#hub-tools-mobile .tool-card").count()
+        ok(n_tools >= 4, f"안드로이드 도구 검증 카드 {n_tools}개")
+        first_tool = page.locator("#hub-tools-mobile .tool-card").first.inner_text()
+        ok("스타" in first_tool and "라이선스" in first_tool, "검증 체크리스트 표시", first_tool[:60])
+        ok(page.locator("#hub-tools-mobile [data-addmod]").count() >= 4, "도구를 모듈로 붙이는 버튼")
+        check_overflow(page, "자동화 허브")
+        page.screenshot(path=os.path.join(OUT, "jarvis-one-08-hub.png"))
+
+        # 모듈 OFF → 탭에서 사라짐
+        page.click('[data-tab="settings"]'); time.sleep(0.3)
+        page.click("#btn-modules"); time.sleep(0.4)
+        ok(page.locator('#sheet-host [data-mod="hub"]').count() == 1, "모듈 관리 시트에 자동화 허브 스위치")
+        page.click('#sheet-host [data-mod="hub"]'); time.sleep(0.4)
+        tabs = page.evaluate("() => [...document.querySelectorAll('#tabbar .tabbtn')].filter(b => !b.hidden).map(b => b.dataset.tab)")
+        ok("hub" not in tabs, "허브 모듈 OFF → 하단 탭에서 사라짐", tabs)
+        ok(page.locator("#screen-hub").is_hidden(), "허브 화면도 숨김")
+        page.screenshot(path=os.path.join(OUT, "jarvis-one-09-modules.png"))
+        page.click('#sheet-host [data-mod="hub"]'); time.sleep(0.4)
+        tabs2 = page.evaluate("() => [...document.querySelectorAll('#tabbar .tabbtn')].filter(b => !b.hidden).map(b => b.dataset.tab)")
+        ok("hub" in tabs2, "다시 ON → 탭 복귀", tabs2)
+        page.click('#sheet-host .sheet-head .x'); time.sleep(0.3)
+
+        # 확장 슬롯: 프롬프트 모듈 추가 → 스튜디오 칩
+        page.click('[data-tab="hub"]'); time.sleep(0.4)
+        page.click('[data-hubtab="recipe"]'); time.sleep(0.3)
+        page.click("#hub-add-prompt"); time.sleep(0.4)
+        page.fill("#ma-name", "뉴스 요약")
+        page.fill("#ma-prompt", "오늘 IT 뉴스 3개를 요약해줘")
+        page.click("#ma-save"); time.sleep(0.4)
+        page.click('[data-tab="studio"]'); time.sleep(0.4)
+        ok(page.locator('#my-modules [data-custom]').count() >= 1, "내 모듈이 스튜디오에 표시")
+        page.click('#my-modules [data-custom]'); time.sleep(0.3)
+        ok("뉴스" in page.input_value("#st-input"), "모듈 누르면 프롬프트가 입력창에")
+        check_overflow(page, "모듈 추가 후")
+
+        print("\n[9] 다크 모드 · 글자 크게")
+        page.click('[data-tab="settings"]')
+        time.sleep(0.4)
         page.click("#btn-theme")
         time.sleep(0.4)
         ok(page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark", "다크 모드 전환")

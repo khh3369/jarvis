@@ -92,6 +92,8 @@
       /* 도구 */
       '<div class="set-group">' +
         '<h4>도구</h4>' +
+        '<div class="set-row"><div class="si">🧩</div><div class="stx"><b>모듈 관리</b><span>필요한 기능만 붙이고 떼기</span></div>' +
+        '<div class="sx"><button class="btn soft sm" id="btn-modules">열기</button></div></div>' +
         '<div class="set-row"><div class="si">📋</div><div class="stx"><b>복붙 프롬프트 10종</b><span>조사·초안·검수·최종에 바로 쓰는 문장</span></div>' +
         '<div class="sx"><button class="btn ghost sm" id="btn-prompts">열기</button></div></div>' +
         '<div class="set-row"><div class="si">🧠</div><div class="stx"><b>기억 알람</b><span>챙길 일을 모아 둡니다</span></div>' +
@@ -247,6 +249,7 @@
       this.classList.toggle('on', st.speak); this.setAttribute('aria-checked', checked(st.speak));
       J.toast(st.speak ? '답변을 읽어 드립니다' : '읽어주기를 껐습니다');
     });
+    host.querySelector('#btn-modules').addEventListener('click', function () { J.modules.sheet(); });
     host.querySelector('#btn-prompts').addEventListener('click', function () { S.showPrompts(); });
     host.querySelector('#btn-mem').addEventListener('click', function () { J.library.memorySheet(); });
     host.querySelector('#btn-clear').addEventListener('click', function () {
