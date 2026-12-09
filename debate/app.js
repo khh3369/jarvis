@@ -7642,8 +7642,12 @@
         conclusion = thinkLine(line, 120);
       }
     }
-    const pending = openReminders().slice(0, 5).map(function (r) {
-      return { id: r.id, text: thinkLine(r.text, 64), topic: thinkLine(r.topic || '', 24) };
+    const pending = [];
+    openReminders().forEach(function (r) {
+      const text = thinkLine(r.text, 64);
+      if (!text || pending.some(function (x) { return x.text === text; })) return;
+      if (pending.length >= 5) return;
+      pending.push({ id: r.id, text: text, topic: thinkLine(r.topic || '', 24) });
     });
     return {
       issues: issues, conclusion: conclusion, pending: pending,
@@ -7666,7 +7670,7 @@
       ? '<p class="tb-concl">' + esc(m.conclusion) + '</p>'
       : '<p class="tb-none">아직 결론 전이에요 — 대화가 끝나면 확정된 내용이 여기에 모입니다</p>';
     const pending = m.pending.length
-      ? '<ul class="tb-list pending">' + m.pending.map(function (x) {
+      ? '<ul class="tb-list tb-pending">' + m.pending.map(function (x) {
         return '<li><span>' + esc(x.text) + '</span> <em>' + esc(x.topic || '기억함') + '</em></li>';
       }).join('') + '</ul>' +
         '<button type="button" class="tiny-btn" data-think="memory">📌 기억함에서 관리</button>'

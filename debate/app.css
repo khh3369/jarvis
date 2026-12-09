@@ -3934,7 +3934,7 @@ body { font-size: 15.5px; line-height: 1.62; }
 }
 .tb-summary::-webkit-details-marker { display: none; }
 .tb-summary b { flex: none; font-size: 12px; font-weight: 850; letter-spacing: -.02em; color: var(--text); }
-.tb-ico { flex: none; font-size: 13px; line-height: 1; }
+.tb-brain { flex: none; font-size: 13px; line-height: 1; }
 .tb-sub {
   flex: 1; min-width: 0;
   font-size: 10.5px; color: var(--muted);
@@ -3954,8 +3954,9 @@ body { font-size: 15.5px; line-height: 1.62; }
 .tb-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .tb-list li { font-size: 11.5px; line-height: 1.5; color: var(--text); }
 .tb-list li b { font-size: 10px; color: var(--accent-ink); margin-right: 4px; }
-.tb-list.pending li { color: var(--text-2); }
-.tb-list.pending em { font-style: normal; font-size: 9.5px; color: var(--faint); }
+.tb-list.tb-pending li { color: var(--text-2); }
+.tb-list.tb-pending em { font-style: normal; font-size: 9.5px; color: var(--faint); }
+.tb-list.tb-pending li { word-break: break-word; }
 .tb-concl {
   margin: 0; padding: 7px 9px;
   font-size: 12px; font-weight: 700; line-height: 1.5;
