@@ -14,8 +14,13 @@
   const LS_REMINDERS = 'ai_talk_reminders_v1';
   const MAX_HISTORY = 15;
   const BATCH = 3;
-  const APP_VERSION = '1.2.8';
-  const APP_VERSION_CODE = 10;
+  const APP_VERSION = '1.2.9';
+  const APP_VERSION_CODE = 11;
+  /* v1.2.9 — 🔍 역설계 도구(안드로이드 패키지 이름) */
+  const TOOL_APPS = {
+    appmanager: { pkg: 'io.github.muntashirakon.AppManager', label: 'AppManager' },
+    pcapdroid: { pkg: 'com.emanuelef.remote_capture', label: 'PCAPdroid' }
+  };
   const IS_APP = typeof navigator !== 'undefined' && /AIDebateApp\//.test(navigator.userAgent || '');
   const APK_URL_FALLBACK = 'https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk';
   const GH_DEBATE_URL = 'https://khh3369.github.io/jarvis/debate/';
@@ -156,7 +161,8 @@
 
   /* v1.2.5 — 파일 첨부로 읽는 텍스트 확장자와 한도 */
   const ATTACH_EXTS = ['html', 'htm', 'js', 'mjs', 'cjs', 'json', 'txt', 'md', 'markdown',
-    'xml', 'css', 'csv', 'log', 'kt', 'java', 'py', 'ts', 'yml', 'yaml', 'gradle', 'properties'];
+    'xml', 'css', 'csv', 'log', 'kt', 'java', 'py', 'ts', 'yml', 'yaml', 'gradle', 'properties',
+    'apk', 'pcap', 'pcapng'];
   const ATTACH_MAX_FILES = 8;
   const ATTACH_MAX_BYTES = 400 * 1024;      // 파일 한 개 400KB까지
   const ATTACH_KEEP_CHARS = 4000;           // 저장(localStorage)에는 앞 4,000자만
@@ -397,6 +403,9 @@
       tab: 'debate',
       reverse: defaultReverse(),
       codeAuto: false,
+      oneStop: true,
+      chatStyle: 'bubble',
+      autoTool: true,
       fontScale: 'normal',
       connection: { preset: 'magpie', baseUrl: 'http://127.0.0.1:3425/v1', apiKey: 'magpie', model: '' },
       ais: defaultAIs(),
@@ -408,7 +417,7 @@
 
   /* 역설계 · 벤치마킹 · 오마주 입력값 (v1.2.5) */
   function defaultReverse() {
-    return { targetName: '', targetUrl: '', targetFeatures: '', compare: '', direction: '', files: [] };
+    return { targetName: '', targetUrl: '', targetFeatures: '', compare: '', direction: '', files: [], apk: null };
   }
 
   function sanitizeReverse(raw) {
@@ -420,8 +429,24 @@
       targetFeatures: typeof raw.targetFeatures === 'string' ? raw.targetFeatures.slice(0, 1600) : '',
       compare: typeof raw.compare === 'string' ? raw.compare.slice(0, 200) : '',
       direction: typeof raw.direction === 'string' ? raw.direction.slice(0, 1200) : '',
-      files: []
+      files: [],
+      apk: null
     };
+    if (raw.apk && typeof raw.apk === 'object' && raw.apk.name) {
+      r.apk = {
+        name: String(raw.apk.name).slice(0, 120),
+        size: Number(raw.apk.size) || 0,
+        packageName: String(raw.apk.packageName || '').slice(0, 120),
+        dexCount: Number(raw.apk.dexCount) || 0,
+        entryCount: Number(raw.apk.entryCount) || 0,
+        permissions: (Array.isArray(raw.apk.permissions) ? raw.apk.permissions : []).map(String).slice(0, 40),
+        activities: (Array.isArray(raw.apk.activities) ? raw.apk.activities : []).map(String).slice(0, 30),
+        services: (Array.isArray(raw.apk.services) ? raw.apk.services : []).map(String).slice(0, 30),
+        libs: (Array.isArray(raw.apk.libs) ? raw.apk.libs : []).map(String).slice(0, 12),
+        urls: (Array.isArray(raw.apk.urls) ? raw.apk.urls : []).map(String).slice(0, 30),
+        classes: (Array.isArray(raw.apk.classes) ? raw.apk.classes : []).map(String).slice(0, 20)
+      };
+    }
     r.files = (Array.isArray(raw.files) ? raw.files : []).filter(function (f) {
       return f && f.id && f.name;
     }).slice(0, ATTACH_MAX_FILES).map(function (f) {
@@ -462,6 +487,9 @@
     s.tab = ['debate', 'ais', 'conn', 'tools', 'history'].indexOf(raw.tab) !== -1 ? raw.tab : 'debate';
     s.reverse = sanitizeReverse(raw.reverse);
     s.codeAuto = raw.codeAuto === true;
+    s.oneStop = raw.oneStop !== false;
+    s.chatStyle = raw.chatStyle === 'card' ? 'card' : 'bubble';
+    s.autoTool = raw.autoTool !== false;
     s.fontScale = raw.fontScale === 'large' ? 'large' : 'normal';
 
     const saved = {};
@@ -964,7 +992,8 @@
     const rev = S.debateMode === 'reverse';
     const files = (S.reverse && S.reverse.files) || [];
     $('#sum-title').textContent = (S.demo ? '데모' : '실제 AI') + ' · ' +
-      (rev ? '역설계 ' : '') + n + '명 · ' + S.rounds + '라운드' + (S.codeAuto ? ' · 코드완성' : '');
+      (rev ? '역설계 ' : '') + n + '명 · ' + S.rounds + '라운드' +
+      (S.oneStop ? ' · ⚡원스톱' : (S.codeAuto ? ' · 코드완성' : ''));
     if (rev) {
       const t = targetLabel();
       $('#sum-sub').textContent = t
@@ -995,6 +1024,7 @@
     renderReminderBanner();
     renderMemoryInline();
     applyFontScale();
+    paintSwitchStates();
   }
 
   /* =========================================================
@@ -1056,7 +1086,185 @@
       : '모두의 안을 읽고 장점과 허점을 비교합니다';
     const auto = $('#auto-code');
     if (auto) auto.checked = !!S.codeAuto;
+    const one = $('#onestop');
+    if (one) one.checked = !!S.oneStop;
+    paintSwitchStates();
     renderSummary();
+  }
+
+  /* =========================================================
+     v1.2.9 — 🔴🟢 켜짐/꺼짐이 한눈에 보이는 스위치
+     켜짐 = 초록색 + ON, 꺼짐 = 빨간색 + OFF
+     ========================================================= */
+  function switchStateText(on) { return on ? 'ON' : 'OFF'; }
+
+  function paintSwitchStates(root) {
+    if (typeof document === 'undefined' || !document) return;
+    const scope = root || document;
+    const list = scope.querySelectorAll ? scope.querySelectorAll('.switch.status') : [];
+    for (let i = 0; i < list.length; i++) {
+      const sw = list[i];
+      const input = sw.querySelector('input');
+      const on = !!(input && input.checked);
+      sw.classList.toggle('on', on);
+      sw.classList.toggle('off', !on);
+      sw.setAttribute('data-state', on ? 'on' : 'off');
+      const wrap = sw.closest ? sw.closest('.sw-wrap') : null;
+      const badge = (wrap && wrap.querySelector('.sw-state')) || sw.querySelector('.sw-state');
+      if (badge) badge.textContent = switchStateText(on);
+      if (input) input.setAttribute('title', on ? '켜짐(ON)' : '꺼짐(OFF)');
+    }
+  }
+
+  /* =========================================================
+     v1.2.9 — 💬 카톡 스타일 단톡방 보기 (기본) / 📋 카드형
+     ========================================================= */
+  function talkMode() { return S.chatStyle !== 'card'; }
+
+  let talkOrig = null;
+  let talkNotePlaced = false;
+
+  function talkCaptureOrig() {
+    if (talkOrig) return;
+    talkOrig = {};
+    ['#stage-1', '#stage-2', '#stage-3', '#stage-4', '#stage-chat', '#note-timeline', '#opinion-card'].forEach(function (sel) {
+      const el = $(sel);
+      if (el && el.parentNode) talkOrig[sel] = { parent: el.parentNode, next: el.nextSibling };
+    });
+  }
+
+  function applyChatStyle(opts) {
+    if (!hasDom()) return;
+    talkCaptureOrig();
+    const bubble = talkMode();
+    const view = $('#view-debate');
+    if (!view) return;
+    view.classList.toggle('talk-on', bubble);
+    const thread = $('#talk-thread');
+    const wrap = $('#talk-wrap');
+    const order = ['#stage-1', '#stage-2', '#stage-3', '#stage-4', '#note-timeline', '#stage-chat', '#opinion-card'];
+
+    if (bubble) {
+      if (wrap) wrap.hidden = false;
+      if (thread) {
+        order.forEach(function (sel) {
+          const el = $(sel);
+          if (el && el.parentNode !== thread) thread.appendChild(el);
+        });
+      }
+    } else {
+      if (wrap) wrap.hidden = true;
+      order.forEach(function (sel) {
+        const el = $(sel);
+        const o = talkOrig[sel];
+        if (!el || !o || !o.parent) return;
+        const next = (o.next && o.next.parentNode === o.parent) ? o.next : null;
+        o.parent.insertBefore(el, next);
+      });
+      talkNotePlaced = false;
+    }
+
+    $$('#talk-seg .talk-btn').forEach(function (b) {
+      const on = (b.dataset.talk === 'bubble') === bubble;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const note = $('#talk-note');
+    if (note) note.textContent = bubble
+      ? 'AI들이 단톡방처럼 차례로 말해요 · 내 말은 노란 풍선으로'
+      : '카드로 한눈에 정리해서 봐요';
+    const input = $('#opinion-input');
+    if (input) {
+      input.setAttribute('placeholder', bubble
+        ? '메시지를 입력하세요 · 의견은 바로, 결론 뒤엔 대화로 이어져요'
+        : '예: 예산은 50만 원 이하로, 주말에만 쓸 수 있게 해줘');
+    }
+    const send = $('#btn-opinion');
+    if (send && send.dataset) send.textContent = bubble ? '보내기' : '반영하기';
+    updateChatInputState();
+  }
+
+  function setChatStyle(style) {
+    S.chatStyle = style === 'card' ? 'card' : 'bubble';
+    saveSettings();
+    applyChatStyle();
+    if (D) scrollToStage('#stage-1');
+    toast(S.chatStyle === 'card' ? '📋 카드형으로 봅니다' : '💬 대화형 단톡방으로 봅니다');
+  }
+
+  /* 내 말풍선(의견)을 대화 순서에 맞춰 끼워 넣습니다. */
+  function talkPlaceNotes() {
+    if (!talkMode()) return;
+    const box = $('#note-timeline');
+    const thread = $('#talk-thread');
+    if (!box || !thread) return;
+    const stage = (D && D.stage) || 1;
+    const anchor = D && D.result ? $('#stage-chat') : (stage <= 1 ? $('#stage-2') : $('#stage-3'));
+    if (anchor && anchor.parentNode === thread) thread.insertBefore(box, anchor);
+    else if (thread !== box.parentNode) thread.appendChild(box);
+    talkNotePlaced = true;
+  }
+
+  function talkIntroHTML() {
+    if (!D) return '';
+    const names = (D.ais || []).map(function (a) { return a.name; });
+    if (!names.length) return '';
+    const shown = names.slice(0, 8).join(', ') + (names.length > 8 ? ' 외 ' + (names.length - 8) + '명' : '');
+    return '<div class="talk-sys">🗓 오늘 · <b>' + esc(shown) + '</b> 님이 들어왔어요</div>' +
+      '<div class="talk-sys muted">' + (D.mode === 'reverse' ? '🔍 역설계 · 벤치마킹 · 오마주' : '📝 독립 제안 → 상호 비평 → 통합') +
+      ' · 비평 ' + D.rounds + '라운드' + (D.demo ? ' · 데모' : '') + '</div>';
+  }
+
+  /* 비평 말풍선의 답장 인용 박스 문구 */
+  function replyQuoteText(c) {
+    let target = '';
+    if (c && c.rec && D) {
+      const p = (D.proposals || []).find(function (x) { return x.label === c.rec; });
+      if (p) target = p.name;
+    }
+    return '↪ ' + (target || '모두의 안') + '에게 답장';
+  }
+
+  /* =========================================================
+     v1.2.9 — ⚡ 오픈클로식 원스톱 자동 실행
+     명령 한 줄 → 병렬 제안 → 병렬 비평 → 통합 결론 →
+     4단계 코드 설계·전원 검증·완성 → 실행 미리보기까지 자동
+     ========================================================= */
+  function oneStopPlan(d, opts) {
+    const o = opts || {};
+    if (!d) return 'start';
+    if (d.stopped || d.status === 'stopped') return 'stopped';
+    if (d.status === 'running' || d.status === 'synthesizing') return 'running';
+    if (!d.result) return 'synthesize';
+    if (!(d.oneStop || d.codeAuto)) return 'done';
+    if (d.code && d.code.status === 'running') return 'code-running';
+    if (d.code && d.code.status === 'done' && d.code.final && (d.code.final.html || d.code.final.text)) return 'preview';
+    if (!o.codeStarted) return 'code';
+    return 'done';
+  }
+
+  /* 🔍 역설계 도구 자동 열기 (앱 안에서만 · 설치돼 있으면 바로 실행) */
+  function openToolApp(key) {
+    const t = TOOL_APPS[key] || (key && key.indexOf('.') !== -1 ? { pkg: key, label: key } : null);
+    if (!t) return false;
+    const bridge = (typeof window !== 'undefined' && window.AndroidBridge) || null;
+    if (bridge && typeof bridge.openApp === 'function') {
+      let ok = false;
+      try { ok = !!bridge.openApp(t.pkg); } catch (e) { ok = false; }
+      if (ok) { toast('🔍 ' + t.label + ' 열었습니다'); return true; }
+      toast(t.label + '가 설치돼 있지 않아요 · 도구 탭에서 내려받아 주세요');
+      return false;
+    }
+    toast('폰에 설치한 AI TALK 앱에서 누르면 ' + t.label + '가 바로 열립니다 · 웹에서는 직접 실행해 주세요');
+    return false;
+  }
+
+  /* 앱이 설치돼 있는지 (앱 안에서만) */
+  function isToolInstalled(key) {
+    const t = TOOL_APPS[key];
+    const bridge = (typeof window !== 'undefined' && window.AndroidBridge) || null;
+    if (!t || !bridge || typeof bridge.isAppInstalled !== 'function') return null;
+    try { return !!bridge.isAppInstalled(t.pkg); } catch (e) { return null; }
   }
 
   function setDebateMode(mode) {
@@ -1075,6 +1283,7 @@
     if ($('#rev-compare')) $('#rev-compare').value = r.compare || '';
     if ($('#rev-direction')) $('#rev-direction').value = r.direction || '';
     renderFileList();
+    renderApkReport();
   }
 
   function targetLabel() {
@@ -1185,6 +1394,465 @@
     return bits.join(' · ');
   }
 
+  /* =========================================================
+     v1.2.9 — 📦 .apk 자체 역설계 (ZIP · AndroidManifest · dex 단서)
+     라이브러리 없이 기기 안에서만 읽습니다. 파일은 밖으로 보내지 않습니다.
+     ========================================================= */
+  const APK_MAX_BYTES = 40 * 1024 * 1024;
+
+  function readFileAsArrayBuffer(file) {
+    return new Promise(function (resolve, reject) {
+      try {
+        const fr = new FileReader();
+        fr.onload = function () { resolve(fr.result); };
+        fr.onerror = function () { reject(new Error('읽지 못했습니다')); };
+        fr.readAsArrayBuffer(file);
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function latin1(bytes) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let out = '';
+    const step = 8192;
+    for (let i = 0; i < u8.length; i += step) {
+      out += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + step)));
+    }
+    return out;
+  }
+
+  function base64ToBytes(b64) {
+    const s = String(b64 || '').replace(/\s+/g, '');
+    if (!s) return new Uint8Array(0);
+    try {
+      if (typeof atob === 'function') {
+        const bin = atob(s);
+        const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return u8;
+      }
+      if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(s, 'base64'));
+    } catch (e) { /* ignore */ }
+    return new Uint8Array(0);
+  }
+
+  /* ZIP 중앙 디렉터리 — APK는 ZIP입니다. */
+  function zipEntries(buffer) {
+    const u8 = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let eocd = -1;
+    const min = Math.max(0, u8.length - 66000);
+    for (let i = u8.length - 22; i >= min; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return null;
+    const count = dv.getUint16(eocd + 10, true);
+    let off = dv.getUint32(eocd + 16, true);
+    const list = [];
+    const dec = new TextDecoder('utf-8');
+    for (let n = 0; n < count; n++) {
+      if (off + 46 > u8.length || dv.getUint32(off, true) !== 0x02014b50) break;
+      const method = dv.getUint16(off + 10, true);
+      const csize = dv.getUint32(off + 20, true);
+      const usize = dv.getUint32(off + 24, true);
+      const nlen = dv.getUint16(off + 28, true);
+      const elen = dv.getUint16(off + 30, true);
+      const clen = dv.getUint16(off + 32, true);
+      const lho = dv.getUint32(off + 42, true);
+      const name = dec.decode(u8.subarray(off + 46, off + 46 + nlen));
+      list.push({ name: name, method: method, csize: csize, usize: usize, lho: lho });
+      off += 46 + nlen + elen + clen;
+    }
+    return list;
+  }
+
+  async function inflateRaw(u8) {
+    if (typeof DecompressionStream === 'function') {
+      const stream = new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      const buf = await new Response(stream).arrayBuffer();
+      return new Uint8Array(buf);
+    }
+    throw new Error('이 브라우저는 압축 해제(DecompressionStream)를 지원하지 않습니다.');
+  }
+
+  async function zipRead(buffer, entry) {
+    const u8 = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const lho = entry.lho;
+    if (lho + 30 > u8.length || dv.getUint32(lho, true) !== 0x04034b50) return null;
+    const nlen = dv.getUint16(lho + 26, true);
+    const elen = dv.getUint16(lho + 28, true);
+    const start = lho + 30 + nlen + elen;
+    const slice = u8.subarray(start, start + entry.csize);
+    if (entry.method === 0) return slice;
+    if (entry.method === 8) return await inflateRaw(slice);
+    return null;
+  }
+
+  /* AndroidManifest.xml(바이너리 AXML)의 문자열 풀 읽기 */
+  function axmlStrings(u8) {
+    if (!u8 || u8.length < 28) return [];
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let off = 8;
+    if (dv.getUint16(off, true) !== 0x0001) {
+      let p = 8;
+      while (p + 8 <= u8.length) {
+        const type = dv.getUint16(p, true);
+        const size = dv.getUint32(p + 4, true);
+        if (type === 0x0001) { off = p; break; }
+        if (size < 8) return [];
+        p += size;
+      }
+    }
+    if (off + 28 > u8.length || dv.getUint16(off, true) !== 0x0001) return [];
+    const headerSize = dv.getUint16(off + 2, true);
+    const strCount = dv.getUint32(off + 8, true);
+    const flags = dv.getUint32(off + 16, true);
+    const stringsStart = dv.getUint32(off + 20, true);
+    const base = off + stringsStart;
+    const utf8 = (flags & 0x100) !== 0;
+    const out = [];
+    const dec8 = new TextDecoder('utf-8');
+    for (let i = 0; i < strCount; i++) {
+      const op = off + headerSize + i * 4;
+      if (op + 4 > u8.length) break;
+      const p0 = base + dv.getUint32(op, true);
+      if (p0 >= u8.length) { out.push(''); continue; }
+      let p = p0;
+      if (utf8) {
+        let chars = u8[p++];
+        if (chars & 0x80) { chars = ((chars & 0x7f) << 8) | u8[p++]; }
+        let blen = u8[p++];
+        if (blen & 0x80) { blen = ((blen & 0x7f) << 8) | u8[p++]; }
+        out.push(dec8.decode(u8.subarray(p, p + blen)));
+      } else {
+        let len = dv.getUint16(p, true); p += 2;
+        if (len & 0x8000) { len = ((len & 0x7fff) << 16) | dv.getUint16(p, true); p += 2; }
+        let s = '';
+        for (let k = 0; k < len; k++) s += String.fromCharCode(dv.getUint16(p + k * 2, true));
+        out.push(s);
+      }
+    }
+    return out.filter(Boolean);
+  }
+
+  function uniqStrings(list, limit) {
+    const seen = {};
+    const out = [];
+    (list || []).forEach(function (s) {
+      const t = String(s || '').trim();
+      if (!t || seen[t]) return;
+      seen[t] = 1;
+      out.push(t);
+    });
+    return out.slice(0, limit || 100);
+  }
+
+  /* dex·리소스 바이너리에서 읽을 만한 문자열만 뽑습니다. */
+  function collectAsciiStrings(bytes, minLen) {
+    const s = latin1(bytes);
+    const re = /[\x20-\x7e]{5,240}/g;
+    const out = [];
+    let m;
+    while ((m = re.exec(s))) out.push(m[0]);
+    return out;
+  }
+
+  const APK_NOISE = /(w3\.org|schemas\.android\.com|apache\.org|json-schema|kotlinlang|goo\.gl|github\.com\/[^\s]*\/license|opensource\.org|creativecommons)/i;
+
+  function apkSignals(strings) {
+    const urls = [], classes = [], endpoints = [];
+    const seen = {};
+    (strings || []).forEach(function (s) {
+      const um = s.match(/https?:\/\/[A-Za-z0-9._~:\/?#\[\]@!$&'()*+,;=%-]{4,180}/g);
+      if (um) um.forEach(function (x) {
+        const u = x.replace(/[),.;:'"]+$/, '');
+        if (APK_NOISE.test(u) || seen['u:' + u] || urls.length >= 40) return;
+        seen['u:' + u] = 1; urls.push(u);
+      });
+      const cm = s.match(/L[a-zA-Z][a-zA-Z0-9_\/$]{4,90};/g);
+      if (cm) cm.forEach(function (c) {
+        if (/^L(android|java|javax|kotlin|dalvik)\//.test(c) || seen['c:' + c] || classes.length >= 20) return;
+        seen['c:' + c] = 1;
+        classes.push(c.replace(/^L/, '').replace(/;$/, '').replace(/\//g, '.'));
+      });
+      const em = s.match(/\/v[0-9]{1,2}\/[A-Za-z0-9_\-\/{}]{2,60}|\/api\/[A-Za-z0-9_\-\/{}]{2,60}/g);
+      if (em) em.forEach(function (x) {
+        if (seen['e:' + x] || endpoints.length >= 20) return;
+        seen['e:' + x] = 1; endpoints.push(x);
+      });
+    });
+    return { urls: urls, classes: classes, endpoints: endpoints };
+  }
+
+  function guessPackage(strings, fallback) {
+    const bad = /^(android|androidx|android\.support|com\.google|com\.android|kotlin|java|javax|org\.|dalvik|com\.example\.)/i;
+    const counts = {};
+    (strings || []).forEach(function (s) {
+      if (!/^[a-z][a-z0-9_]*(\.[a-z0-9_]+){2,}$/.test(s)) return;
+      if (s.length > 80 || bad.test(s)) return;
+      counts[s] = (counts[s] || 0) + 1;
+    });
+    const keys = Object.keys(counts).sort(function (a, b) {
+      if (counts[b] !== counts[a]) return counts[b] - counts[a];
+      return b.length - a.length;
+    });
+    return keys[0] || String(fallback || '').replace(/\.apk$/i, '');
+  }
+
+  function apkSizeText(n) {
+    let size = Number(n) || 0, i = 0;
+    const units = ['B', 'KB', 'MB', 'GB'];
+    while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
+    return (i === 0 ? size : size.toFixed(1)) + units[i];
+  }
+
+  function apkSummaryLine(r) {
+    if (!r) return '';
+    const bits = [];
+    if (r.packageName) bits.push('패키지 ' + r.packageName);
+    bits.push('dex ' + (r.dexCount || 0) + '개');
+    if (r.permissions && r.permissions.length) bits.push('권한 ' + r.permissions.length + '개');
+    if (r.urls && r.urls.length) bits.push('주소 단서 ' + r.urls.length + '개');
+    if (r.activities && r.activities.length) bits.push('액티비티 ' + r.activities.length + '개');
+    return bits.join(' · ');
+  }
+
+  function apkReportText(r) {
+    const out = [];
+    out.push('[APK 자체 역설계] ' + r.name + ' (' + apkSizeText(r.size) + ' · ZIP 항목 ' + r.entryCount + '개)');
+    if (r.packageName) out.push('· 패키지: ' + r.packageName);
+    out.push('· dex ' + r.dexCount + '개' + (r.libs && r.libs.length ? ' · 라이브러리 ' + r.libs.join(', ') : ''));
+    out.push('· 권한 ' + (r.permissions || []).length + '개: ' +
+      ((r.permissions || []).map(function (p) { return p.replace('android.permission.', ''); }).join(', ') || '없음'));
+    if (r.activities && r.activities.length) out.push('· 액티비티 ' + r.activities.length + '개: ' + r.activities.slice(0, 8).join(', '));
+    if (r.services && r.services.length) out.push('· 서비스: ' + r.services.slice(0, 6).join(', '));
+    if (r.receivers && r.receivers.length) out.push('· 리시버: ' + r.receivers.slice(0, 5).join(', '));
+    if (r.urls && r.urls.length) out.push('· 통신 주소 ' + r.urls.length + '개: ' + r.urls.slice(0, 10).join(' · '));
+    if (r.endpoints && r.endpoints.length) out.push('· 경로 단서: ' + r.endpoints.slice(0, 10).join(', '));
+    if (r.classes && r.classes.length) out.push('· 클래스 단서: ' + r.classes.slice(0, 8).join(', '));
+    if (r.topFolders && r.topFolders.length) out.push('· 폴더 구조: ' + r.topFolders.join(' · '));
+    out.push('※ 이 요약은 기기 안에서만 만들었고 파일을 밖으로 보내지 않았습니다. 권한·구조·통신 단서를 오마주 설계의 근거로 씁니다.');
+    return out.join('\n');
+  }
+
+  async function analyzeApk(buffer, name, opts) {
+    const o = opts || {};
+    const u8 = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    const entries = zipEntries(u8);
+    if (!entries) throw new Error('APK(ZIP) 구조를 읽지 못했습니다 · 파일이 깨졌거나 APK가 아닙니다');
+    const dexFiles = entries.filter(function (e) { return /^classes\d*\.dex$/.test(e.name); });
+    const manifest = entries.find(function (e) { return e.name === 'AndroidManifest.xml'; });
+
+    const libs = [];
+    const libSeen = {};
+    entries.forEach(function (e) {
+      const m = e.name.match(/^lib\/([^\/]+)\//);
+      if (m && !libSeen[m[1]]) { libSeen[m[1]] = 1; libs.push(m[1]); }
+    });
+    const folderCount = {};
+    entries.forEach(function (e) {
+      const top = e.name.split('/')[0];
+      if (top && top !== e.name) folderCount[top] = (folderCount[top] || 0) + 1;
+    });
+    const topFolders = Object.keys(folderCount).sort(function (a, b) { return folderCount[b] - folderCount[a]; })
+      .slice(0, 6).map(function (k) { return k + '(' + folderCount[k] + ')'; });
+
+    let permissions = [], activities = [], services = [], receivers = [], packageName = '';
+    let manifestStrings = [];
+    if (manifest) {
+      try {
+        const data = await zipRead(u8, manifest);
+        manifestStrings = axmlStrings(data);
+        permissions = uniqStrings(manifestStrings.filter(function (s) {
+          return /^android\.permission\.[A-Z0-9_]+$/.test(s);
+        }), 40);
+        const comps = uniqStrings(manifestStrings.filter(function (s) {
+          return /(Activity|Service|Receiver|Provider)$/.test(s) && s.indexOf('.') > 0;
+        }), 60);
+        activities = comps.filter(function (s) { return /Activity$/.test(s); }).slice(0, 20);
+        services = comps.filter(function (s) { return /Service$/.test(s); }).slice(0, 20);
+        receivers = comps.filter(function (s) { return /Receiver$/.test(s); }).slice(0, 12);
+        packageName = guessPackage(manifestStrings, name);
+      } catch (e) { /* 매니페스트를 못 읽어도 나머지는 계속 */ }
+    }
+
+    const dexStrings = [];
+    for (let i = 0; i < Math.min(dexFiles.length, 3); i++) {
+      try {
+        const b = await zipRead(u8, dexFiles[i]);
+        if (b) dexStrings.push.apply(dexStrings, collectAsciiStrings(b));
+      } catch (e) { /* 한 dex를 못 읽어도 계속 */ }
+    }
+    /* 매니페스트 문자열의 주소도 함께 봅니다 (리소스에만 있는 경우). */
+    const sig = apkSignals(dexStrings.concat(manifestStrings, o.extraStrings || []));
+
+    const r = {
+      kind: 'apk',
+      name: name || 'app.apk',
+      size: u8.length,
+      entryCount: entries.length,
+      dexCount: dexFiles.length,
+      packageName: packageName,
+      permissions: permissions,
+      activities: activities,
+      services: services,
+      receivers: receivers,
+      libs: libs.slice(0, 8),
+      topFolders: topFolders,
+      urls: sig.urls,
+      endpoints: sig.endpoints,
+      classes: sig.classes
+    };
+    r.report = apkReportText(r);
+    return r;
+  }
+
+  function sanitizeApkInfo(r) {
+    if (!r) return null;
+    return {
+      name: String(r.name || '').slice(0, 120),
+      size: Number(r.size) || 0,
+      packageName: String(r.packageName || '').slice(0, 120),
+      dexCount: Number(r.dexCount) || 0,
+      entryCount: Number(r.entryCount) || 0,
+      permissions: (r.permissions || []).slice(0, 40),
+      activities: (r.activities || []).slice(0, 30),
+      services: (r.services || []).slice(0, 30),
+      libs: (r.libs || []).slice(0, 12),
+      urls: (r.urls || []).slice(0, 30),
+      classes: (r.classes || []).slice(0, 20)
+    };
+  }
+
+  /* PCAP/PCAPNG 아주 가벼운 요약 — 패킷 수·링크 타입 */
+  function parsePcapSummary(buffer, name) {
+    const u8 = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    if (u8.length < 24) return null;
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const magic = dv.getUint32(0, false);
+    if (magic === 0x0a0d0d0a) {
+      return { kind: 'pcapng', name: name, packets: 0, linktype: 0, size: u8.length };
+    }
+    const little = magic === 0xd4c3b2a1 || magic === 0x4d3cb2a1;
+    if (!(little || magic === 0xa1b2c3d4 || magic === 0xa1b23c4d)) return null;
+    const rd32 = function (o2) { return dv.getUint32(o2, little); };
+    const linktype = rd32(20);
+    let off = 24, n = 0;
+    while (off + 16 <= u8.length && n < 300000) {
+      const incl = rd32(off + 8);
+      if (incl > u8.length) break;
+      off += 16 + incl;
+      n++;
+    }
+    return { kind: 'pcap', name: name, packets: n, linktype: linktype, size: u8.length };
+  }
+
+  function pcapReportText(p) {
+    if (!p) return '';
+    return '[통신 캡처 요약] ' + p.name + ' (' + apkSizeText(p.size) + ')\n' +
+      '· 형식: ' + p.kind + (p.kind === 'pcap' ? ' · 패킷 ' + p.packets + '개 · 링크타입 ' + p.linktype : '') + '\n' +
+      '· 이 파일은 기기에서 직접 뽑은 내 통신 기록입니다. 어떤 앱이 어느 주소로 나가는지 확인하는 용도로만 씁니다.';
+  }
+
+  /* APK 분석 결과를 역설계 화면에 요약 카드로 그립니다. */
+  function renderApkReport() {
+    const box = $('#apk-report');
+    if (!box) return;
+    const a = S.reverse && S.reverse.apk;
+    if (!a) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    const perms = (a.permissions || []).slice(0, 8);
+    box.innerHTML = '<div class="apk-card">' +
+      '<header class="apk-head"><span class="apk-ico">📦</span><div><b>' + esc(a.name) + '</b>' +
+        '<span>' + esc(a.packageName || '패키지 확인 중') + ' · ' + apkSizeText(a.size) + ' · dex ' + a.dexCount + '개</span></div>' +
+        '<span class="apk-ok">자동 분석</span></header>' +
+      (perms.length ? '<div class="apk-chips">' + perms.map(function (p) {
+        return '<span class="apk-chip">' + esc(p.replace('android.permission.', '')) + '</span>';
+      }).join('') + (a.permissions.length > perms.length ? '<span class="apk-chip more">+' + (a.permissions.length - perms.length) + '</span>' : '') + '</div>' : '') +
+      ((a.urls || []).length ? '<p class="apk-line"><b>통신 단서</b> ' + esc((a.urls || []).slice(0, 3).join(' · ')) + '</p>' : '') +
+      ((a.activities || []).length ? '<p class="apk-line"><b>액티비티</b> ' + esc((a.activities || []).slice(0, 3).join(', ')) + '</p>' : '') +
+      '<p class="apk-note">이 요약은 기기 안에서만 만들었어요. 그대로 1단계 분석 프롬프트에 자동으로 들어갑니다.</p>' +
+    '</div>';
+  }
+
+  /* =========================================================
+     v1.2.9 — 📲 공유(ACTION_SEND)·파일 열기(ACTION_VIEW)로 넘어온 파일 받기
+     AppManager·PCAPdroid·파일 앱에서 “공유 → AI TALK” 하면 여기로 들어옵니다.
+     ========================================================= */
+  async function receiveSharedFile(f) {
+    if (!f || !f.name) return false;
+    const u8 = base64ToBytes(f.data);
+    if (!u8.length) { toast(f.name + ' 내용을 받지 못했습니다'); return false; }
+    const ext = extOf(f.name);
+    if (!S.reverse) S.reverse = defaultReverse();
+
+    if (ext === 'apk') {
+      try {
+        const rep = await analyzeApk(u8, f.name);
+        S.reverse.apk = sanitizeApkInfo(rep);
+        if (!(S.reverse.targetName || '').trim()) S.reverse.targetName = rep.packageName || f.name.replace(/\.apk$/i, '');
+        if (!(S.reverse.targetFeatures || '').trim()) S.reverse.targetFeatures = apkSummaryLine(rep);
+        addReverseFile(f.name, rep.report, { size: u8.length });
+        S.debateMode = 'reverse';
+        saveSettings();
+        renderDebateMode();
+        renderReverse();
+        renderApkReport();
+        renderSummary();
+        switchTab('debate');
+        toast('📦 ' + f.name + ' 자동 분석 완료 · 역설계 모드에 붙였습니다');
+        if (S.autoTool) setTimeout(function () { openToolApp('appmanager'); }, 700);
+        return true;
+      } catch (e) {
+        toast('APK를 분석하지 못했습니다: ' + ((e && e.message) || e));
+        return false;
+      }
+    }
+
+    if (ext === 'pcap' || ext === 'pcapng') {
+      const p = parsePcapSummary(u8, f.name);
+      if (p) {
+        addReverseFile(f.name, pcapReportText(p), { size: u8.length });
+        S.debateMode = 'reverse';
+        saveSettings();
+        renderDebateMode();
+        renderReverse();
+        renderSummary();
+        switchTab('debate');
+        toast('📡 ' + f.name + ' 통신 캡처를 역설계 대상에 붙였습니다');
+        return true;
+      }
+      toast('캡처 파일을 읽지 못했습니다 · pcap/pcapng 파일인지 확인해 주세요');
+      return false;
+    }
+
+    const text = new TextDecoder('utf-8').decode(u8).slice(0, 200000);
+    if (!text) { toast(f.name + '을(를) 글자로 읽지 못했습니다'); return false; }
+    const okAdd = addReverseFile(f.name, text, { size: u8.length });
+    S.debateMode = 'reverse';
+    saveSettings();
+    renderDebateMode();
+    renderReverse();
+    renderSummary();
+    switchTab('debate');
+    toast(okAdd ? '📎 ' + f.name + '을(를) 역설계 대상에 붙였습니다' : '첨부 한도(' + ATTACH_MAX_FILES + '개)를 넘었습니다');
+    return okAdd;
+  }
+
+  function pullSharedFiles() {
+    if (!hasDom()) return 0;
+    const bridge = (typeof window !== 'undefined' && window.AndroidBridge) || null;
+    if (!bridge || typeof bridge.takeShared !== 'function') return 0;
+    let raw = '';
+    try { raw = bridge.takeShared() || ''; } catch (e) { return 0; }
+    let list = [];
+    try { list = JSON.parse(raw || '[]'); } catch (e) { return 0; }
+    if (!Array.isArray(list) || !list.length) return 0;
+    list.forEach(function (f) { receiveSharedFile(f); });
+    return list.length;
+  }
+
   function readFileAsText(file) {
     return new Promise(function (resolve, reject) {
       try {
@@ -1205,6 +1873,56 @@
       if (r.files.length >= ATTACH_MAX_FILES) { skipped++; continue; }
       const f = files[i];
       const ext = extOf(f.name);
+
+      /* v1.2.9 — 📦 APK · 📡 PCAP은 글자가 아니라 바이트로 읽어 자동 역설계합니다. */
+      if (ext === 'apk') {
+        if (f.size > APK_MAX_BYTES) { skipped++; toast(f.name + '은 ' + apkSizeText(APK_MAX_BYTES) + '보다 커서 건너뛰었습니다'); continue; }
+        try {
+          const buf = await readFileAsArrayBuffer(f);
+          const rep = await analyzeApk(buf, f.name);
+          r.apk = sanitizeApkInfo(rep);
+          if (!(r.targetName || '').trim()) r.targetName = rep.packageName || f.name.replace(/\.apk$/i, '');
+          if (!(r.targetFeatures || '').trim()) r.targetFeatures = apkSummaryLine(rep);
+          if (r.files.length < ATTACH_MAX_FILES) {
+            r.files.push({
+              id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+              name: f.name, ext: 'apk', size: f.size,
+              chars: rep.report.length,
+              lines: rep.report.split(/\r?\n/).length,
+              summary: '📦 APK 자동 분석 — ' + apkSummaryLine(rep),
+              text: rep.report.slice(0, ATTACH_KEEP_CHARS),
+              error: ''
+            });
+          }
+          added++;
+          if (S.autoTool) setTimeout(function () { openToolApp('appmanager'); }, 700);
+        } catch (e) {
+          skipped++;
+          toast('APK 분석 실패: ' + ((e && e.message) || e));
+        }
+        continue;
+      }
+      if (ext === 'pcap' || ext === 'pcapng') {
+        try {
+          const buf = await readFileAsArrayBuffer(f);
+          const pcap = parsePcapSummary(buf, f.name);
+          if (!pcap) { skipped++; toast(f.name + ' 형식을 읽지 못했습니다'); continue; }
+          const text = pcapReportText(pcap);
+          if (r.files.length < ATTACH_MAX_FILES) {
+            r.files.push({
+              id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+              name: f.name, ext: ext, size: f.size,
+              chars: text.length, lines: text.split(/\r?\n/).length,
+              summary: '📡 통신 캡처 ' + (pcap.kind === 'pcap' ? '패킷 ' + pcap.packets + '개' : 'pcapng'),
+              text: text.slice(0, ATTACH_KEEP_CHARS),
+              error: ''
+            });
+          }
+          added++;
+        } catch (e) { skipped++; }
+        continue;
+      }
+
       if (ATTACH_EXTS.indexOf(ext) === -1) { skipped++; continue; }
       if (f.size > ATTACH_MAX_BYTES) { skipped++; continue; }
       let text = '';
@@ -1226,10 +1944,11 @@
     S.reverse = r;
     saveSettings();
     renderFileList();
+    renderApkReport();
     renderSummary();
     if (added && !skipped) toast('파일 ' + added + '개를 읽었습니다 · 핵심 내용을 요약했습니다');
     else if (added) toast('파일 ' + added + '개를 읽었습니다 · ' + skipped + '개는 확장자·용량 때문에 건너뛰었습니다');
-    else toast('읽을 수 있는 파일이 없습니다 (.html .js .json .txt .xml .md 등 · 400KB 이하)');
+    else toast('읽을 수 있는 파일이 없습니다 (.apk .pcap .html .js .json .txt .xml .md 등 · 400KB 이하, APK 40MB 이하)');
   }
 
   function removeAttached(id) {
@@ -1246,11 +1965,12 @@
     const files = (S.reverse && S.reverse.files) || [];
     const cnt = $('#rev-file-count');
     if (cnt) cnt.textContent = '파일 ' + files.length;
-    if (!files.length) { box.innerHTML = ''; return; }
+    if (!files.length) { box.innerHTML = ''; renderApkReport(); return; }
     box.innerHTML = files.map(function (f) {
-      return '<div class="file-item' + (f.error ? ' bad' : '') + '" data-file="' + esc(f.id) + '">' +
+      const isApk = (f.ext || '') === 'apk';
+      return '<div class="file-item' + (f.error ? ' bad' : '') + (isApk ? ' apk' : '') + '" data-file="' + esc(f.id) + '">' +
         '<div class="file-top">' +
-          '<span class="file-ext">' + esc(f.ext || 'file') + '</span>' +
+          '<span class="file-ext' + (isApk ? ' apk' : '') + '">' + (isApk ? '📦' : '') + esc(f.ext || 'file') + '</span>' +
           '<span class="file-name">' + esc(f.name) + '</span>' +
           '<button type="button" class="file-del" data-delfile="' + esc(f.id) + '" aria-label="' + esc(f.name) + ' 빼기">✕</button>' +
         '</div>' +
@@ -1259,6 +1979,7 @@
         '<p class="file-sum">' + (f.error ? esc(f.error) : '<b>요약</b> ' + esc(f.summary || '')) + '</p>' +
       '</div>';
     }).join('');
+    renderApkReport();
   }
 
   /* 첨부 파일을 프롬프트 본문으로 — 파일당 3,500자, 전체 12,000자까지 */
@@ -1286,6 +2007,17 @@
     lines.push('이름: ' + ((r.targetName || '').trim() || '(이름 없음)'));
     if ((r.targetUrl || '').trim()) lines.push('주소: ' + r.targetUrl.trim());
     if ((r.targetFeatures || '').trim()) lines.push('특징: ' + r.targetFeatures.trim());
+    if (r.apk) {
+      lines.push('\n[📦 APK 자체 역설계 — 기기 안에서 자동 추출]');
+      lines.push('파일: ' + r.apk.name + ' (' + apkSizeText(r.apk.size) + ' · dex ' + r.apk.dexCount + '개)');
+      if (r.apk.packageName) lines.push('패키지: ' + r.apk.packageName);
+      if ((r.apk.permissions || []).length) lines.push('권한: ' + r.apk.permissions.map(function (p) { return p.replace('android.permission.', ''); }).join(', '));
+      if ((r.apk.activities || []).length) lines.push('액티비티: ' + r.apk.activities.slice(0, 10).join(', '));
+      if ((r.apk.services || []).length) lines.push('서비스: ' + r.apk.services.slice(0, 8).join(', '));
+      if ((r.apk.urls || []).length) lines.push('통신 주소: ' + r.apk.urls.slice(0, 12).join(' · '));
+      if ((r.apk.classes || []).length) lines.push('클래스 단서: ' + r.apk.classes.slice(0, 8).join(', '));
+      lines.push('위 권한·구조·통신 단서를 근거로, 이 앱의 핵심 기능과 화면 구성을 먼저 정리하고 오마주 설계에 반영하세요.');
+    }
     if ((r.compare || '').trim()) lines.push('\n[비교 대상]\n' + r.compare.trim());
     lines.push('\n[내가 만들 오마주 방향 — 최우선]');
     lines.push((r.direction || '').trim() || '(아직 없음 — 대상의 장점을 살리고 단점을 없앤 내 앱을 제안)');
@@ -1949,6 +2681,8 @@
       rounds: S.rounds,
       demo: S.demo,
       codeAuto: !!S.codeAuto,
+      oneStop: !!S.oneStop,
+      chatStyle: S.chatStyle === 'card' ? 'card' : 'bubble',
       code: null,
       conn: Object.assign({}, S.connection),
       ais: chosen.map(function (a) {
@@ -1984,6 +2718,7 @@
       critiques: [],
       notes: [],
       votes: {},
+      chat: [],
       stage: 1,
       status: 'running',
       stopped: false,
@@ -2001,6 +2736,39 @@
     void t.offsetWidth;
     t.classList.add('shake');
     try { t.focus(); } catch (e) { }
+  }
+
+  /* =========================================================
+     v1.2.9 — ⚡ 명령 한 줄로 끝까지 (오픈클로식 원스톱)
+     ========================================================= */
+  function startOneShot(text) {
+    const el = $('#cmd-input');
+    const t = String(text != null ? text : (el ? el.value : '')).trim();
+    if (!t) {
+      shakeField('#cmd-input');
+      toast('만들고 싶은 앱이나 하고 싶은 일을 한 줄로 적어 주세요');
+      return;
+    }
+    S.oneStop = true;
+    const one = $('#onestop');
+    if (one) one.checked = true;
+    paintSwitchStates();
+    if (S.debateMode === 'reverse') {
+      if (!S.reverse) S.reverse = defaultReverse();
+      S.reverse.targetFeatures = (S.reverse.targetFeatures ? S.reverse.targetFeatures.replace(/\s+$/, '') + '\n' : '') + t;
+      if ($('#rev-features')) $('#rev-features').value = S.reverse.targetFeatures;
+      if (!(S.reverse.direction || '').trim()) {
+        S.reverse.direction = t;
+        if ($('#rev-direction')) $('#rev-direction').value = t;
+      }
+    } else {
+      S.topic = t;
+      if ($('#topic')) $('#topic').value = t;
+      updateTopicCount();
+    }
+    saveSettings();
+    renderSummary();
+    startDebate();
   }
 
   function startDebate() {
@@ -2117,6 +2885,12 @@
     updateProgress();
     refreshRunStatus();
     renderActions();
+
+    /* v1.2.9 — 💬 카톡 스타일 단톡방으로 먼저 세팅 */
+    applyChatStyle();
+    const intro = $('#talk-intro');
+    if (intro) intro.innerHTML = talkIntroHTML();
+    paintSwitchStates();
   }
 
   async function runDebate() {
@@ -2291,6 +3065,12 @@
         return;
       }
       p.error = e.message || String(e);
+      /* v1.2.9 — ⚡ 원스톱: 429·연결 끊김은 한 번 더 자동으로 시도하고 계속 달립니다. */
+      if (D.oneStop && !D.stopped && (p.autoTries = (p.autoTries || 0) + 1) <= 1) {
+        setCardStatus(el, '연결이 끊겨 자동으로 다시 시도합니다…');
+        setTimeout(function () { if (D && !D.stopped) retryProposal(i); }, 1500);
+        return;
+      }
       showCardError(el, e, function () { retryProposal(i); });
     } finally {
       el.classList.remove('live');
@@ -2352,6 +3132,7 @@
         '<span class="rec-badge"' + (c.rec ? '' : ' hidden') + '>' + (c.rec ? '→ ' + esc(c.rec) + ' 추천' : '') + '</span>' +
         '<button type="button" class="fold-btn" aria-label="접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5"/></svg></button>' +
       '</header>' +
+      '<div class="reply-quote" hidden></div>' +
       '<div class="speech-body">' + esc(c.text || '') + '</div>' +
       '<div class="crit-blocks" hidden></div>' +
       '<div class="crit-summary" hidden></div>' +
@@ -2477,6 +3258,12 @@
         return;
       }
       c.error = e.message || String(e);
+      /* v1.2.9 — ⚡ 원스톱: 비평도 한 번 더 자동으로 시도합니다. */
+      if (D.oneStop && !D.stopped && (c.autoTries = (c.autoTries || 0) + 1) <= 1) {
+        setCardStatus(el, '연결이 끊겨 자동으로 다시 시도합니다…');
+        setTimeout(function () { if (D && !D.stopped) retryCritique(r, i); }, 1500);
+        return;
+      }
       showCardError(el, e, function () { retryCritique(r, i); });
     } finally {
       el.classList.remove('live');
@@ -2522,6 +3309,13 @@
     const summary = el.querySelector('.crit-summary');
     summary.hidden = false;
     summary.textContent = (c.rec ? '→ ' + c.rec + ' 추천 · ' : '') + excerpt(text, 80);
+
+    /* v1.2.9 — 💬 답장 인용 박스: 누구의 안에 답하는지 한 줄로 */
+    const quote = el.querySelector('.reply-quote');
+    if (quote) {
+      quote.hidden = false;
+      quote.textContent = replyQuoteText(c);
+    }
 
     setCardStatus(el, c.text.length + '자');
     el.classList.add('done');
@@ -2695,6 +3489,8 @@
     renderReminderBanner();
     renderMemoryInline();
     updateChatStage();
+    renderChatThread();
+    if (talkMode()) talkPlaceNotes();
 
     renderActions();
     saveHistory();
@@ -2709,8 +3505,8 @@
       }, 1200);
     }
 
-    /* v1.2.5 — 결론 후 코드 완성 자동 이어가기 (의견 반영 재생성은 scheduleCodeRefresh가 맡습니다) */
-    if (D.codeAuto && !opts.noAutoCode && !opts.refine && !(D.code && D.code.status === 'running')) {
+    /* v1.2.5 — 결론 후 코드 완성 자동 이어가기 · v1.2.9 ⚡ 원스톱은 실행 미리보기까지 */
+    if ((D.codeAuto || D.oneStop) && !opts.noAutoCode && !opts.refine && !(D.code && D.code.status === 'running')) {
       setTimeout(function () {
         if (!D || D.status !== 'done') return;
         runCodeStage();
@@ -3431,6 +4227,7 @@
     D.notes.push(n);
     D.notesAppliedAt = 0;
     renderNoteTimeline();
+    if (talkMode()) talkPlaceNotes();
     saveHistory();
     const card = document.querySelector('#note-timeline [data-note="' + n.id + '"]');
     if (card && card.scrollIntoView) {
@@ -3439,11 +4236,41 @@
     return n;
   }
 
+  /* =========================================================
+     v1.2.9 — 💬 단톡방 입력창: 의견은 바로, 결론 뒤엔 대화로
+     ========================================================= */
+  function talkSend(text) {
+    const t = String(text == null ? '' : text).trim();
+    if (!t) { focusOpinion(); return; }
+    if (!D) { toast('먼저 토론을 시작해 주세요'); return; }
+    if (D.chatBusy) { toast('앞선 답변을 마저 쓰고 있어요'); return; }
+    const el = $('#opinion-input');
+    if (el) el.value = '';
+    /* 결론이 나온 뒤에는 같은 단톡방에서 AI와 이어서 대화합니다. */
+    if (D.result && (D.status === 'done' || D.status === 'stopped')) {
+      sendChat(t);
+      return;
+    }
+    const n = addUserNote(t);
+    if (!n) return;
+    if (D.status === 'synthesizing') {
+      D.pendingRefine = true;
+      toast('의견을 저장했습니다 · 결론이 나오는 즉시 반영해 다시 고칩니다');
+      renderActions();
+    } else {
+      toast('의견을 말풍선으로 남겼어요 · 남은 단계부터 최우선 반영됩니다');
+    }
+    if (talkMode()) talkPlaceNotes();
+  }
+
   function submitOpinion() {
     const modal = $('#modal-opinion');
     const inModal = !!(modal && !modal.hidden);
     const el = inModal ? $('#opinion-modal-input') : $('#opinion-input');
     const raw = String(el ? el.value : '').trim();
+
+    /* v1.2.9 — 💬 단톡방에서는 보내기 한 번으로 의견/대화가 바로 들어갑니다. */
+    if (talkMode() && !inModal && !editingNoteId) { talkSend(raw); return; }
 
     /* 고치던 의견이면 새로 쌓지 않고 그 의견을 바꿉니다. */
     if (editingNoteId) {
@@ -3963,6 +4790,15 @@
     saveHistory();
     renderActions();
     toast(c.final ? (opts.reason === 'notes' ? '내 의견을 반영해 코드까지 새로 완성했습니다' : '4단계 완료 · 완성 앱을 바로 실행해 보세요') : '완성 코드를 받지 못했습니다 · 4-3 다시 시도할 수 있어요');
+    /* v1.2.9 — ⚡ 원스톱: 완성되면 손 대지 않고 실행 미리보기까지 자동으로 엽니다. */
+    if (c.final && c.final.html && D.oneStop && opts.reason !== 'notes') {
+      setTimeout(function () {
+        if (!D || !D.code || D.code.status !== 'done') return;
+        if (!D.code.final || !D.code.final.html) return;
+        openCodeRun(D.code.final.html, '⚡ 원스톱 · 완성 앱 자동 실행 (sandbox 격리)');
+        toast('⚡ 원스톱 완주 · 완성 앱을 바로 열었습니다');
+      }, 800);
+    }
     if (D.result) {
       $('#result-slot').innerHTML = buildResultCard(D.result.raw, D.votes, {
         count: D.proposals.filter(function (p) { return p.text; }).length,
@@ -5426,16 +6262,17 @@
 
   function updateChatInputState() {
     if (!hasDom()) return;
-    const btn = $('#btn-chat-send');
+    const btn = talkMode() ? $('#btn-opinion') : $('#btn-chat-send');
     if (!btn) return;
     const busy = !!(D && D.chatBusy);
     btn.disabled = busy;
     btn.textContent = busy ? '답변 쓰는 중…' : '보내기';
     if ($('#stage-chat')) $('#stage-chat').classList.toggle('busy', busy);
+    if ($('#talk-wrap')) $('#talk-wrap').classList.toggle('busy', busy);
   }
 
   function focusChatInput() {
-    const el = $('#chat-input');
+    const el = talkMode() ? $('#opinion-input') : $('#chat-input');
     if (!el) return;
     try { el.focus(); } catch (e) { /* ignore */ }
   }
@@ -6681,9 +7518,49 @@
     $('#auto-code').addEventListener('change', function () {
       S.codeAuto = !!this.checked;
       saveSettings();
+      paintSwitchStates();
       renderSummary();
-      toast(S.codeAuto ? '결론이 나오면 4단계 코드 완성을 자동으로 이어갑니다' : '자동 이어가기를 껐습니다');
+      toast(S.codeAuto ? '🟢 코드 완성 자동 이어가기 ON · 결론이 나오면 4단계를 이어갑니다' : '🔴 코드 완성 자동 이어가기 OFF');
     });
+
+    /* ---------- v1.2.9 — ⚡ 원스톱 · 🔴🟢 스위치 ---------- */
+    if ($('#onestop')) $('#onestop').addEventListener('change', function () {
+      S.oneStop = !!this.checked;
+      saveSettings();
+      paintSwitchStates();
+      renderSummary();
+      toast(S.oneStop ? '🟢 원스톱 자동 실행 ON · 명령 한 번으로 코드·실행까지 완주합니다' : '🔴 원스톱 자동 실행 OFF');
+    });
+    if ($('#auto-tool')) $('#auto-tool').addEventListener('change', function () {
+      S.autoTool = !!this.checked;
+      saveSettings();
+      paintSwitchStates();
+      toast(S.autoTool ? '🟢 역설계 도구 자동 열기 ON' : '🔴 역설계 도구 자동 열기 OFF');
+    });
+    if ($('#btn-oneshot')) $('#btn-oneshot').addEventListener('click', function () { startOneShot(); });
+    if ($('#cmd-input')) {
+      $('#cmd-input').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); startOneShot(); }
+      });
+    }
+    if ($('#cmd-chips')) {
+      $('#cmd-chips').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-cmd]');
+        if (!b) return;
+        const inp = $('#cmd-input');
+        if (inp) inp.value = b.dataset.cmd;
+        startOneShot(b.dataset.cmd);
+      });
+    }
+
+    /* ---------- v1.2.9 — 💬 대화형 / 📋 카드형 ---------- */
+    if ($('#talk-seg')) {
+      $('#talk-seg').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-talk]');
+        if (!b) return;
+        setChatStyle(b.dataset.talk);
+      });
+    }
 
     // AI 추가/편집 모달
     $('#btn-add-ai').addEventListener('click', function () { openAIModal(null); });
@@ -6919,6 +7796,23 @@
       });
     }
 
+    /* ---------- v1.2.9 — 🔍 AppManager · PCAPdroid 연동 · 📦 APK 분석 ---------- */
+    if ($('#btn-open-appmanager')) $('#btn-open-appmanager').addEventListener('click', function () { openToolApp('appmanager'); });
+    if ($('#btn-open-pcapdroid')) $('#btn-open-pcapdroid').addEventListener('click', function () { openToolApp('pcapdroid'); });
+    if ($('#btn-rev-open-appmanager')) $('#btn-rev-open-appmanager').addEventListener('click', function () { openToolApp('appmanager'); });
+    if ($('#btn-rev-open-pcapdroid')) $('#btn-rev-open-pcapdroid').addEventListener('click', function () { openToolApp('pcapdroid'); });
+    if ($('#btn-apk-analyze')) $('#btn-apk-analyze').addEventListener('click', function () { if ($('#apk-file')) $('#apk-file').click(); });
+    if ($('#btn-rev-apk')) $('#btn-rev-apk').addEventListener('click', function () { if ($('#rev-apk-file')) $('#rev-apk-file').click(); });
+    ['#apk-file', '#rev-apk-file'].forEach(function (sel) {
+      const inp = $(sel);
+      if (!inp) return;
+      inp.addEventListener('change', function () {
+        const files = this.files;
+        if (files && files.length) attachFiles(files);
+        this.value = '';
+      });
+    });
+
     // 업데이트 확인
     $('#btn-check-update').addEventListener('click', function () { checkForUpdates(true); });
     $('#btn-update').addEventListener('click', function () { checkForUpdates(true); });
@@ -6935,6 +7829,18 @@
     setupVersionUI();
     bindEvents();
     switchTab(S.tab || 'debate', { keepScroll: true });
+    paintSwitchStates();
+    applyChatStyle();
+
+    /* v1.2.9 — 📲 공유·파일 열기로 넘어온 파일 받기 (AppManager · PCAPdroid · 파일 앱) */
+    if (typeof window !== 'undefined') {
+      window.AITalkShared = pullSharedFiles;
+      setTimeout(function () { pullSharedFiles(); }, 700);
+      setTimeout(function () { pullSharedFiles(); }, 2200);
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) pullSharedFiles();
+      });
+    }
 
     // 시작 시 조용히 새 버전을 확인합니다. 실패(오프라인)하면 아무 것도 하지 않습니다.
     setTimeout(function () { checkForUpdates(false); }, 1500);
@@ -7072,7 +7978,45 @@
         memStore = {};
         bannerDismissed = {};
         try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.removeItem(LS_REMINDERS); } catch (e) { }
-      }
+      },
+
+      /* v1.2.9 — 💬 카톡 단톡방 · ⚡ 원스톱 · 🔍 APK 자체 역설계 · 📲 공유 브리지 */
+      TOOL_APPS: TOOL_APPS,
+      APK_MAX_BYTES: APK_MAX_BYTES,
+      talkMode: talkMode,
+      talkSend: talkSend,
+      talkIntroHTML: talkIntroHTML,
+      replyQuoteText: replyQuoteText,
+      talkPlaceNotes: talkPlaceNotes,
+      applyChatStyle: applyChatStyle,
+      setChatStyle: setChatStyle,
+      oneStopPlan: oneStopPlan,
+      startOneShot: startOneShot,
+      switchStateText: switchStateText,
+      paintSwitchStates: paintSwitchStates,
+      openToolApp: openToolApp,
+      isToolInstalled: isToolInstalled,
+      readFileAsArrayBuffer: readFileAsArrayBuffer,
+      base64ToBytes: base64ToBytes,
+      latin1: latin1,
+      zipEntries: zipEntries,
+      zipRead: zipRead,
+      inflateRaw: inflateRaw,
+      axmlStrings: axmlStrings,
+      collectAsciiStrings: collectAsciiStrings,
+      apkSignals: apkSignals,
+      guessPackage: guessPackage,
+      apkSummaryLine: apkSummaryLine,
+      apkReportText: apkReportText,
+      apkSizeText: apkSizeText,
+      analyzeApk: analyzeApk,
+      sanitizeApkInfo: sanitizeApkInfo,
+      renderApkReport: renderApkReport,
+      parsePcapSummary: parsePcapSummary,
+      pcapReportText: pcapReportText,
+      receiveSharedFile: receiveSharedFile,
+      pullSharedFiles: pullSharedFiles,
+      __setChatStyle: function (s) { S.chatStyle = s === 'card' ? 'card' : 'bubble'; }
     };
   }
 })();

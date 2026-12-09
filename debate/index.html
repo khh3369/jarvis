@@ -16,7 +16,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.2.8">
+<link rel="stylesheet" href="app.css?v=1.2.9">
 </head>
 <body>
 
@@ -50,7 +50,7 @@
       </div>
     </div>
     <div class="appbar-actions">
-      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.8)">v1.2.8</button>
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.9)">v1.2.9</button>
       <button class="icon-btn fs-btn" id="btn-font" type="button" aria-label="글자 크기: 보통 16px" title="글자 크기 바꾸기"><span aria-hidden="true">가</span></button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
@@ -87,6 +87,38 @@
         <p class="hero-kicker"><span class="live-dot"></span> MULTI-AI COUNCIL · 🏢 계열사 구조</p>
         <h2>여러 계열사의 AI가 각자 답하고, <em>하나로 합칩니다.</em></h2>
         <p class="hero-desc">1단계 독립 제안 → 2단계 상호 비평 → 3단계 통합. 상위 대표 AI가 산하 자회사 AI를 지휘·취합하고, <b>신규 AI</b>는 OpenRouter에서 자동으로 찾아 초대합니다.</p>
+      </section>
+
+      <!-- ⚡ v1.2.9 — 오픈클로식 원스톱 자동 실행 -->
+      <section class="card oneshot-card">
+        <header class="card-head">
+          <span class="card-ico oneshot" aria-hidden="true">⚡</span>
+          <h3>한 번에 끝까지 자동 실행</h3>
+          <span class="pill ok">원스톱</span>
+        </header>
+        <p class="pane-desc">명령 한 줄만 적고 누르면 <b>병렬 제안 → 병렬 비평 → 통합 결론 → 코드 설계·전원 검증·완성 → 실행 미리보기</b>까지 손 대지 않고 끝까지 달립니다.</p>
+        <div class="oneshot-row">
+          <label class="sr-only" for="cmd-input">한 번에 실행할 명령</label>
+          <textarea id="cmd-input" rows="2" maxlength="300" enterkeyhint="send" inputmode="text"
+            autocomplete="off" autocapitalize="off" spellcheck="false"
+            placeholder="예: 가족 캠핑 준비 체크리스트 앱 만들어줘"></textarea>
+          <button type="button" class="btn run-btn" id="btn-oneshot"><span class="run-ico" aria-hidden="true">⚡</span> 한 번에 끝까지</button>
+        </div>
+        <div class="chips oneshot-chips" id="cmd-chips">
+          <button type="button" class="chip" data-cmd="가족 캠핑 준비 체크리스트 앱 만들어줘">🏕️ 캠핑 체크리스트 앱</button>
+          <button type="button" class="chip" data-cmd="이번 달 카드값 줄이는 4주 계획 짜줘">💳 카드값 줄이기</button>
+          <button type="button" class="chip" data-cmd="우리 팀 주간회의를 30분으로 줄이는 방법">⏱️ 회의 줄이기</button>
+        </div>
+        <label class="toggle-row" for="onestop">
+          <span class="toggle-text">
+            <b>⚡ 원스톱 자동 실행</b>
+            <span>결론 뒤 코드 완성 · 실행 미리보기까지 자동</span>
+          </span>
+          <span class="sw-wrap">
+            <span class="switch big status"><input type="checkbox" id="onestop" aria-label="원스톱 자동 실행"><i></i></span>
+            <em class="sw-state" aria-hidden="true">OFF</em>
+          </span>
+        </label>
       </section>
 
       <div class="mode-switch" id="debate-mode-seg" role="group" aria-label="토론 모드">
@@ -143,9 +175,21 @@
             </button>
             <span class="attach-hint">.html · .js · .json · .txt · .xml · .md 등 여러 개</span>
             <input type="file" id="rev-files" multiple hidden
-              accept=".html,.htm,.js,.mjs,.cjs,.json,.txt,.md,.markdown,.xml,.css,.csv,.log,.kt,.java,.py,.ts,.yml,.yaml,.gradle,.properties">
+              accept=".html,.htm,.js,.mjs,.cjs,.json,.txt,.md,.markdown,.xml,.css,.csv,.log,.kt,.java,.py,.ts,.yml,.yaml,.gradle,.properties,.apk,.pcap,.pcapng">
+          </div>
+
+          <!-- 📦 v1.2.9 — APK를 넣으면 기기 안에서 바로 자체 역설계 -->
+          <div class="file-attach apk-attach">
+            <button type="button" class="attach-btn apk" id="btn-rev-apk">📦 APK 파일 자동 역설계</button>
+            <span class="attach-hint">.apk · 권한·매니페스트·dex·통신 단서 자동 추출</span>
+            <input type="file" id="rev-apk-file" hidden accept=".apk,application/vnd.android.package-archive,.pcap,.pcapng">
           </div>
           <div class="file-list" id="rev-file-list"></div>
+          <div id="apk-report" hidden></div>
+          <div class="tool-open-row">
+            <button type="button" class="tiny-btn" id="btn-rev-open-appmanager">📱 AppManager 열기</button>
+            <button type="button" class="tiny-btn" id="btn-rev-open-pcapdroid">📡 PCAPdroid 열기</button>
+          </div>
 
           <div class="gh-load">
             <label class="field">
@@ -219,9 +263,9 @@
             <b>⚙️ 결론 후 코드 완성 자동 이어가기</b>
             <span>Claude·OpenClaw 초안 → 전원 검증 → 완성</span>
           </span>
-          <span class="switch big">
-            <input type="checkbox" id="auto-code" aria-label="결론 후 코드 완성 자동 이어가기">
-            <i></i>
+          <span class="sw-wrap">
+            <span class="switch big status"><input type="checkbox" id="auto-code" aria-label="결론 후 코드 완성 자동 이어가기"><i></i></span>
+            <em class="sw-state" aria-hidden="true">OFF</em>
           </span>
         </label>
       </section>
@@ -433,8 +477,37 @@
         </div>
 
         <div class="tool-tip">
-          💡 AppManager나 JADX에서 뽑은 코드 · 매니페스트 텍스트를 <b>💬 토론 → 역설계 · 벤치마킹 · 오마주</b>에 붙여넣거나 파일로 첨부하면 AI들이 바로 분석해 줍니다.
+          💡 AppManager나 JADX에서 뽑은 코드 · 매니페스트 텍스트를 <b>💬 토론 → 역설계 · 벤치마킹 · 오마주</b>에 붙여넣거나 파일로 첨부하면 AI들이 바로 분석해 줍니다. <b>📦 APK 파일</b>을 넣으면 권한·액티비티·dex·통신 주소를 기기 안에서 자동으로 뽑아 붙입니다.
         </div>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
+          <span class="card-ico" aria-hidden="true">🔍</span>
+          <h3>역설계 프로그램 바로 열기</h3>
+          <span class="pill ok">앱 연동</span>
+        </header>
+        <p class="pane-desc">폰에 설치한 <b>AppManager</b>와 <b>PCAPdroid</b>를 여기서 바로 엽니다. AI TALK 앱(APK)에서만 열리고, 웹에서는 안내만 나옵니다.</p>
+        <div class="tool-open-row">
+          <button type="button" class="btn ghost sm" id="btn-open-appmanager">📱 AppManager 열기</button>
+          <button type="button" class="btn ghost sm" id="btn-open-pcapdroid">📡 PCAPdroid 열기</button>
+        </div>
+        <div class="file-attach apk-attach">
+          <button type="button" class="attach-btn apk" id="btn-apk-analyze">📦 APK 넣고 자동 역설계</button>
+          <span class="attach-hint">기기 안에서만 분석 · 40MB 이하</span>
+          <input type="file" id="apk-file" hidden accept=".apk,application/vnd.android.package-archive">
+        </div>
+        <p class="hint">공유로도 됩니다 — AppManager·PCAPdroid·파일 앱에서 파일을 길게 눌러 <b>공유 → AI TALK</b> 하면 역설계 모드에 자동으로 붙습니다.</p>
+        <label class="toggle-row" for="auto-tool">
+          <span class="toggle-text">
+            <b>🔍 역설계 도구 자동 열기</b>
+            <span>APK를 분석하면 AppManager를 이어서 엽니다</span>
+          </span>
+          <span class="sw-wrap">
+            <span class="switch big status"><input type="checkbox" id="auto-tool" aria-label="역설계 도구 자동 열기"><i></i></span>
+            <em class="sw-state" aria-hidden="true">OFF</em>
+          </span>
+        </label>
       </section>
 
       <section class="card">
@@ -457,7 +530,7 @@
           <h3>앱 버전 · 업데이트</h3>
         </header>
         <div class="version-line">
-          <b>AI TALK <span class="ver-mono">v1.2.8</span></b>
+          <b>AI TALK <span class="ver-mono">v1.2.9</span></b>
           <span id="ver-channel">웹앱</span>
         </div>
         <div class="tool-actions">
@@ -518,6 +591,19 @@
 
     <div class="demo-banner" id="demo-banner" hidden>
       <span>🧪</span> 데모 모드 — 실제 AI가 아닌 예시 응답으로 진행됩니다
+    </div>
+
+    <!-- 💬 v1.2.9 — 카톡 스타일 단톡방 / 📋 카드형 전환 -->
+    <div class="talk-topbar" id="talk-topbar">
+      <div class="talk-seg" id="talk-seg" role="group" aria-label="보기 방식">
+        <button type="button" class="talk-btn on" data-talk="bubble" aria-pressed="true">💬 대화형</button>
+        <button type="button" class="talk-btn" data-talk="card" aria-pressed="false">📋 카드형</button>
+      </div>
+      <span class="talk-note" id="talk-note">AI들이 단톡방처럼 차례로 말해요</span>
+    </div>
+    <div class="talk-wrap" id="talk-wrap" hidden>
+      <div class="talk-dayline"><span>AI TALK 단톡방</span></div>
+      <div class="talk-thread" id="talk-thread"><div id="talk-intro"></div></div>
     </div>
 
     <section class="opinion-card" id="opinion-card">
@@ -813,7 +899,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.2.8"></script>
-<script src="app.js?v=1.2.8"></script>
+<script src="demo.js?v=1.2.9"></script>
+<script src="app.js?v=1.2.9"></script>
 </body>
 </html>

@@ -30,6 +30,8 @@
   --warn-soft: #fdf1df;
   --danger: #df3b3b;
   --danger-soft: #fdeaea;
+  --talk-mine: #fee500;
+  --talk-mine-line: #e6cf00;
   --shadow-sm: 0 1px 2px rgba(18, 23, 48, .05), 0 2px 8px rgba(18, 23, 48, .04);
   --shadow: 0 2px 6px rgba(18, 23, 48, .05), 0 12px 32px rgba(18, 23, 48, .07);
   --shadow-lg: 0 20px 60px rgba(14, 18, 40, .18);
@@ -3057,3 +3059,260 @@ body { font-size: 15.5px; line-height: 1.62; }
   .chat-msg .cm-bubble { max-width: 96%; }
   .mem-acts .tiny-btn { font-size: 11px; }
 }
+
+/* =========================================================
+   v1.2.9 — 🔴🟢 켜짐/꺼짐이 한눈에 보이는 스위치
+   켜짐 = 초록(ON) · 꺼짐 = 빨강(OFF)
+   ========================================================= */
+.sw-wrap {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.sw-wrap .sw-state {
+  font-size: 9px; font-weight: 900; letter-spacing: .06em;
+  line-height: 1; padding: 2px 6px; border-radius: 999px;
+  color: #fff; background: #dc2626;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .14);
+}
+.sw-wrap .sw-state:empty { display: none; }
+.switch.status i { background: #dc2626; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .10); }
+.switch.status input:checked + i { background: #16a34a; }
+.switch.status.on .sw-state { background: #16a34a; }
+.switch.status.off .sw-state { background: #dc2626; }
+.switch.status input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* =========================================================
+   v1.2.9 — ⚡ 원스톱 자동 실행 카드
+   ========================================================= */
+.oneshot-card {
+  border: 1px solid color-mix(in srgb, #16a34a 38%, var(--line));
+  background: linear-gradient(150deg, color-mix(in srgb, var(--ok-soft) 70%, var(--surface)), var(--surface) 72%);
+}
+.card-ico.oneshot { background: var(--ok-soft); color: var(--ok); }
+.oneshot-row { display: flex; gap: 8px; align-items: stretch; margin-top: 2px; }
+#cmd-input {
+  flex: 1; min-width: 0; resize: none;
+  border: 1px solid var(--line-2); border-radius: 12px;
+  background: var(--surface); color: var(--text);
+  font: inherit; font-size: 13px; line-height: 1.55;
+  padding: 10px 12px; letter-spacing: -.01em;
+  -webkit-appearance: none; -webkit-user-select: text; user-select: text;
+}
+#cmd-input::placeholder { color: var(--faint); }
+#cmd-input:focus { outline: 2px solid var(--accent-soft-2); border-color: var(--accent); }
+#cmd-input.shake { animation: shake .4s; border-color: var(--danger); }
+#btn-oneshot {
+  flex: none; align-self: stretch; padding: 0 13px; border-radius: 12px;
+  font-size: 12.5px; font-weight: 850; white-space: normal; line-height: 1.3;
+  background: linear-gradient(155deg, #22c55e, #16a34a);
+  border: 1px solid #15803d; color: #fff;
+  box-shadow: 0 6px 16px color-mix(in srgb, #16a34a 28%, transparent);
+}
+#btn-oneshot:active { transform: translateY(1px); }
+.oneshot-chips { margin-top: 8px; }
+@media (max-width: 420px) {
+  .oneshot-row { flex-direction: column; }
+  #btn-oneshot { padding: 11px 12px; }
+}
+
+/* =========================================================
+   v1.2.9 — 💬 카카오톡 스타일 단톡방 보기
+   ========================================================= */
+.talk-topbar { display: flex; align-items: center; gap: 8px; margin: 10px 2px 8px; flex-wrap: wrap; }
+.talk-seg {
+  display: inline-flex; gap: 2px; padding: 3px;
+  background: var(--surface-3); border: 1px solid var(--line); border-radius: 999px;
+}
+.talk-btn {
+  border: 0; background: transparent; color: var(--muted);
+  font: inherit; font-size: 11.5px; font-weight: 800;
+  padding: 6px 12px; border-radius: 999px;
+}
+.talk-btn.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.talk-note { margin-left: auto; font-size: 10px; color: var(--faint); text-align: right; line-height: 1.35; }
+.talk-wrap[hidden] { display: none; }
+.talk-dayline { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.talk-dayline::before, .talk-dayline::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.talk-dayline span {
+  font-size: 10px; font-weight: 800; color: var(--faint);
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 999px; padding: 4px 10px;
+}
+.talk-thread { display: flex; flex-direction: column; gap: 14px; }
+#talk-intro { display: flex; flex-direction: column; gap: 4px; }
+#talk-intro:empty { display: none; }
+.talk-sys {
+  align-self: center; text-align: center;
+  font-size: 10.5px; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 999px; padding: 4px 10px;
+}
+.talk-sys.muted { background: transparent; border-color: transparent; color: var(--faint); font-size: 10px; }
+
+/* 단계 머리는 단톡방의 가운데 구분선으로 */
+#view-debate.talk-on .stage-section { margin: 0; padding: 0; border: 0; background: none; }
+#view-debate.talk-on .stage-section + .stage-section { margin-top: 0; }
+#view-debate.talk-on .stage-head { justify-content: center; margin: 6px 0 0; gap: 6px; }
+#view-debate.talk-on .stage-head .stage-num,
+#view-debate.talk-on .stage-head .stage-title p,
+#view-debate.talk-on .stage-head .stage-toggle,
+#view-debate.talk-on .stage-head .code-status,
+#view-debate.talk-on .stage-head .code-refresh-btn { display: none; }
+#view-debate.talk-on .stage-head .stage-title { flex: 0 0 auto; }
+#view-debate.talk-on .stage-head .stage-title h4 {
+  display: inline-block;
+  font-size: 10.5px; font-weight: 800; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 999px; padding: 4px 12px; letter-spacing: .01em;
+}
+#view-debate.talk-on #stage-chat .stage-head { justify-content: center; }
+#view-debate.talk-on #stage-chat #btn-chat-memory { margin-left: 4px; }
+
+/* 1단계 · 내 말풍선은 왼쪽 */
+#view-debate.talk-on .proposal-list { gap: 14px; }
+#view-debate.talk-on .proposal {
+  max-width: 92%;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-radius: 4px 16px 16px 16px;
+  background: var(--surface);
+  padding: 9px 12px 8px;
+  box-shadow: var(--shadow-sm);
+}
+#view-debate.talk-on .proposal .prop-head { gap: 7px; }
+#view-debate.talk-on .proposal .prop-label { display: none; }
+#view-debate.talk-on .proposal .prop-title {
+  margin-top: 3px; font-size: 12px; font-weight: 800;
+  color: var(--accent-ink);
+}
+#view-debate.talk-on .proposal .speech-body { margin-top: 4px; }
+#view-debate.talk-on .proposal .prop-status { margin-top: 5px; text-align: right; }
+#view-debate.talk-on .proposal .prop-brief { display: none; }
+#view-debate.talk-on .speech-avatar {
+  width: 34px; height: 34px; border-radius: 12px; font-size: 17px;
+  background: color-mix(in srgb, var(--rc) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--rc) 26%, var(--line));
+}
+#view-debate.talk-on .speech-name { font-size: 12.5px; }
+#view-debate.talk-on .speech-sub { display: none; }
+
+/* 2단계 · 답장 인용 박스가 달린 말풍선 */
+#view-debate.talk-on .critique-list { gap: 14px; }
+#view-debate.talk-on .crit {
+  max-width: 92%;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  border-radius: 4px 16px 16px 16px;
+  padding: 9px 12px 8px;
+  margin: 0;
+}
+#view-debate.talk-on .crit .rec-badge { font-size: 9px; }
+#view-debate.talk-on .crit .crit-blocks { margin-top: 6px; }
+#view-debate.talk-on .crit-status { text-align: right; }
+.reply-quote {
+  margin-top: 6px;
+  font-size: 10.5px; font-weight: 750; color: var(--text-2);
+  background: var(--surface-2);
+  border-left: 3px solid color-mix(in srgb, var(--rc, var(--accent)) 70%, var(--line));
+  border-radius: 7px;
+  padding: 5px 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.reply-quote[hidden] { display: none; }
+#view-debate.talk-on .round-divider { margin: 4px 0 -2px; }
+
+/* 3단계 · 통합 요약 카드는 방 안에 딱 */
+#view-debate.talk-on .result-card { border-radius: 18px; box-shadow: var(--shadow); }
+#view-debate.talk-on .result-card .result-head h3 { font-size: 15px; }
+#view-debate.talk-on .result-card .run-cta.top { margin-top: 2px; }
+
+/* 내 말풍선 = 오른쪽 노란색 */
+#view-debate.talk-on .note-timeline {
+  margin: 0; gap: 10px; align-items: flex-end;
+}
+#view-debate.talk-on .note-tl-head { align-self: stretch; }
+#view-debate.talk-on .note-tl-head b { font-size: 10.5px; }
+#view-debate.talk-on .note-card {
+  align-self: flex-end;
+  max-width: 86%;
+  background: var(--talk-mine);
+  border: 1px solid var(--talk-mine-line);
+  border-radius: 16px 4px 16px 16px;
+  color: #1f1b00;
+  box-shadow: var(--shadow-sm);
+}
+#view-debate.talk-on .note-card .note-head { color: #6d5a00; }
+#view-debate.talk-on .note-card .note-when { color: #7d6c1e; }
+#view-debate.talk-on .note-card p { color: #1f1b00; }
+#view-debate.talk-on .chat-msg.user .cm-bubble {
+  background: var(--talk-mine); color: #1f1b00;
+  border-color: var(--talk-mine-line);
+}
+#view-debate.talk-on .chat-msg.user .cm-bubble a { color: #3a3000; }
+#view-debate.talk-on .chat-msg.user .cm-bubble code { background: rgba(0, 0, 0, .08); color: #1f1b00; border-color: transparent; }
+#view-debate.talk-on .chat-msg.user .cm-time { color: var(--faint); }
+
+/* 단톡방 입력창 */
+#view-debate.talk-on #stage-chat .chat-input-row,
+#view-debate.talk-on #stage-chat .chat-hint { display: none; }
+#view-debate.talk-on #opinion-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 10px;
+  margin: 4px 0 2px;
+  box-shadow: var(--shadow-sm);
+}
+#view-debate.talk-on .opinion-head { margin-bottom: 6px; }
+#view-debate.talk-on .opinion-head span { display: none; }
+#view-debate.talk-on .opinion-refresh-hint { display: none; }
+#view-debate.talk-on #opinion-input { border-radius: 14px; background: var(--surface-2); }
+#view-debate.talk-on #btn-opinion {
+  background: var(--talk-mine); color: #1f1b00; border: 1px solid var(--talk-mine-line);
+  font-weight: 850;
+}
+#view-debate.talk-on #btn-opinion[disabled] { opacity: .55; }
+#view-debate.talk-on .chat-quick { margin-bottom: 2px; }
+
+/* 카드형에서는 말풍선 전용 요소를 숨깁니다 */
+#view-debate:not(.talk-on) .talk-topbar { display: flex; }
+#view-debate:not(.talk-on) .reply-quote { display: none; }
+
+/* =========================================================
+   v1.2.9 — 📦 APK 자동 역설계 · 🔍 도구 열기
+   ========================================================= */
+.tool-open-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.attach-btn.apk { border-style: solid; border-color: color-mix(in srgb, var(--accent) 42%, var(--line)); }
+.file-item.apk { border-color: color-mix(in srgb, var(--accent) 38%, var(--line)); }
+.file-ext.apk { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-soft-2); }
+.apk-card {
+  margin-top: 10px;
+  border: 1px solid var(--accent-soft-2);
+  border-radius: 14px;
+  background: var(--surface-2);
+  padding: 11px 12px;
+}
+.apk-head { display: flex; align-items: center; gap: 9px; }
+.apk-ico { font-size: 20px; line-height: 1; }
+.apk-head b { display: block; font-size: 12.5px; font-weight: 800; }
+.apk-head > div > span { font-size: 10.5px; color: var(--muted); }
+.apk-ok {
+  margin-left: auto; font-size: 9.5px; font-weight: 850;
+  color: var(--ok); background: var(--ok-soft);
+  border-radius: 999px; padding: 3px 8px; white-space: nowrap;
+}
+.apk-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.apk-chip {
+  font-size: 9.5px; font-weight: 700; color: var(--text-2);
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 999px; padding: 3px 7px;
+}
+.apk-chip.more { color: var(--accent-ink); border-color: var(--accent-soft-2); }
+.apk-line { margin: 7px 0 0; font-size: 11px; color: var(--text-2); line-height: 1.5; word-break: break-all; }
+.apk-line b { color: var(--accent-ink); margin-right: 4px; }
+.apk-note { margin: 8px 0 0; font-size: 10px; color: var(--faint); line-height: 1.45; }
