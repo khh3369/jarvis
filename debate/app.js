@@ -5471,10 +5471,11 @@
   }
 
   function simFixCardHTML(fix) {
+    const note = String((fix && fix.text) || '').replace(/```html[\s\S]*?```/gi, '').trim();
     return '<article class="sim-fix">' +
       '<header><span class="sim-fico">🔧</span><div><b>원인 재분석 · 수정</b>' +
         '<span>' + esc(fix.via || '') + ' · ' + (fix.after || 1) + '차 문제 반영</span></div></header>' +
-      '<div class="sim-fix-body">' + mdToHtml(fix.text || '') + '</div>' +
+      '<div class="sim-fix-body">' + mdToHtml(note || '고친 전체 코드를 아래 완성 코드에 반영했습니다.') + '</div>' +
     '</article>';
   }
 
@@ -5560,6 +5561,10 @@
             : '→ 아직 문제 ' + (report.errors || []).length + '건'), report.pass ? '✅' : '⚠️');
         }
       },
+      onFix: function (fixed, n, report) {
+        c.sim.events.push({ kind: 'fix', fix: { after: n, text: String(fixed.text || ''), via: String(fixed.via || '') } });
+        paint();
+      },
       fix: async function (report, h, n) {
         setCodeBadge('🔧 원인 재분석 · 수정 중');
         pushSimChat('원인 재분석 및 수정 — ' + (report.errors || []).length + '건을 고쳐 다시 돌립니다', '🔧');
@@ -5616,11 +5621,14 @@
       const lastFix = out.fixes.length ? out.fixes[out.fixes.length - 1] : null;
       if (lastFix && lastFix.text) {
         const note = String(lastFix.text).replace(/```html[\s\S]*?```/gi, '').trim();
-        c.final.text = String(c.final.text || '') + '\n\n' + note;
+        if (note && String(c.final.text || '').indexOf(note.slice(0, 40)) === -1) {
+          c.final.text = String(c.final.text || '') + '\n\n' + note;
+        }
       }
       c.final.via = String(c.final.via || '') + (out.fixes.length ? ' · 시뮬 수정 반영' : ' · 시뮬 통과');
       c.sim.status = 'pass';
-      c.sim.summary = '✅ 통과 · 오류 0건 · ' + out.attempts + '차 · ' + simSummary((out.runs[out.runs.length - 1] || {}).report).replace(/^✅ 통과 · /, '');
+      c.sim.summary = '✅ 통과 · 오류 0건 · ' + out.attempts + '차 · ' +
+        simSummary((out.runs[out.runs.length - 1] || {}).report).replace(/^✅ 통과 · 오류 0건 · /, '');
       setCodeBadge('✅ 시뮬레이션 통과');
       pushSimChat('최종 완성 — ' + out.attempts + '차 시뮬레이션 통과 · 오류 0건', '✅');
       toast('✅ 시뮬레이션 통과 · 완성 앱이 준비됐습니다');
