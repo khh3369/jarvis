@@ -215,7 +215,7 @@ function baseDebate(extra) {
   /* 말풍선 흐름: 내 말풍선 → AI 답장이 같은 스레드(chat-thread)로 이어짐 */
   has(appJs, 'renderChatThread', '연속 대화 렌더러 유지');
   has(appJs, "if (talkMode() && !inModal && !editingNoteId) { talkSend(raw); return; }", '보내기 한 번으로 의견/대화');
-  has(appJs, "if (D.result && (D.status === 'done' || D.status === 'stopped')) {\n      sendChat(t);", '결론 뒤 같은 단톡방에서 대화');
+  has(appJs, "if (D.result && (D.status === 'done' || D.status === 'stopped')) {\n      sendChat(t, atts);", '결론 뒤 같은 단톡방에서 대화');
 
   console.log('\n[3] 📦 .apk 자체 역설계');
   /* ZIP 읽기 — stored + deflate */
@@ -344,6 +344,158 @@ function baseDebate(extra) {
   has(css, '.switch.status.off .sw-state { background: #dc2626; }', 'OFF 배지 빨강');
   has(appJs, "sw.classList.toggle('on', on)", '스위치 상태 클래스 토글');
   has(appJs, "badge.textContent = switchStateText(on)", '배지 글자 ON/OFF 갱신');
+
+  console.log('\n[9] 📎 대화방 사진·영상·파일 첨부');
+  eq(app.attachmentKind('가족사진.jpg', 'image/jpeg'), 'image', '사진 판별');
+  eq(app.attachmentKind('영상.mp4', ''), 'video', '동영상 판별');
+  eq(app.attachmentKind('보고서.pdf', ''), 'file', '일반 파일 판별');
+  eq(app.formatBytes(1536), '2KB', 'KB 표기');
+  eq(app.formatBytes(2 * 1024 * 1024), '2.0MB', 'MB 표기');
+  eq(app.fmtDur(75), '1:15', '재생시간 표기');
+  eq(app.fileIcon({ name: 'a.apk', kind: 'file' }), '📦', 'APK 아이콘');
+  eq(app.modelSupportsVision('gemini-2.5-flash'), true, 'Gemini는 비전 지원');
+  eq(app.modelSupportsVision('gpt-4o-mini'), true, 'GPT-4o는 비전 지원');
+  eq(app.modelSupportsVision('nvidia/nemotron-3-lightning:free'), false, '텍스트 전용 모델은 메타만');
+  eq(app.modelSupportsVision(''), false, '모델 없음');
+
+  const imgAtt = { id: 'a1', kind: 'image', name: '캠핑.jpg', mime: 'image/jpeg', ext: 'jpg', size: 2048, width: 1280, height: 720, note: '이 화면 참고', dataUrl: 'data:image/jpeg;base64,AAAA' };
+  const vidAtt = { id: 'a2', kind: 'video', name: '시연.mp4', mime: 'video/mp4', ext: 'mp4', size: 1048576, duration: 62, width: 1920, height: 1080, thumbDataUrl: 'data:image/jpeg;base64,BBBB', blobUrl: 'blob:test-video' };
+  const fileAtt = { id: 'a3', kind: 'file', name: 'notes.md', ext: 'md', size: 120, text: '# 메모\n체크리스트', summary: '2줄' };
+  const apkAtt = { id: 'a4', kind: 'file', name: 'app.apk', ext: 'apk', size: 1000, apk: { report: '[APK 자체 역설계] app.apk\n· 패키지: com.foo.bar', packageName: 'com.foo.bar' } };
+
+  const visionPack = app.attachmentsForPrompt([imgAtt, vidAtt], { vision: true });
+  ok(Array.isArray(visionPack.parts), '비전 모델 → content parts 배열');
+  ok(visionPack.parts.some(function (p) { return p.type === 'image_url' && p.image_url.url.indexOf('data:image/jpeg') === 0; }), '사진 base64를 image_url로 전달');
+  ok(visionPack.parts.some(function (p) { return p.type === 'image_url' && p.image_url.url.indexOf('data:image/jpeg') === 0 && p.image_url.url.length > 20; }), '동영상 첫 장면도 전달');
+  has(visionPack.parts[0].text, '캠핑.jpg', 'parts 텍스트에 파일명');
+  has(visionPack.parts[0].text, '이 화면 참고', 'parts 텍스트에 사용자 설명');
+  has(visionPack.parts[0].text, '1:02', 'parts 텍스트에 동영상 길이');
+
+  const textPack = app.attachmentsForPrompt([imgAtt, vidAtt, fileAtt, apkAtt], { vision: false });
+  eq(textPack.parts, null, '텍스트 모델 → 메타만');
+  has(textPack.text, '사진 캠핑.jpg', '텍스트: 사진 메타');
+  has(textPack.text, '동영상 시연.mp4', '텍스트: 동영상 메타');
+  has(textPack.text, 'notes.md', '텍스트: 파일 이름');
+  has(textPack.text, '체크리스트', '텍스트: 코드 본문');
+  has(textPack.text, 'com.foo.bar', 'APK는 자체 역설계 결과를 전달');
+
+  const imgHtml = app.attachmentsHTML([imgAtt]);
+  has(imgHtml, '<img', '사진 말풍선 썸네일');
+  has(imgHtml, '캠핑.jpg', '사진 말풍선 파일명');
+  const vidHtml = app.attachmentsHTML([vidAtt]);
+  has(vidHtml, '<video', '동영상 말풍선 재생 카드');
+  has(vidHtml, 'poster="data:image/jpeg', '동영상 첫 장면 poster');
+  has(vidHtml, '1:02', '동영상 길이');
+  has(vidHtml, '1920×1080', '동영상 해상도');
+  const fileHtml = app.attachmentsHTML([fileAtt]);
+  has(fileHtml, 'notes.md', '파일 카드 이름');
+  has(fileHtml, 'MD · 120B', '파일 카드 종류·크기');
+  has(app.attachmentsHTML([fileAtt]), '💻', '파일 카드 아이콘');
+
+  const dAtt = baseDebate();
+  dAtt.notes = [{ id: 'n1', ts: Date.now(), text: '이 사진대로 해줘', stage: 1, status: 'live', applied: false, attachments: [imgAtt] }];
+  app.__setDebate(dAtt);
+  const noteHtml = app.noteCardHTML(dAtt.notes[0], { interactive: true });
+  has(noteHtml, '<img', '내 말풍선(노트)에 사진 썸네일');
+  has(noteHtml, '📎 AI에게 전달됨', '내 말풍선에 전달됨 배지');
+  eq(app.attachmentsHTML([]), '', '첨부 없으면 빈 문자열');
+
+  const userMsg = { role: 'user', text: '이 사진 봐줘', ts: Date.now(), attachments: [imgAtt] };
+  const userBubble = app.chatMsgHTML(userMsg, 0);
+  has(userBubble, '<img', '후속 질문 말풍선에 사진');
+  has(userBubble, 'AI에게 전달됨', '후속 질문 말풍선에 전달됨 배지');
+  const aiAck = app.chatMsgHTML({ role: 'ai', text: '확인했어요', ts: Date.now(), name: 'ChatGPT', ack: { apk: false } }, 1);
+  has(aiAck, '📎 첨부 확인 후 답변', 'AI 답변에 첨부 확인 배지');
+  const aiApk = app.chatMsgHTML({ role: 'ai', text: '봤어요', ts: Date.now(), name: 'ChatGPT', ack: { apk: true } }, 2);
+  has(aiApk, '🔍 APK 역설계 반영', 'AI 답변에 APK 역설계 배지');
+
+  const clean = app.sanitizeAttachments([Object.assign({}, imgAtt, { blobUrl: 'blob:x' })]);
+  eq(clean.length, 1, '기록용 첨부 1개');
+  eq(clean[0].name, '캠핑.jpg', '기록용 첨부 이름 유지');
+  eq(clean[0].blobUrl, undefined, '기록에는 blob URL을 남기지 않음');
+
+  app.__setPendingAtt([imgAtt, vidAtt]);
+  eq(app.__getPendingAtt().length, 2, '대기 중인 첨부 2개');
+  eq(app.consumePendingAttachments().length, 2, '보내면 첨부를 꺼냄');
+  eq(app.__getPendingAtt().length, 0, '보낸 뒤 대기열 비움');
+
+  has(indexHtml, 'id="btn-talk-attach"', '입력창 + 버튼(내 의견/대화)');
+  has(indexHtml, 'id="btn-chat-attach"', '이어서 대화 + 버튼');
+  has(indexHtml, 'id="talk-files"', '사진·영상·파일 선택기');
+  has(indexHtml, 'id="chat-files"', '이어서 대화 파일 선택기');
+  has(indexHtml, 'id="attach-preview"', '전송 전 첨부 미리보기');
+  has(indexHtml, 'multiple accept="image/*,video/*,*/*"', '여러 개 · 사진/영상/전체 허용');
+  has(appJs, 'async function attachTalkFiles', '첨부 처리');
+  has(appJs, 'function probeVideo', '동영상 첫 장면·길이 추출');
+  has(appJs, 'function readImageAttachment', '사진 축소·썸네일');
+  has(appJs, '✅ 준비됨', '전송 전 준비됨 배지');
+  has(appJs, '역설계 분석 완료', 'APK 분석 완료 배지');
+  has(appJs, '총 \' + pendingAtt.length + \'개 파일이 AI에게 바로 전달됩니다', '전달 개수 안내');
+  has(css, '.att-badge', '전달됨 배지 스타일');
+  has(mainKt, 'onShowFileChooser', '안드로이드 WebView 파일 선택기');
+  has(mainKt, 'ValueCallback<Array<Uri>>', '파일 선택 콜백');
+  has(mainKt, 'MODE_OPEN_MULTIPLE', '여러 장 선택');
+
+  console.log('\n[10] 🔢 카톡식 안 읽은 참여자 숫자');
+  const dUnread = baseDebate();
+  app.__setDebate(dUnread);
+  app.unreadStart('topic', 4);
+  eq(dUnread.unread.topic.left, 4, '주제 말풍선 안 읽은 수 4');
+  const topicBubble = app.talkTopicBubbleHTML();
+  has(topicBubble, 'data-unread="topic"', '주제 말풍선에 숫자 자리');
+  has(topicBubble, '>4<', '처음엔 참여 AI 수 4');
+  app.unreadTick('topic');
+  eq(dUnread.unread.topic.left, 3, 'AI 하나 답하면 3');
+  app.unreadTick('topic');
+  app.unreadTick('topic');
+  eq(dUnread.unread.topic.left, 1, '하나 남으면 1');
+  app.unreadTick('topic');
+  eq(dUnread.unread.topic.left, 0, '전원 읽으면 0');
+  lacks(app.talkTopicBubbleHTML(), 'data-unread', '0이면 숫자가 사라짐');
+
+  dUnread.unread = {};
+  app.unreadStart('u1', 3);
+  app.unreadStart('u2', 5);
+  app.unreadTickLatest();
+  eq(dUnread.unread.u2.left, 4, '가장 최근 내 말풍선부터 줄어듦');
+  eq(dUnread.unread.u1.left, 3, '이전 말풍선은 그대로');
+  app.unreadDone('u2');
+  eq(dUnread.unread.u2.left, 0, 'AI 답변이 시작되면 바로 사라짐');
+  const bubbleU = app.chatMsgHTML({ role: 'user', text: '안녕', ts: Date.now(), unreadId: 'u1' }, 0);
+  has(bubbleU, 'class="unread"', '내 말풍선 시각 옆 노란 숫자');
+  has(css, '.unread {', '안 읽은 숫자 스타일');
+  has(css, '--talk-mine', '카톡 노란색');
+  has(appJs, 'unreadTickLatest();\n  }', '제안·비평이 끝날 때마다 숫자 감소');
+
+  console.log('\n[11] 📂 산하 에이전트 보고 · 🆕 자체 신설');
+  const parsedAgents = app.parseAgentReports('본문\n[받은 자료]\n기획: 목표를 한 문장으로 정리\n개발: 화면 2개로 자름\n- 서칭: 사례 3개 확인');
+  eq(parsedAgents.length, 3, '받은 자료 3건 파싱');
+  eq(parsedAgents[0].role, '기획', '부서 이름 유지');
+  has(parsedAgents[1].text, '화면 2개', '보고 내용 유지');
+  const newAg = app.parseNewAgents('[신설 에이전트: 보안검토 | 이유: 개인정보를 다룸 | 보고 자료: 권한 최소화 체크리스트]');
+  eq(newAg.length, 1, '신설 에이전트 1개 파싱');
+  eq(newAg[0].role, '보안검토', '신설 이름');
+  eq(newAg[0].fresh, true, '신설 표시');
+  has(newAg[0].reason, '개인정보', '신설 이유');
+  has(newAg[0].text, '권한 최소화', '신설 보고 자료');
+  const merged = app.mergeAgents([{ role: '기획', text: 'a' }], [{ role: '기획', text: 'b' }, newAg[0]]);
+  eq(merged.length, 2, '같은 부서는 합치고 신설은 추가');
+  eq(merged[0].text, 'b', '같은 부서는 최신 보고로 갱신');
+  const agentHtml = app.agentReportHTML(merged);
+  has(agentHtml, '📂 산하 에이전트 보고 자료 보기 (2건)', '접이식 보고 자료 버튼');
+  has(agentHtml, '🆕 자체 신설', '자체 신설 배지');
+  has(agentHtml, '이유: 개인정보를 다룸', '신설 이유 표시');
+  has(app.agentLineFor({ agents: merged }), '@보안검토', '이후 단계 프롬프트에 신설 에이전트 참여');
+  has(app.agentDeclarationRule(), '[신설 에이전트: 보안검토 | 이유:', '프롬프트에 신설 형식');
+  const demoAgents = DEMO.agentReports({ topic: '카드값 줄이기', kind: 'proposal' });
+  ok(demoAgents.length >= 3 && demoAgents[0].role === '기획', '데모 산하 보고 자료');
+  const demoNew = DEMO.newAgents({ topic: '개인정보를 다루는 결제 앱' });
+  ok(demoNew.length >= 1 && demoNew[0].fresh === true, '데모 자체 신설 에이전트');
+  ok(demoNew.some(function (a) { return a.role === '보안검토'; }), '주제에 맞는 신설(보안검토)');
+  has(appJs, 'p.agents = mergeAgents(p.agents || [], parseNewAgents(full))', '제안에서 신설 에이전트 반영');
+  has(appJs, 'ai.agents = mergeAgents(ai.agents || [], p.agents)', '이후 단계로 에이전트 이어짐');
+  has(appJs, 'agentLineFor(ai)', '비평·설계·검증 프롬프트에 연결');
+  has(indexHtml, 'id="talk-topic"', '주제 말풍선 자리');
 
   console.log('\n[7] 설정 기본값 · 저장');
   const st = app.__getSettings();

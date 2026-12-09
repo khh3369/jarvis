@@ -1133,6 +1133,45 @@
        v1.2.8 — 💬 결론 뒤 이어서 대화(연속 대화) 데모 답변
        질문의 결을 읽어, 앞선 토론의 주제·결론을 기억한 사람처럼 답합니다.
        ========================================================= */
+    /* =========================================================
+       v1.2.9+ — 📂 산하 에이전트 보고 자료 · 🆕 회의 중 자체 신설
+       ========================================================= */
+    agentReports: function (opts) {
+      const o = opts || {};
+      const topic = String(o.topic || '이 주제');
+      const kind = o.kind === 'critique' ? '비평' : '제안';
+      return [
+        { role: '기획', text: '「' + clipText(topic, 40) + '」의 목표를 한 문장으로 정리하고, 성공·실패 기준을 숫자로 맞췄어요.' },
+        { role: '개발', text: '4주 안에 끝나는 범위로 화면 2개·저장·목록까지 잘라 봤고, 버튼 높이는 44px로 잡았어요.' },
+        { role: '서칭', text: '비슷한 사례 3개와 무료 도구 한도를 확인해 비용이 새는 지점을 표시했어요.' },
+        { role: '오류탐지', text: '빈 입력·중복·연타·긴 제목에서 깨지는 경우를 미리 막아 두었어요. 이번 ' + kind + '에서도 같은 기준으로 다시 봤습니다.' }
+      ];
+    },
+
+    newAgents: function (opts) {
+      const topic = String((opts && opts.topic) || '');
+      const list = [];
+      if (/보안|개인정보|결제|금융|계좌|카드|비밀번호/.test(topic)) {
+        list.push({ role: '보안검토', fresh: true, reason: '개인정보·결제 정보를 다루는 주제라 권한과 저장 방식을 먼저 봐야 해요.', text: '권한 최소화·암호화 저장·화면 가리기 체크리스트를 만들어 왔어요.' });
+      }
+      if (/앱|화면|디자인|UI|UX|사용성|체크리스트/.test(topic)) {
+        list.push({ role: 'UX디자인', fresh: true, reason: '폰에서 바로 쓰는 화면이라 손이 덜 가는 동선이 중요해요.', text: '한 손 조작·44px 버튼·빈 화면 안내의 세 원칙으로 화면을 정리했어요.' });
+      }
+      if (/데이터|통계|분석|지표|매출/.test(topic)) {
+        list.push({ role: '데이터분석', fresh: true, reason: '숫자로 판단할 기준이 필요해 보여요.', text: '봐야 할 지표 3개와 주간 측정 주기를 정해 왔어요.' });
+      }
+      if (/마케팅|홍보|판매|광고|고객/.test(topic)) {
+        list.push({ role: '마케팅', fresh: true, reason: '만든 뒤 알리는 방법까지 같이 정해야 해요.', text: '첫 100명에게 닿는 채널 2개와 메시지 초안을 준비했어요.' });
+      }
+      if (/계약|법|약관|규제|세금|보험/.test(topic)) {
+        list.push({ role: '법률·약관', fresh: true, reason: '약관·규제 문구를 잘못 쓰면 나중에 문제가 돼요.', text: '필수 고지 문구와 피해야 할 표현을 정리해 왔어요.' });
+      }
+      if (!list.length) {
+        list.push({ role: '현장검증', fresh: true, reason: '실제로 써 보는 사람의 관점이 빠져 있었어요.', text: '가족에게 3일만 써 보게 하고 불편한 점을 적는 검증 계획을 가져왔어요.' });
+      }
+      return list.slice(0, 2);
+    },
+
     followup: function (opts) {
       const o = opts || {};
       const q = String(o.question || '').replace(/\s+/g, ' ').trim() || '이어서 이야기해 줄래?';

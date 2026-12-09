@@ -1209,6 +1209,144 @@
     talkNotePlaced = true;
   }
 
+  /* =========================================================
+     v1.2.9+ — 카톡식 안 읽은 참여자 숫자 (N → N-1 → 0이면 사라짐)
+     ========================================================= */
+  function unreadStart(id, total) {
+    if (!D) return;
+    D.unread = D.unread || {};
+    D.unread[id] = { total: Math.max(1, Number(total) || 1), left: Math.max(1, Number(total) || 1) };
+    paintUnread(id);
+  }
+
+  function unreadTick(id) {
+    if (!D || !D.unread || !D.unread[id]) return;
+    const u = D.unread[id];
+    if (u.left <= 0) return;
+    u.left -= 1;
+    paintUnread(id);
+  }
+
+  function unreadDone(id) {
+    if (!D || !D.unread || !D.unread[id]) return;
+    D.unread[id].left = 0;
+    paintUnread(id);
+  }
+
+  /* 가장 최근에 보낸 내 메시지의 안 읽은 수를 하나 줄입니다. */
+  function unreadTickLatest() {
+    if (!D || !D.unread) return;
+    const ids = Object.keys(D.unread).filter(function (k) { return D.unread[k].left > 0; });
+    if (!ids.length) return;
+    unreadTick(ids[ids.length - 1]);
+  }
+
+  function paintUnread(id) {
+    if (!hasDom()) return;
+    const u = (D && D.unread && D.unread[id]) || null;
+    const left = u ? u.left : 0;
+    const list = document.querySelectorAll('[data-unread="' + id + '"]');
+    for (let i = 0; i < list.length; i++) {
+      const el = list[i];
+      el.textContent = left > 0 ? String(left) : '';
+      el.hidden = left <= 0;
+      el.classList.toggle('empty', left <= 0);
+    }
+  }
+
+  function talkTopicBubbleHTML() {
+    if (!D) return '';
+    const u = D.unread && D.unread.topic;
+    return '<div class="chat-msg user talk-topic">' +
+      '<div class="cm-bubble"><b class="tt-topic">' + esc(D.topic) + '</b>' +
+        (D.mode === 'reverse' ? '<span class="tt-tag">🔍 역설계</span>' : '') +
+      '</div>' +
+      '<span class="cm-time">' + esc(fmtTime(D.createdAt)) +
+        (u && u.left > 0 ? '<span class="unread" data-unread="topic">' + u.left + '</span>' : '') +
+      '</span>' +
+    '</div>';
+  }
+
+  /* =========================================================
+     v1.2.9+ — 📂 산하 에이전트(부서·자회사)가 보고한 자료
+     ========================================================= */
+  const AGENT_ROLES = ['기획', '개발', '서칭', '오류탐지', '디자인', '법무', '재무', '데이터'];
+
+  function parseAgentReports(text) {
+    const src = String(text || '');
+    const out = [];
+    const re = /(?:^|\n)\s*(?:[-•*]\s*)?\[?\s*(기획|개발|서칭|검색|오류탐지|오류\s*탐지|디자인|법무|재무|데이터)\s*\]?\s*[:：]\s*(.+)/g;
+    let m;
+    while ((m = re.exec(src))) {
+      const t = m[2].replace(/\s+/g, ' ').trim();
+      if (t && out.length < 6) out.push({ role: m[1].replace(/\s+/g, ''), text: t.slice(0, 260) });
+    }
+    return out;
+  }
+
+  function agentReportHTML(list) {
+    const items = (list || []).filter(function (x) { return x && x.text; });
+    if (!items.length) return '';
+    return '<div class="agent-wrap">' +
+      '<button type="button" class="agent-toggle" data-agent-toggle="1">📂 산하 에이전트 보고 자료 보기 (' + items.length + '건)</button>' +
+      '<div class="agent-box" hidden>' + items.map(function (x) {
+        return '<div class="agent-item"><b>' + esc(x.role) + '</b>' +
+          (x.fresh ? '<span class="fresh-badge">🆕 자체 신설</span>' : '') +
+          (x.reason ? '<em class="agent-why">이유: ' + esc(x.reason) + '</em>' : '') +
+          '<span>' + esc(x.text) + '</span></div>';
+      }).join('') + '</div>' +
+    '</div>';
+  }
+
+  /* 대표 AI가 회의 중 스스로 신설한 에이전트 선언을 읽습니다.
+     예: [신설 에이전트: 보안검토 | 이유: 개인정보를 다룸 | 보고 자료: 권한 최소화 체크리스트] */
+  function parseNewAgents(text) {
+    const src = String(text || '');
+    const out = [];
+    const re = /\[?\s*신설\s*에이전트\s*[:：]\s*([^|\]\n]{2,30})\s*\|\s*이유\s*[:：]\s*([^|\]\n]{2,180})(?:\s*\|\s*보고\s*자료\s*[:：]\s*([^\]\n]{2,240}))?\s*\]?/g;
+    let m;
+    while ((m = re.exec(src))) {
+      if (out.length >= 2) break;
+      const role = m[1].trim();
+      if (!role) continue;
+      out.push({
+        role: role, fresh: true,
+        reason: m[2].trim().slice(0, 160),
+        text: (m[3] ? m[3].trim() : (role + ' 관점에서 회의에 필요한 점검을 마쳤어요.')).slice(0, 260)
+      });
+    }
+    return out;
+  }
+
+  function mergeAgents(base, added) {
+    const list = (base || []).slice();
+    (added || []).forEach(function (a) {
+      if (!a || !a.role) return;
+      const hit = list.find(function (x) { return x.role === a.role; });
+      if (hit) { hit.text = a.text || hit.text; hit.reason = a.reason || hit.reason; hit.fresh = hit.fresh || a.fresh; }
+      else list.push(a);
+    });
+    return list.slice(0, 8);
+  }
+
+  /* 각 AI의 산하 에이전트 목록 — 이후 비평·설계·검증 프롬프트에 이어집니다. */
+  function agentLineFor(ai) {
+    const list = (ai && ai.agents) || [];
+    if (!list.length) return '';
+    return '\n\n[당신의 산하 에이전트 — 이번 단계에서도 함께 검토합니다]\n' +
+      list.map(function (a) {
+        return '- @' + a.role + (a.fresh ? '(회의 중 신설)' : '') + ': ' + clip(String(a.text || '').replace(/\s+/g, ' '), 160) +
+          (a.reason ? ' / 신설 이유: ' + clip(a.reason, 100) : '');
+      }).join('\n');
+  }
+
+  function agentDeclarationRule(hasTeams) {
+    return '\n- 회의 중 주제에 꼭 필요하다고 판단되는 전문 에이전트(예: 보안검토·UX디자인·데이터분석·마케팅·법률/약관)가 기본 팀에 없으면, 답변 맨 끝에 아래 형식으로 1~2줄만 덧붙여 스스로 신설하세요.\n' +
+      '  [신설 에이전트: 보안검토 | 이유: 개인정보를 다룸 | 보고 자료: 권한 최소화 점검 결과]\n' +
+      '- 필요 없다고 판단되면 이 줄은 넣지 않습니다. 신설 선언은 답변 본문과 분리해 맨 끝에만 둡니다.' +
+      (hasTeams ? '' : '');
+  }
+
   function talkIntroHTML() {
     if (!D) return '';
     const names = (D.ais || []).map(function (a) { return a.name; });
@@ -2473,17 +2611,25 @@
   function userNotesBlock() {
     if (!D || !D.notes || !D.notes.length) return '';
     const list = D.notes.slice(-6).map(function (n, i) {
-      return (i + 1) + '. ' + clip(String(n.text || '').replace(/\s+/g, ' '), 300);
+      const att = (n.attachments || []).map(attachmentLine).filter(Boolean).join(' / ');
+      return (i + 1) + '. ' + clip(String(n.text || '').replace(/\s+/g, ' '), 300) +
+        (att ? '\n   · 첨부: ' + att : '');
     }).join('\n');
-    return '\n\n[사용자 의견 - 최우선 반영]\n' + list +
-      '\n※ 사용자가 직접 남긴 의견입니다. 다른 어떤 제안·평가보다 우선하며, 충돌하는 부분은 의견에 맞게 고칩니다.';
+    const atts = [];
+    D.notes.forEach(function (n) { (n.attachments || []).forEach(function (a) { atts.push(a); }); });
+    const attBlock = atts.length
+      ? '\n\n[사용자가 의견과 함께 올린 첨부 자료]\n' + attachmentPromptText(atts.slice(-6))
+      : '';
+    return '\n\n[사용자 의견 - 최우선 반영]\n' + list + attBlock +
+      '\n※ 사용자가 직접 남긴 의견과 첨부입니다. 다른 어떤 제안·평가보다 우선하며, 충돌하는 부분은 의견·첨부에 맞게 고칩니다.';
   }
 
   function proposalMessages(p) {
     if (D.mode === 'reverse') return reverseProposalMessages(p);
     const sys = withPersona(p.prompt, p) + '\n\n[지금 할 일]\n당신은 \'' + p.name + '\'입니다. 다른 AI의 제안을 보지 못한 상태에서 주제에 대한 독립 제안서를 작성하세요.\n\n' +
       '[형식]\n첫 줄: 제안명: (12자 이내)\n본문: 5~7문장. ①핵심 아이디어 ②실행 방식 ③기대 효과 ④주의할 점 순서로.\n\n' +
-      '[규칙]\n- 한국어로만, 친구에게 설명하듯 자연스러운 해요체로 씁니다.\n- 목록, 소제목, 이모지 없이 문단으로 씁니다.\n- 다른 참여자를 언급하지 않습니다.\n- 인사말 없이 바로 제안서를 씁니다.';
+      '[규칙]\n- 한국어로만, 친구에게 설명하듯 자연스러운 해요체로 씁니다.\n- 목록, 소제목, 이모지 없이 문단으로 씁니다.\n- 다른 참여자를 언급하지 않습니다.\n- 인사말 없이 바로 제안서를 씁니다.' +
+      agentDeclarationRule();
     const user = '[토론 주제]\n' + D.topic + '\n\n[내 역할]\n' + p.role + userNotesBlock() + '\n\n지금 독립 제안서를 작성하세요.';
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
   }
@@ -2522,7 +2668,8 @@
         ? '그 분석의 오마주 포인트를 내 앱에 어떻게 살릴지, 무엇을 버릴지 실제로 바꿀 수 있는 한 문장으로 씁니다.'
         : '그 안의 장점을 어떻게 더 키우고 허점·위험을 무엇으로 없앨지를 실제로 바꿀 수 있는 한 문장으로 씁니다(예: "주 1회 30분 회고를 넣어 실행 점검을 보완").') + '\n' +
       '- 추천은 반드시 ' + labels + ' 중 하나를 고르고, 왜 그런지와 함께 다른 안에서 합칠 장점을 씁니다.\n' +
-      '- 한국어, 전체 18문장 이내. 인사말 없이 바로.';
+      '- 한국어, 전체 18문장 이내. 인사말 없이 바로.' +
+      agentDeclarationRule() + agentLineFor(ai);
 
     const user = (reverse
       ? '[역설계 · 벤치마킹 브리프]\n' + reverseBriefBlock() + '\n\n[1단계 분석]\n' + list
@@ -2584,7 +2731,9 @@
     const skippedCrit = (allCrits.length > crits.length ? '\n(그 외 ' + (allCrits.length - crits.length) + '개 비평은 최신 순으로 생략)' : '');
 
     const proposalText = ok.map(function (p) {
-      return p.label + ' · ' + p.name + ' (' + p.role + ') — ' + p.title + '\n' + clip(p.text, 420);
+      const ag = (p.agents || []).map(function (a) { return a.role + (a.fresh ? '(신설)' : ''); }).join(', ');
+      return p.label + ' · ' + p.name + ' (' + p.role + ') — ' + p.title + '\n' + clip(p.text, 420) +
+        (ag ? '\n산하 보고: ' + ag : '');
     }).join('\n\n') + skipped;
 
     const critText = crits.map(function (c) {
@@ -2723,6 +2872,8 @@
       notes: [],
       votes: {},
       chat: [],
+      unread: {},
+      pendingAck: null,
       stage: 1,
       status: 'running',
       stopped: false,
@@ -2894,6 +3045,9 @@
     applyChatStyle();
     const intro = $('#talk-intro');
     if (intro) intro.innerHTML = talkIntroHTML();
+    const topicBox = $('#talk-topic');
+    if (topicBox) topicBox.innerHTML = talkTopicBubbleHTML();
+    unreadStart('topic', D.ais.length);
     paintSwitchStates();
   }
 
@@ -2978,11 +3132,13 @@
           '<div class="speech-name">' + esc(p.name) + (p.demo ? ' <span class="tag demo">데모</span>' : '') + '</div>' +
           '<div class="speech-sub"><span class="tag">' + esc(p.role) + '</span><span class="tag team" title="산하 기획·개발·서칭·오류탐지 팀">팀 4</span><span class="mdl">' + esc(model) + '</span></div>' +
         '</div>' +
+        '<span class="ack-badge" hidden></span>' +
         '<span class="fallback-badge"' + (p.fallbackModel ? ' title="' + esc(p.model || '') + ' → ' + esc(p.fallbackModel) + '"' : ' hidden') + '>' + (p.fallbackModel ? '우회: ' + esc(p.fallbackModel) : '') + '</span>' +
         '<button type="button" class="fold-btn" aria-label="접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5"/></svg></button>' +
       '</header>' +
       '<div class="prop-title"' + (p.title ? '' : ' hidden') + '>' + esc(p.title || '') + '</div>' +
       '<div class="speech-body">' + esc(p.text || '') + '</div>' +
+      '<div class="agent-slot"></div>' +
       '<div class="prop-brief">' + esc(excerpt(p.text || '', 90)) + '</div>' +
       '<div class="prop-status"></div>' +
     '</article>';
@@ -3098,8 +3254,29 @@
     titleEl.hidden = false;
     el.querySelector('.speech-body').textContent = p.text;
     el.querySelector('.prop-brief').textContent = excerpt(p.text, 90);
+
+    /* v1.2.9+ — 산하 에이전트 보고 자료 · 회의 중 자체 신설 */
+    p.agents = mergeAgents(p.agents || [], parseNewAgents(full));
+    if (D.demo && window.DEBATE_DEMO && window.DEBATE_DEMO.agentReports) {
+      p.agents = mergeAgents(p.agents, window.DEBATE_DEMO.agentReports({ topic: D.topic, speaker: p, kind: 'proposal' }));
+      if (window.DEBATE_DEMO.newAgents) p.agents = mergeAgents(p.agents, window.DEBATE_DEMO.newAgents({ topic: D.topic, speaker: p, kind: 'proposal' }));
+    }
+    const ai = D.ais[i];
+    if (ai) ai.agents = mergeAgents(ai.agents || [], p.agents);
+    const slot = el.querySelector('.agent-slot');
+    if (slot) slot.innerHTML = agentReportHTML(p.agents);
+
+    /* 📎 첨부 확인 배지 */
+    const ack = el.querySelector('.ack-badge');
+    if (ack && D.pendingAck) {
+      ack.hidden = false;
+      ack.textContent = D.pendingAck.apk ? '🔍 APK 역설계 반영' : '📎 첨부 확인 후 답변';
+      p.ack = { apk: !!D.pendingAck.apk };
+    }
+
     setCardStatus(el, p.text.length + '자');
     el.classList.add('done');
+    unreadTickLatest();
   }
 
   function splitProposalTitle(text) {
@@ -3134,10 +3311,12 @@
         '</div>' +
         '<span class="fallback-badge"' + (c.fallbackModel ? ' title="' + esc(c.model || '') + ' → ' + esc(c.fallbackModel) + '"' : ' hidden') + '>' + (c.fallbackModel ? '우회: ' + esc(c.fallbackModel) : '') + '</span>' +
         '<span class="rec-badge"' + (c.rec ? '' : ' hidden') + '>' + (c.rec ? '→ ' + esc(c.rec) + ' 추천' : '') + '</span>' +
+        '<span class="ack-badge" hidden></span>' +
         '<button type="button" class="fold-btn" aria-label="접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5"/></svg></button>' +
       '</header>' +
       '<div class="reply-quote" hidden></div>' +
       '<div class="speech-body">' + esc(c.text || '') + '</div>' +
+      '<div class="agent-slot"></div>' +
       '<div class="crit-blocks" hidden></div>' +
       '<div class="crit-summary" hidden></div>' +
       '<div class="crit-status"></div>' +
@@ -3321,8 +3500,27 @@
       quote.textContent = replyQuoteText(c);
     }
 
+    /* v1.2.9+ — 산하 에이전트 보고 자료 · 회의 중 자체 신설 */
+    c.agents = mergeAgents(c.agents || [], parseNewAgents(text));
+    if (D.demo && window.DEBATE_DEMO && window.DEBATE_DEMO.agentReports) {
+      c.agents = mergeAgents(c.agents, window.DEBATE_DEMO.agentReports({ topic: D.topic, speaker: c, kind: 'critique' }));
+      if (window.DEBATE_DEMO.newAgents) c.agents = mergeAgents(c.agents, window.DEBATE_DEMO.newAgents({ topic: D.topic, speaker: c, kind: 'critique' }));
+    }
+    const ai2 = D.ais.find(function (a) { return a.id === c.aiId; });
+    if (ai2) ai2.agents = mergeAgents(ai2.agents || [], c.agents);
+    const slot2 = el.querySelector('.agent-slot');
+    if (slot2) slot2.innerHTML = agentReportHTML(c.agents);
+
+    const ack2 = el.querySelector('.ack-badge');
+    if (ack2 && D.pendingAck) {
+      ack2.hidden = false;
+      ack2.textContent = D.pendingAck.apk ? '🔍 APK 역설계 반영' : '📎 첨부 확인 후 답변';
+      c.ack = { apk: !!D.pendingAck.apk };
+    }
+
     setCardStatus(el, c.text.length + '자');
     el.classList.add('done');
+    unreadTickLatest();
   }
 
   function parseRecommendation(text) {
@@ -4147,6 +4345,7 @@
   function noteCardHTML(n, opts) {
     const editable = !!(opts && opts.interactive);
     const id = esc(n.id || '');
+    const u = (D && D.unread && n.unreadId) ? D.unread[n.unreadId] : null;
     return '<article class="note-card' + (editable && editingNoteId === n.id ? ' editing' : '') + '" data-note="' + id + '">' +
       '<div class="note-head"><span aria-hidden="true">🙋</span><b>내 의견</b>' +
         '<span class="note-when">' + esc(noteStageLabel(n)) + (n.ts ? ' · ' + fmtTime(n.ts) : '') + '</span>' +
@@ -4159,6 +4358,9 @@
           : '') +
       '</div>' +
       '<p>' + esc(n.text) + '</p>' +
+      attachmentsHTML(n.attachments) +
+      ((n.attachments && n.attachments.length) ? '<span class="att-badge">📎 AI에게 전달됨</span>' : '') +
+      (u && u.left > 0 ? '<div class="note-foot"><span class="unread" data-unread="' + esc(n.unreadId) + '">' + u.left + '</span></div>' : '') +
     '</article>';
   }
 
@@ -4216,20 +4418,25 @@
     toast('의견을 지웠습니다 · 🔄 새로고침으로 다시 반영할 수 있어요');
   }
 
-  function addUserNote(text) {
+  function addUserNote(text, atts) {
     if (!D) { toast('토론을 먼저 시작해 주세요'); return null; }
     const t = String(text || '').trim();
-    if (!t) { toast('의견을 적어 주세요'); return null; }
+    const list = (atts || []).filter(Boolean);
+    if (!t && !list.length) { toast('의견을 적어 주세요'); return null; }
     const n = {
       id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       ts: Date.now(),
-      text: clip(t, 500),
+      text: clip(t || '(첨부만 보냈어요)', 500),
       stage: D.stage || 1,
       status: D.status === 'done' ? 'done' : 'live',
-      applied: false
+      applied: false,
+      attachments: sanitizeAttachments(list),
+      unreadId: 'u' + Date.now().toString(36)
     };
     D.notes.push(n);
     D.notesAppliedAt = 0;
+    if (list.length) D.pendingAck = { apk: list.some(function (a) { return a.ext === 'apk'; }) };
+    unreadStart(n.unreadId, D.ais.length);
     renderNoteTimeline();
     if (talkMode()) talkPlaceNotes();
     saveHistory();
@@ -4245,24 +4452,27 @@
      ========================================================= */
   function talkSend(text) {
     const t = String(text == null ? '' : text).trim();
-    if (!t) { focusOpinion(); return; }
+    if (!t && !pendingAtt.length) { focusOpinion(); return; }
     if (!D) { toast('먼저 토론을 시작해 주세요'); return; }
     if (D.chatBusy) { toast('앞선 답변을 마저 쓰고 있어요'); return; }
+    const atts = consumePendingAttachments();
     const el = $('#opinion-input');
     if (el) el.value = '';
     /* 결론이 나온 뒤에는 같은 단톡방에서 AI와 이어서 대화합니다. */
     if (D.result && (D.status === 'done' || D.status === 'stopped')) {
-      sendChat(t);
+      sendChat(t, atts);
       return;
     }
-    const n = addUserNote(t);
+    const n = addUserNote(t, atts);
     if (!n) return;
     if (D.status === 'synthesizing') {
       D.pendingRefine = true;
       toast('의견을 저장했습니다 · 결론이 나오는 즉시 반영해 다시 고칩니다');
       renderActions();
     } else {
-      toast('의견을 말풍선으로 남겼어요 · 남은 단계부터 최우선 반영됩니다');
+      toast(atts.length
+        ? '사진·파일 ' + atts.length + '개를 AI에게 바로 전달했어요'
+        : '의견을 말풍선으로 남겼어요 · 남은 단계부터 최우선 반영됩니다');
     }
     if (talkMode()) talkPlaceNotes();
   }
@@ -4299,7 +4509,7 @@
       return;
     }
 
-    const n = addUserNote(raw);
+    const n = addUserNote(raw, inModal ? [] : consumePendingAttachments());
     if (!n) { if (el) { try { el.focus(); } catch (e) { } } return; }
     if (el) el.value = '';
     if (inModal) closeOpinionModal();
@@ -4689,7 +4899,8 @@
       (which === 0
         ? '- 당신은 전체 구조와 문구의 일관성을 책임집니다.\n'
         : '- 당신은 실행 구조와 예외 처리를 책임집니다. 상태를 한 곳에 모으고, 빈 입력·중복·연타·긴 입력을 막습니다.\n') +
-      '- 설명은 짧게, 코드은 완전하게. 인사말 없이 바로.';
+      '- 설명은 짧게, 코드은 완전하게. 인사말 없이 바로.' +
+      agentDeclarationRule() + agentLineFor(ai);
     const user = '[3단계 최종 결론]\n' + clip(designBrief(), 9000) +
       (D.mode === 'reverse' ? '\n\n[벤치마킹 브리프]\n' + reverseBriefBlock() : '') +
       userNotesBlock() +
@@ -4708,7 +4919,8 @@
       '- 설계와 맞게 잘된 점 1~2가지 (누구 초안인지 이름을 부르며)\n' +
       '- 아쉬운 점: 설계에 있는데 빠진 것·오류 위험·UX 문제\n' +
       '- "여기만 이렇게 고치면 좋겠어요" 하는 보완 1~2개\n' +
-      '[규칙]\n- 8문장 이내. 한국어. 딱딱한 보고서 말투 대신 대화로.\n- 설계에 없는 기능을 "누락"이라고 하지 않습니다.\n- 코드에 없는 것을 있는 것처럼 말하지 않습니다.';
+      '[규칙]\n- 8문장 이내. 한국어. 딱딱한 보고서 말투 대신 대화로.\n- 설계에 없는 기능을 "누락"이라고 하지 않습니다.\n- 코드에 없는 것을 있는 것처럼 말하지 않습니다.' +
+      agentLineFor(ai);
     const user = '[3단계 합의 설계안]\n' + clip(designBrief(), 3000) +
       '\n\n[초안 A — ' + (d0.name || '설계자') + ']\n' + clip(String(d0.text || ''), 500) +
       '\n```html\n' + clip(String(d0.html || ''), 1400) + '\n```' +
@@ -5543,14 +5755,14 @@
       return {
         label: p.label, aiId: p.aiId, presetId: p.presetId, name: p.name, emoji: p.emoji,
         color: p.color, role: p.role, model: p.model, title: p.title, text: p.text, demo: p.demo,
-        fallbackModel: p.fallbackModel || ''
+        fallbackModel: p.fallbackModel || '', agents: (p.agents || []).slice(0, 8)
       };
     });
     const critiques = D.critiques.filter(function (c) { return c.text; }).map(function (c) {
       return {
         round: c.round, aiId: c.aiId, presetId: c.presetId, name: c.name, emoji: c.emoji,
         color: c.color, role: c.role, model: c.model, text: c.text, rec: c.rec, demo: c.demo,
-        fallbackModel: c.fallbackModel || ''
+        fallbackModel: c.fallbackModel || '', agents: (c.agents || []).slice(0, 8)
       };
     });
     return {
@@ -5578,17 +5790,25 @@
       proposals: proposals,
       critiques: critiques,
       notes: (D.notes || []).map(function (n) {
-        return { id: n.id, ts: n.ts, text: n.text, stage: n.stage, status: n.status, applied: !!n.applied };
+        return {
+          id: n.id, ts: n.ts, text: n.text, stage: n.stage, status: n.status, applied: !!n.applied,
+          attachments: sanitizeAttachments(n.attachments).map(function (a) {
+            return { id: a.id, kind: a.kind, name: a.name, mime: a.mime, ext: a.ext, size: a.size, width: a.width, height: a.height, duration: a.duration, summary: a.summary, text: clip(a.text, 300), thumbDataUrl: a.thumbDataUrl ? '' : '' };
+          })
+        };
       }),
       votes: D.votes,
       result: D.result ? D.result.raw : '',
       notesAppliedAt: D.notesAppliedAt || 0,
-      chat: (D.chat || []).filter(function (m) { return m && m.text; }).slice(-24).map(function (m) {
+      chat: (D.chat || []).filter(function (m) { return m && (m.text || (m.attachments && m.attachments.length)); }).slice(-24).map(function (m) {
         return {
           role: m.role === 'user' ? 'user' : 'ai',
           text: clip(m.text, 2000),
           ts: m.ts || Date.now(),
-          name: m.name || '', emoji: m.emoji || '', color: m.color || ''
+          name: m.name || '', emoji: m.emoji || '', color: m.color || '',
+          attachments: sanitizeAttachments(m.attachments).map(function (a) {
+            return { id: a.id, kind: a.kind, name: a.name, mime: a.mime, ext: a.ext, size: a.size, width: a.width, height: a.height, duration: a.duration, summary: a.summary, thumbDataUrl: '' };
+          })
         };
       }),
       judge: D.judge ? { name: D.judge.name, via: D.judge.via } : null
@@ -6186,26 +6406,380 @@
     return out.join('\n');
   }
 
-  function chatMessages(question, history) {
+  /* =========================================================
+     v1.2.9+ — 📎 대화방 사진·영상·파일 첨부
+     카톡처럼 + 버튼으로 넣고, 말풍선에 썸네일·파일 카드로 보입니다.
+     ========================================================= */
+  const ATT_MAX = 5;
+  const ATT_IMAGE_MAX = 12 * 1024 * 1024;
+  const ATT_VIDEO_MAX = 40 * 1024 * 1024;
+  const ATT_FILE_MAX = 40 * 1024 * 1024;
+  const ATT_TEXT_CHARS = 5000;
+
+  let pendingAtt = [];
+  let pendingAttSeq = 0;
+
+  function formatBytes(n) {
+    const v = Number(n) || 0;
+    if (v >= 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + 'MB';
+    if (v >= 1024) return Math.round(v / 1024) + 'KB';
+    return v + 'B';
+  }
+
+  function fmtDur(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function attachmentKind(name, mime) {
+    const m = String(mime || '').toLowerCase();
+    const ext = extOf(name);
+    if (m.indexOf('image/') === 0 || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif', 'bmp'].indexOf(ext) !== -1) return 'image';
+    if (m.indexOf('video/') === 0 || ['mp4', 'mov', 'webm', 'mkv', 'avi', '3gp', 'm4v'].indexOf(ext) !== -1) return 'video';
+    return 'file';
+  }
+
+  function fileIcon(a) {
+    const ext = extOf((a && a.name) || '');
+    if (a && a.kind === 'image') return '🖼️';
+    if (a && a.kind === 'video') return '🎬';
+    if (ext === 'apk') return '📦';
+    if (ext === 'pdf') return '📕';
+    if (['zip', 'tar', 'gz', '7z', 'rar'].indexOf(ext) !== -1) return '🗜️';
+    if (['xls', 'xlsx', 'csv'].indexOf(ext) !== -1) return '📊';
+    if (['doc', 'docx', 'hwp', 'hwpx'].indexOf(ext) !== -1) return '📝';
+    if (['js', 'ts', 'kt', 'java', 'py', 'json', 'xml', 'html', 'css', 'md'].indexOf(ext) !== -1) return '💻';
+    return '📄';
+  }
+
+  const VISION_MODEL_HINT = /(gpt-4o|gpt-4\.1|gpt-4-turbo|gpt-5|o3|o4|gemini|claude-3|claude-4|claude-sonnet|claude-opus|claude-haiku|vision|vl|pixtral|llava|grok-4|sonar)/i;
+
+  function modelSupportsVision(model) {
+    const m = String(model || '');
+    if (!m) return false;
+    if (/(^|\/)text-only/i.test(m)) return false;
+    return VISION_MODEL_HINT.test(m);
+  }
+
+  function attachmentLine(a) {
+    if (!a) return '';
+    const bits = [];
+    if (a.kind === 'image') {
+      bits.push('사진 ' + a.name + (a.width ? ' (' + a.width + '×' + a.height + ')' : ''));
+    } else if (a.kind === 'video') {
+      bits.push('동영상 ' + a.name + (a.duration ? ' (' + fmtDur(a.duration) + (a.width ? ' · ' + a.width + '×' + a.height : '') + ')' : ''));
+    } else {
+      bits.push('파일 ' + a.name + ' (' + (a.ext ? a.ext.toUpperCase() : (a.mime || '파일')) + ', ' + formatBytes(a.size) + ')');
+    }
+    bits.push(formatBytes(a.size));
+    if (a.note) bits.push('설명: ' + a.note);
+    if (a.summary) bits.push(a.summary);
+    return bits.join(' · ');
+  }
+
+  /* 첨부를 프롬프트 본문으로 — 텍스트·코드·APK 분석 결과까지 */
+  function attachmentPromptText(atts) {
+    const list = (atts || []).filter(Boolean);
+    if (!list.length) return '';
+    return list.map(function (a, i) {
+      let t = '[첨부 ' + (i + 1) + '] ' + attachmentLine(a);
+      if (a.text) t += '\n```' + (a.ext || '') + '\n' + String(a.text).slice(0, ATT_TEXT_CHARS) + '\n```';
+      if (a.apk && a.apk.report) t += '\n' + a.apk.report;
+      if (a.pcapReport) t += '\n' + a.pcapReport;
+      return t;
+    }).join('\n\n');
+  }
+
+  /* 비전 모델에는 이미지(base64)를, 텍스트 모델에는 메타·설명을 보냅니다. */
+  function attachmentsForPrompt(atts, opts) {
+    const o = opts || {};
+    const list = (atts || []).filter(Boolean);
+    if (!list.length) return { text: '', parts: null };
+    const body = '[사용자가 이번 메시지에 함께 보낸 사진·영상·파일]\n' + attachmentPromptText(list);
+    const imgs = list.filter(function (a) { return a.kind === 'image' && a.dataUrl; }).slice(0, 4);
+    const vids = list.filter(function (a) { return a.kind === 'video' && a.thumbDataUrl; }).slice(0, 2);
+    if (!o.vision || (!imgs.length && !vids.length)) return { text: body, parts: null };
+    const parts = [{ type: 'text', text: body }];
+    imgs.forEach(function (a) {
+      parts.push({ type: 'text', text: '(사진: ' + a.name + (a.note ? ' — ' + a.note : '') + ')' });
+      parts.push({ type: 'image_url', image_url: { url: a.dataUrl } });
+    });
+    vids.forEach(function (a) {
+      parts.push({ type: 'text', text: '(동영상 첫 장면: ' + a.name + (a.duration ? ' · ' + fmtDur(a.duration) : '') + ')' });
+      parts.push({ type: 'image_url', image_url: { url: a.thumbDataUrl } });
+    });
+    return { text: body, parts: parts };
+  }
+
+  /* 기록·localStorage에는 무거운 base64를 빼고 요약만 남깁니다. */
+  function sanitizeAttachments(atts) {
+    return (atts || []).filter(Boolean).slice(0, ATT_MAX).map(function (a) {
+      return {
+        id: String(a.id || ''),
+        kind: a.kind || 'file',
+        name: String(a.name || '').slice(0, 120),
+        mime: String(a.mime || '').slice(0, 80),
+        ext: String(a.ext || '').slice(0, 10),
+        size: Number(a.size) || 0,
+        width: Number(a.width) || 0,
+        height: Number(a.height) || 0,
+        duration: Number(a.duration) || 0,
+        note: String(a.note || '').slice(0, 200),
+        summary: String(a.summary || '').slice(0, 300),
+        text: String(a.text || '').slice(0, 800),
+        thumbDataUrl: /^data:image\//.test(String(a.thumbDataUrl || '')) && String(a.thumbDataUrl).length < 40000 ? String(a.thumbDataUrl) : '',
+        dataUrl: /^data:image\//.test(String(a.dataUrl || '')) && String(a.dataUrl).length < 120000 ? String(a.dataUrl) : ''
+      };
+    });
+  }
+
+  function readFileAsDataURL(file) {
+    return new Promise(function (resolve, reject) {
+      try {
+        const fr = new FileReader();
+        fr.onload = function () { resolve(String(fr.result || '')); };
+        fr.onerror = function () { reject(new Error('읽지 못했습니다')); };
+        fr.readAsDataURL(file);
+      } catch (e) { reject(e); }
+    });
+  }
+
+  /* 사진: 긴 변 1280px로 줄여 말풍선·모델 전송에 함께 씁니다. */
+  function readImageAttachment(file) {
+    return readFileAsDataURL(file).then(function (url) {
+      return new Promise(function (resolve) {
+        const img = new Image();
+        img.onload = function () {
+          const w = img.naturalWidth || 0, h = img.naturalHeight || 0;
+          let out = url;
+          try {
+            const scale = Math.min(1, 1280 / Math.max(w || 1, h || 1));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(w * scale));
+            c.height = Math.max(1, Math.round(h * scale));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            out = c.toDataURL('image/jpeg', 0.82);
+          } catch (e) { /* 캔버스를 못 쓰면 원본 data URL */ }
+          resolve({ dataUrl: out, width: w, height: h });
+        };
+        img.onerror = function () { resolve({ dataUrl: url, width: 0, height: 0 }); };
+        img.src = url;
+      });
+    });
+  }
+
+  /* 영상: 첫 장면 썸네일 + 길이·해상도 */
+  function probeVideo(file) {
+    return new Promise(function (resolve) {
+      let url = '';
+      try { url = URL.createObjectURL(file); } catch (e) { resolve({ blobUrl: '', thumbDataUrl: '', duration: 0, width: 0, height: 0 }); return; }
+      const v = document.createElement('video');
+      let done = false;
+      const finish = function () {
+        if (done) return;
+        done = true;
+        let thumb = '';
+        try {
+          const vw = v.videoWidth || 0, vh = v.videoHeight || 0;
+          if (vw && vh) {
+            const c = document.createElement('canvas');
+            c.width = Math.min(640, vw);
+            c.height = Math.max(1, Math.round(c.width * vh / vw));
+            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+            thumb = c.toDataURL('image/jpeg', 0.72);
+          }
+        } catch (e) { /* 썸네일을 못 만들면 메타만 */ }
+        resolve({
+          blobUrl: url,
+          thumbDataUrl: thumb,
+          duration: Number(v.duration) || 0,
+          width: Number(v.videoWidth) || 0,
+          height: Number(v.videoHeight) || 0
+        });
+      };
+      v.preload = 'metadata';
+      v.muted = true;
+      v.playsInline = true;
+      v.onloadedmetadata = function () {
+        try { v.currentTime = Math.min(0.2, (v.duration || 1) / 3); } catch (e) { finish(); }
+      };
+      v.onseeked = finish;
+      v.onerror = finish;
+      setTimeout(finish, 4500);
+      v.src = url;
+    });
+  }
+
+  async function prepareAttachment(file) {
+    const name = file.name || ('첨부-' + Date.now());
+    const mime = file.mime || file.type || '';
+    const ext = extOf(name);
+    const kind = attachmentKind(name, mime);
+    const size = file.size || 0;
+    if (kind === 'image' && size > ATT_IMAGE_MAX) throw new Error('사진은 12MB까지 올릴 수 있어요');
+    if (kind === 'video' && size > ATT_VIDEO_MAX) throw new Error('동영상은 40MB까지 올릴 수 있어요');
+    if (kind === 'file' && size > ATT_FILE_MAX) throw new Error('파일은 40MB까지 올릴 수 있어요');
+
+    const base = {
+      id: 'a' + (++pendingAttSeq) + Date.now().toString(36),
+      kind: kind, name: name, mime: mime, ext: ext, size: size,
+      note: '', summary: '', text: '', dataUrl: '', thumbDataUrl: '', blobUrl: '',
+      width: 0, height: 0, duration: 0, apk: null, pcapReport: ''
+    };
+
+    if (kind === 'image') {
+      const img = await readImageAttachment(file);
+      base.dataUrl = img.dataUrl;
+      base.thumbDataUrl = img.dataUrl;
+      base.width = img.width;
+      base.height = img.height;
+      base.summary = '사진' + (img.width ? ' ' + img.width + '×' + img.height : '');
+      return base;
+    }
+    if (kind === 'video') {
+      const v = await probeVideo(file);
+      base.blobUrl = v.blobUrl;
+      base.thumbDataUrl = v.thumbDataUrl;
+      base.duration = v.duration;
+      base.width = v.width;
+      base.height = v.height;
+      base.summary = '동영상' + (v.duration ? ' ' + fmtDur(v.duration) : '') + (v.width ? ' · ' + v.width + '×' + v.height : '');
+      return base;
+    }
+    if (ext === 'apk') {
+      const buf = await readFileAsArrayBuffer(file);
+      const rep = await analyzeApk(buf, name);
+      base.apk = sanitizeApkInfo(rep);
+      base.apk.report = rep.report;
+      base.summary = apkSummaryLine(rep);
+      return base;
+    }
+    if (ext === 'pcap' || ext === 'pcapng') {
+      const buf = await readFileAsArrayBuffer(file);
+      const p = parsePcapSummary(buf, name);
+      base.pcapReport = p ? pcapReportText(p) : '';
+      base.summary = p ? ('통신 캡처' + (p.kind === 'pcap' ? ' · 패킷 ' + p.packets + '개' : '')) : '캡처 파일';
+      return base;
+    }
+    if (ATTACH_EXTS.indexOf(ext) !== -1) {
+      const text = await readFileAsText(file);
+      base.text = String(text || '').slice(0, ATT_TEXT_CHARS);
+      base.summary = (base.text ? base.text.split(/\r?\n/).length + '줄 · ' : '') + formatBytes(size);
+      return base;
+    }
+    base.summary = (ext ? ext.toUpperCase() + ' · ' : '') + formatBytes(size);
+    return base;
+  }
+
+  async function attachTalkFiles(fileList) {
+    const files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    for (let i = 0; i < files.length; i++) {
+      if (pendingAtt.length >= ATT_MAX) { toast('첨부는 한 번에 ' + ATT_MAX + '개까지예요'); break; }
+      try {
+        const a = await prepareAttachment(files[i]);
+        if (a) pendingAtt.push(a);
+      } catch (e) {
+        toast((files[i].name || '파일') + ' 첨부 실패: ' + ((e && e.message) || e));
+      }
+    }
+    renderPendingAttachments();
+  }
+
+  function renderPendingAttachments() {
+    if (!hasDom()) return;
+    const boxes = [$('#attach-preview'), $('#attach-preview-chat')];
+    const html = pendingAtt.length ? '<div class="pending-list">' + pendingAtt.map(function (a) {
+      const thumb = a.kind === 'image' ? (a.dataUrl || a.thumbDataUrl)
+        : (a.kind === 'video' ? a.thumbDataUrl : '');
+      const badge = a.ext === 'apk' ? '🔍 역설계 분석 완료' : '✅ 준비됨';
+      return '<div class="pending' + (a.kind === 'video' ? ' video' : '') + (a.kind === 'file' ? ' file' : '') + '" data-att="' + esc(a.id) + '">' +
+        (thumb ? '<img src="' + esc(thumb) + '" alt="">' : '<span class="p-ico">' + fileIcon(a) + '</span>') +
+        (a.kind === 'video' ? '<span class="p-play">▶</span>' : '') +
+        '<span class="p-name">' + esc(a.name) + '</span>' +
+        '<span class="p-badge">' + badge + '</span>' +
+        '<button type="button" class="p-del" data-delatt="' + esc(a.id) + '" aria-label="' + esc(a.name) + ' 첨부 빼기">✕</button>' +
+      '</div>';
+    }).join('') + '</div>' +
+      '<p class="pending-note">총 ' + pendingAtt.length + '개 파일이 AI에게 바로 전달됩니다</p>' : '';
+    boxes.forEach(function (box) {
+      if (!box) return;
+      box.innerHTML = html;
+      box.hidden = !pendingAtt.length;
+    });
+  }
+
+  function removePendingAttachment(id) {
+    pendingAtt = pendingAtt.filter(function (a) { return a.id !== id; });
+    renderPendingAttachments();
+  }
+
+  function consumePendingAttachments() {
+    const list = pendingAtt.slice();
+    pendingAtt = [];
+    renderPendingAttachments();
+    return list;
+  }
+
+  /* 말풍선 안의 첨부 표시 — 사진 썸네일 · 영상 카드 · 파일 카드 */
+  function attachmentsHTML(atts) {
+    const list = (atts || []).filter(Boolean);
+    if (!list.length) return '';
+    return '<div class="att-list">' + list.map(function (a) {
+      if (a.kind === 'image' && (a.dataUrl || a.thumbDataUrl)) {
+        return '<figure class="att att-image"><img src="' + esc(a.dataUrl || a.thumbDataUrl) + '" alt="' + esc(a.name) + '" loading="lazy">' +
+          '<figcaption>🖼️ ' + esc(a.name) + (a.width ? ' · ' + a.width + '×' + a.height : '') + ' · ' + formatBytes(a.size) + '</figcaption></figure>';
+      }
+      if (a.kind === 'video') {
+        const poster = a.thumbDataUrl ? ' poster="' + esc(a.thumbDataUrl) + '"' : '';
+        const src = a.blobUrl || a.dataUrl || '';
+        return '<figure class="att att-video">' +
+          (src ? '<video src="' + esc(src) + '"' + poster + ' controls playsinline preload="metadata"></video>' :
+            (a.thumbDataUrl ? '<img src="' + esc(a.thumbDataUrl) + '" alt="' + esc(a.name) + '">' : '<div class="av-ph">🎬</div>')) +
+          '<figcaption>🎬 ' + esc(a.name) + (a.duration ? ' · ' + fmtDur(a.duration) : '') + (a.width ? ' · ' + a.width + '×' + a.height : '') + '</figcaption></figure>';
+      }
+      return '<div class="att att-file"><span class="af-ico">' + fileIcon(a) + '</span>' +
+        '<span class="af-id"><b>' + esc(a.name) + '</b><span>' + esc(a.ext ? a.ext.toUpperCase() : (a.mime || '파일')) + ' · ' + formatBytes(a.size) + '</span></span></div>';
+    }).join('') + '</div>';
+  }
+
+  function chatMessages(question, history, opts) {
+    const o = opts || {};
     const sys = '당신은 AI TALK의 대화 파트너입니다. 사용자가 여러 AI의 토론으로 이미 결론을 낸 뒤, 그 결론과 설계를 함께 들여다보며 옆에서 이야기해 주는 사람입니다.\n' +
       '아래에 적힌 지난 토론의 주제·결론·설계·내 의견과 앞선 대화를 정확히 기억한 채로 이어서 답하세요. 같은 결론을 처음부터 다시 설명하지 말고, 물어본 것에 먼저 답합니다.\n' +
       '말투는 보고서가 아니라 옆에서 이야기해 주는 다정한 해요체입니다. “넵”, “첫째로”, “~한다”, “~이다” 같은 딱딱한 말투 대신 “오, 그거 좋네요”, “그렇게 하면 이렇게 달라져요”처럼 편하게 이야기하세요.\n' +
+      '사진·영상·파일이 함께 오면 무엇이 보이는지 먼저 짧게 짚고, 그 내용을 결론·설계에 어떻게 반영할지 이야기하세요.\n' +
       '필요하면 짧은 목록으로 정리해도 됩니다. 모르는 것은 모른다고 말하고, 확인이 필요한 것은 무엇인지 밝힙니다. 답변 끝에 앞으로 챙길 일이 있으면 “나중에 ~를 확인해 보면 좋아요”처럼 한 줄로 남깁니다.' +
       chatContextBlock();
     const msgs = [{ role: 'system', content: sys }];
     (history || []).filter(function (m) { return m && m.text; }).slice(-10).forEach(function (m) {
-      msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: clip(m.text, 1500) });
+      let text = clip(m.text, 1500);
+      if (m.attachments && m.attachments.length) text += '\n[이때 함께 보낸 첨부] ' + m.attachments.map(attachmentLine).join(' / ');
+      msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: text });
     });
-    msgs.push({ role: 'user', content: String(question || '') });
+    const pack = attachmentsForPrompt(o.attachments, { vision: !!o.vision });
+    const q = String(question || '');
+    if (pack.parts) {
+      pack.parts[0].text = (q ? q + '\n\n' : '') + pack.parts[0].text;
+      msgs.push({ role: 'user', content: pack.parts });
+    } else {
+      msgs.push({ role: 'user', content: q + (pack.text ? '\n\n' + pack.text : '') });
+    }
     return msgs;
   }
 
   function chatMsgHTML(m, i) {
     const idx = ' data-i="' + i + '"';
+    const atts = attachmentsHTML(m.attachments);
     if (m.role === 'user') {
+      const u = (D && D.unread && m.unreadId) ? D.unread[m.unreadId] : null;
       return '<div class="chat-msg user"' + idx + '>' +
-        '<div class="cm-bubble">' + mdToHtml(m.text) + '</div>' +
-        '<span class="cm-time">' + esc(fmtTime(m.ts)) + '</span>' +
+        '<div class="cm-bubble">' + (m.text ? mdToHtml(m.text) : '') + atts +
+          ((m.attachments && m.attachments.length) ? '<span class="att-badge">📎 AI에게 전달됨</span>' : '') +
+        '</div>' +
+        '<span class="cm-time">' + esc(fmtTime(m.ts)) +
+          (u && u.left > 0 ? '<span class="unread" data-unread="' + esc(m.unreadId) + '">' + u.left + '</span>' : '') +
+        '</span>' +
       '</div>';
     }
     const color = m.color || '#6a5bff';
@@ -6217,6 +6791,7 @@
         '<span class="cm-av" style="background:' + esc(color) + '22;border-color:' + esc(color) + '55">' + esc(m.emoji || '💬') + '</span>' +
         '<b>' + esc(m.name || 'AI') + '</b>' +
         '<span class="cm-time">' + esc(fmtTime(m.ts)) + '</span>' +
+        (m.ack ? '<span class="ack-badge">' + (m.ack.apk ? '🔍 APK 역설계 반영' : '📎 첨부 확인 후 답변') + '</span>' : '') +
       '</div>' +
       '<div class="cm-bubble">' + bubble +
         (m.error ? '<div class="cm-err">' + esc(m.error) + ' <button type="button" class="linkbtn" data-chat-retry="' + i + '">다시 시도</button></div>' : '') +
@@ -6281,26 +6856,33 @@
     try { el.focus(); } catch (e) { /* ignore */ }
   }
 
-  async function sendChat(presetText) {
+  async function sendChat(presetText, atts) {
     if (!D) return;
     const input = $('#chat-input');
     const typed = presetText != null ? String(presetText) : String((input && input.value) || '');
     const text = typed.trim();
-    if (!text) { focusChatInput(); return; }
+    const list = (atts || []).filter(Boolean);
+    if (!text && !list.length) { focusChatInput(); return; }
     if (!D.result) { toast('먼저 토론 결론을 만들어 주세요'); return; }
     if (D.status === 'running' || D.status === 'synthesizing') { toast('토론이 끝난 뒤에 이어서 대화할 수 있어요'); return; }
     if (D.chatBusy) { toast('앞선 답변을 마저 쓰고 있어요'); return; }
 
     const history = (D.chat || []).slice(-12);
     D.chat = D.chat || [];
-    D.chat.push({ role: 'user', text: clip(text, 1500), ts: Date.now() });
+    const unreadId = 'c' + Date.now().toString(36);
+    D.chat.push({
+      role: 'user', text: clip(text || '(첨부만 보냈어요)', 1500), ts: Date.now(),
+      attachments: sanitizeAttachments(list), unreadId: unreadId
+    });
     if (input) input.value = '';
     const partner = chatPartner();
     const msg = {
       role: 'ai', text: '', ts: Date.now(), name: partner.name, emoji: partner.emoji,
-      color: partner.color, demo: !!D.demo, streaming: true
+      color: partner.color, demo: !!D.demo, streaming: true,
+      ack: list.length ? { apk: list.some(function (a) { return a.ext === 'apk'; }) } : null
     };
     D.chat.push(msg);
+    unreadStart(unreadId, 1);
     const idx = D.chat.length - 1;
     D.chatBusy = true;
     D.chatAbort = new AbortController();
@@ -6308,6 +6890,8 @@
     updateChatInputState();
     saveHistory();
     scrollToStage('#stage-chat');
+    /* AI가 답을 쓰기 시작하면 안 읽은 숫자를 지웁니다. */
+    setTimeout(function () { unreadDone(unreadId); }, 700);
 
     try {
       let full = '';
@@ -6315,7 +6899,7 @@
         full = window.DEBATE_DEMO.followup({
           topic: D.topic, question: text, result: (D.result && D.result.raw) || '',
           notes: (D.notes || []).map(function (n) { return n.text; }),
-          partner: partner.name, history: history
+          partner: partner.name, history: history, attachments: list
         });
         await demoStream(full, function (chunk) {
           msg.text += chunk;
@@ -6324,7 +6908,11 @@
       } else {
         full = await streamChat({
           base: partner.cfg.base, key: partner.cfg.key, model: partner.cfg.model,
-          messages: chatMessages(text, history), signal: D.chatAbort.signal, temperature: 0.6,
+          messages: chatMessages(text, history, {
+            attachments: list,
+            vision: modelSupportsVision(partner.cfg.model)
+          }),
+          signal: D.chatAbort.signal, temperature: 0.6,
           onDelta: function (chunk) { msg.text += chunk; paintChatBubble(idx); },
           onReset: function () { msg.text = ''; paintChatBubble(idx); },
           onNotice: function (m) { msg.notice = m; }
@@ -6332,10 +6920,15 @@
       }
       msg.text = String(full || msg.text || '').trim();
       msg.streaming = false;
+      msg.agents = (D.demo && window.DEBATE_DEMO && window.DEBATE_DEMO.agentReports)
+        ? window.DEBATE_DEMO.agentReports({ topic: D.topic, speaker: { role: '대화' }, kind: 'critique' })
+        : mergeAgents([], parseNewAgents(msg.text));
+      unreadDone(unreadId);
       const added = captureRemindersFrom(msg.text, { topic: D.topic });
       if (added.length) msg.reminders = added.map(function (r) { return r.id; });
     } catch (e) {
       msg.streaming = false;
+      unreadDone(unreadId);
       if (isAbort(e) || (D.chatAbort && D.chatAbort.signal.aborted)) {
         msg.stopped = true;
         if (!msg.text) msg.text = '(중지되었습니다)';
@@ -6344,7 +6937,10 @@
         try {
           const t = await chatOnceChain({
             base: partner.cfg.base, key: partner.cfg.key, model: partner.cfg.model,
-            messages: chatMessages(text, history), signal: D.chatAbort.signal, temperature: 0.6
+            messages: chatMessages(text, history, {
+              attachments: list,
+              vision: modelSupportsVision(partner.cfg.model)
+            }), signal: D.chatAbort.signal, temperature: 0.6
           });
           msg.text = String(t || '').trim();
           const added2 = captureRemindersFrom(msg.text, { topic: D.topic });
@@ -6363,11 +6959,21 @@
     }
   }
 
+  /* 이어서 대화 보내기 — 대기 중인 첨부까지 함께 */
+  function sendChatNow(preset) {
+    const input = $('#chat-input');
+    const text = preset != null ? String(preset) : String((input && input.value) || '');
+    if (!String(text || '').trim() && !pendingAtt.length) { focusChatInput(); return; }
+    const atts = pendingAtt.length ? consumePendingAttachments() : [];
+    sendChat(text, atts);
+  }
+
   function retryChat(i) {
     if (!D || !D.chat || !D.chat[i]) return;
     let q = '';
+    let atts = null;
     for (let j = i - 1; j >= 0; j--) {
-      if (D.chat[j].role === 'user') { q = D.chat[j].text; break; }
+      if (D.chat[j].role === 'user') { q = D.chat[j].text; atts = D.chat[j].attachments || null; break; }
     }
     if (!q) return;
     /* 실패한 답변을 지우고 같은 질문으로 다시 */
@@ -6375,7 +6981,7 @@
     const last = D.chat[D.chat.length - 1];
     if (last && last.role === 'user' && last.text === q) D.chat.pop();
     renderChatThread();
-    sendChat(q);
+    sendChat(q, atts);
   }
 
   function rememberFromChat() {
@@ -7677,6 +8283,11 @@
     $('#btn-opinion').addEventListener('click', submitOpinion);
     if ($('#btn-refresh-opinion')) $('#btn-refresh-opinion').addEventListener('click', refreshWithNotes);
     if ($('#btn-code-refresh')) $('#btn-code-refresh').addEventListener('click', refreshCodeOnly);
+    if ($('#opinion-input')) {
+      $('#opinion-input').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitOpinion(); }
+      });
+    }
     $('#opinion-input').addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); submitOpinion(); }
     });
@@ -7780,18 +8391,38 @@
       });
     }
 
-    /* ---------- v1.2.8 — 💬 결론 후 이어서 대화 ---------- */
-    if ($('#btn-chat-send')) $('#btn-chat-send').addEventListener('click', function () { sendChat(); });
+    if ($('#btn-talk-attach')) $('#btn-talk-attach').addEventListener('click', function () { if ($('#talk-files')) $('#talk-files').click(); });
+    if ($('#btn-chat-attach')) $('#btn-chat-attach').addEventListener('click', function () { if ($('#chat-files')) $('#chat-files').click(); });
+    ['#talk-files', '#chat-files'].forEach(function (sel) {
+      const inp = $(sel);
+      if (!inp) return;
+      inp.addEventListener('change', function () {
+        if (this.files && this.files.length) attachTalkFiles(this.files);
+        this.value = '';
+      });
+    });
+    document.addEventListener('click', function (e) {
+      const del = e.target.closest ? e.target.closest('[data-delatt]') : null;
+      if (del) { removePendingAttachment(del.dataset.delatt); return; }
+      const ag = e.target.closest ? e.target.closest('[data-agent-toggle]') : null;
+      if (ag) {
+        const box = ag.parentNode ? ag.parentNode.querySelector('.agent-box') : null;
+        if (box) { box.hidden = !box.hidden; ag.classList.toggle('open', !box.hidden); }
+      }
+    });
+
+    /* ---------- v1.2.9 — 💬 결론 후 이어서 대화 ---------- */
+    if ($('#btn-chat-send')) $('#btn-chat-send').addEventListener('click', function () { sendChatNow(); });
     if ($('#chat-input')) {
       $('#chat-input').addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatNow(); }
       });
     }
     if ($('#chat-quick')) {
       $('#chat-quick').addEventListener('click', function (e) {
         const b = e.target.closest('[data-chat-q]');
         if (!b) return;
-        sendChat(b.dataset.chatQ);
+        sendChatNow(b.dataset.chatQ);
       });
     }
     if ($('#btn-chat-memory')) $('#btn-chat-memory').addEventListener('click', rememberFromChat);
@@ -8031,6 +8662,39 @@
       pcapReportText: pcapReportText,
       receiveSharedFile: receiveSharedFile,
       pullSharedFiles: pullSharedFiles,
+      /* v1.2.9+ — 📎 사진·영상·파일 첨부 · 안 읽은 숫자 · 산하 에이전트 */
+      ATT_MAX: ATT_MAX,
+      formatBytes: formatBytes,
+      fmtDur: fmtDur,
+      attachmentKind: attachmentKind,
+      fileIcon: fileIcon,
+      modelSupportsVision: modelSupportsVision,
+      attachmentLine: attachmentLine,
+      attachmentPromptText: attachmentPromptText,
+      attachmentsForPrompt: attachmentsForPrompt,
+      sanitizeAttachments: sanitizeAttachments,
+      attachmentsHTML: attachmentsHTML,
+      prepareAttachment: prepareAttachment,
+      attachTalkFiles: attachTalkFiles,
+      renderPendingAttachments: renderPendingAttachments,
+      removePendingAttachment: removePendingAttachment,
+      consumePendingAttachments: consumePendingAttachments,
+      unreadStart: unreadStart,
+      unreadTick: unreadTick,
+      unreadTickLatest: unreadTickLatest,
+      unreadDone: unreadDone,
+      paintUnread: paintUnread,
+      unreadHTML: unreadTick,
+      talkTopicBubbleHTML: talkTopicBubbleHTML,
+      parseAgentReports: parseAgentReports,
+      parseNewAgents: parseNewAgents,
+      mergeAgents: mergeAgents,
+      agentLineFor: agentLineFor,
+      agentDeclarationRule: agentDeclarationRule,
+      agentReportHTML: agentReportHTML,
+      sendChatNow: sendChatNow,
+      __setPendingAtt: function (list) { pendingAtt = (list || []).slice(); },
+      __getPendingAtt: function () { return pendingAtt.slice(); },
       __setChatStyle: function (s) { S.chatStyle = s === 'card' ? 'card' : 'bubble'; }
     };
   }

@@ -603,7 +603,7 @@
     </div>
     <div class="talk-wrap" id="talk-wrap" hidden>
       <div class="talk-dayline"><span>AI TALK 단톡방</span></div>
-      <div class="talk-thread" id="talk-thread"><div id="talk-intro"></div></div>
+      <div class="talk-thread" id="talk-thread"><div id="talk-intro"></div><div id="talk-topic"></div></div>
     </div>
 
     <section class="opinion-card" id="opinion-card">
@@ -612,12 +612,15 @@
         <span>적어 두면 AI들이 최우선으로 반영합니다</span>
         <button type="button" class="opinion-expand" id="btn-opinion-modal">✍️ 크게 쓰기</button>
       </div>
+      <div class="attach-preview" id="attach-preview" hidden></div>
       <div class="opinion-row">
+        <button type="button" class="attach-plus" id="btn-talk-attach" aria-label="사진·영상·파일 첨부" title="사진·영상·파일">＋</button>
         <textarea id="opinion-input" rows="2" maxlength="500" enterkeyhint="enter" inputmode="text"
           aria-label="내 의견" autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="예: 예산은 50만 원 이하로, 주말에만 쓸 수 있게 해줘"></textarea>
         <button type="button" class="btn primary" id="btn-opinion">반영하기</button>
       </div>
+      <input type="file" id="talk-files" hidden multiple accept="image/*,video/*,*/*">
       <div class="opinion-refresh-row">
         <button type="button" class="btn refresh-btn" id="btn-refresh-opinion">🔄 새로고침 · 의견 반영해 다시 고치기</button>
         <span class="opinion-applied" id="opinion-applied" hidden></span>
@@ -691,13 +694,16 @@
         <button type="button" class="chip" data-chat-q="아까 그 설계 대신 다른 방식은 없어?">🔀 다른 방식은?</button>
         <button type="button" class="chip" data-chat-q="다음에 뭘 하면 좋을까?">👉 다음에 뭘 하지?</button>
       </div>
+      <div class="attach-preview" id="attach-preview-chat" hidden></div>
       <div class="chat-input-row">
+        <button type="button" class="attach-plus" id="btn-chat-attach" aria-label="사진·영상·파일 첨부" title="사진·영상·파일">＋</button>
         <label class="sr-only" for="chat-input">이어서 물어보기</label>
         <textarea id="chat-input" rows="2" maxlength="800" enterkeyhint="send" inputmode="text"
           autocomplete="off" autocapitalize="off" spellcheck="false"
           placeholder="예: 아까 그 설계에서 예산을 30만 원으로 줄이면 어떻게 달라져?"></textarea>
         <button type="button" class="btn primary" id="btn-chat-send">보내기</button>
       </div>
+      <input type="file" id="chat-files" hidden multiple accept="image/*,video/*,*/*">
       <p class="chat-hint">결론이 나온 뒤에도 계속 물어볼 수 있어요. 나온 이야기는 기록에도 함께 저장됩니다.</p>
     </section>
 
