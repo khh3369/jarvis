@@ -4743,10 +4743,10 @@
       votes: D.votes,
       result: D.result ? D.result.raw : '',
       notesAppliedAt: D.notesAppliedAt || 0,
-      chat: (D.chat || []).filter(function (m) { return m && m.text; }).slice(-40).map(function (m) {
+      chat: (D.chat || []).filter(function (m) { return m && m.text; }).slice(-24).map(function (m) {
         return {
           role: m.role === 'user' ? 'user' : 'ai',
-          text: clip(m.text, 3000),
+          text: clip(m.text, 2000),
           ts: m.ts || Date.now(),
           name: m.name || '', emoji: m.emoji || '', color: m.color || ''
         };
