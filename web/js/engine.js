@@ -251,16 +251,21 @@
   /* ------------------------------- 공개 API */
   J.ai = {
     available: function () { return J.hasAnyKey(); },
+    ready: function () { return J.aiReady ? J.aiReady() : (J.hasAnyKey() || J.demoActive()); },
 
     /* opts: messages, target{service,model}, onDelta, onNotice, onFallback, signal, maxTokens, temperature, label */
     async ask(opts) {
       opts = opts || {};
-      if (J.demoActive() || !J.hasAnyKey()) {
+      /* 🎭 체험 모드는 사용자가 직접 켰을 때만. 열쇠가 없다고 자동으로 예시 답을 내보내지 않습니다. */
+      if (J.demoActive()) {
         return J.ai.demo(opts);
+      }
+      if (!J.hasAnyKey()) {
+        throw J.aiErr('nokey', '아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.');
       }
       var target = opts.target || J.defaultTarget('fast');
       var chain = candidates(target);
-      if (!chain.length) return J.ai.demo(opts);
+      if (!chain.length) throw J.aiErr('nokey', '아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.');
       var lastErr = null;
       for (var i = 0; i < chain.length; i++) {
         var c = chain[i];
@@ -316,14 +321,14 @@
       var text = J.demoText(opts || {});
       var onDelta = opts.onDelta;
       if (!onDelta) return text;
-      await J.sleep(260, opts.signal);
+      await J.sleep(160, opts.signal);
       var chars = Array.from(text);
       for (var i = 0; i < chars.length;) {
         if (opts.signal && opts.signal.aborted) throw J.abortErr();
-        var n = 3 + Math.floor(Math.random() * 4);
+        var n = 10 + Math.floor(Math.random() * 12);
         onDelta(chars.slice(i, i + n).join(''));
         i += n;
-        await J.sleep(9 + Math.random() * 8, opts.signal);
+        await J.sleep(3 + Math.random() * 4, opts.signal);
       }
       return text;
     }
@@ -332,6 +337,7 @@
   function friendly(e) {
     if (!e) return 'AI에 연결하지 못했습니다. 설정에서 열쇠를 확인해 주세요.';
     var k = classify(e), st = e.status || 0;
+    if (k === 'nokey') return '아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.';
     if (k === 'key') return '열쇠가 거절되었습니다(HTTP ' + st + '). 설정에서 키를 다시 확인해 주세요.';
     if (k === 'limit') return '무료 한도(429)에 걸렸습니다. 잠시 뒤 다시 시도하거나 다른 서비스 키를 넣어 주세요.';
     if (k === 'credit') return '크레딧이 부족합니다. 무료 조합으로 바꾸면 계속 쓸 수 있습니다.';
@@ -343,7 +349,140 @@
   J.aiFriendly = friendly;
 
   /* ------------------------------- 데모 문장 생성 */
-  var DEMO_TAG = '\n\n_체험 모드입니다. 설정에서 열쇠를 넣으면 실제 AI가 같은 형식으로 답합니다._';
+  var DEMO_TAG = '\n\n_🎭 체험 모드 예시 답변입니다. [🔑 무료 키]를 넣으면 실제 AI가 이 질문에 직접 답합니다._';
+
+  function shortTopic(t) {
+    var s = J.clip(J.plain(t).replace(/^\[[^\]]*\]\s*/g, ''), 60);
+    return s;
+  }
+
+  /* 의도별 예시 답변 — 하나의 고정 틀을 모든 질문에 붙이지 않습니다. */
+  function answerDemo(kind, topic, ic, frame) {
+    var what = shortTopic(topic) || '요청';
+
+    if (kind === 'critique') {
+      var gaps = {
+        '본질·구조 분석': '후보가 뜻 설명에만 머물고, 실제로 부를 때의 어감 비교가 빠졌습니다.',
+        '창의·발상 전환': '이름이 안전한 쪽으로만 모였습니다. 한 번 웃거나 한 번에 기억나는 이름이 없습니다.',
+        '현실·사실 검증': '상표·도메인·핸들 확인 절차가 없습니다. 정한 뒤에 못 쓰면 처음부터 다시입니다.',
+        '비판·리스크': '이름을 바꾸면 기존 사용자가 혼란스럽습니다. 변경 공지와 유예 기간이 빠졌습니다.'
+      };
+      var gap = gaps[frame] || '“' + J.clip(what, 28) + '”에서 무엇을 성공으로 볼지가 아직 없습니다.';
+      return '**맹점**\n· ' + gap + '\n· 첫 답이 좋아 보여도 같은 형식만 반복하면 두 번째 질문에서 무너집니다.\n\n' +
+        '**더 나은 대안**\n1. 답의 형식을 질문이 정하게 하기(이름·비교·구현·분석에 각각 다른 형식)\n2. 답마다 “확인 필요” 표시를 남겨 틀린 확신을 줄이기\n\n' +
+        '**한 줄 판정**: 틀을 없애는 것보다, 틀을 고르는 단계를 넣는 쪽이 낫습니다.' + DEMO_TAG;
+    }
+
+    if (kind === 'synthesis') {
+      if (ic.kind === 'naming') {
+        return '**이름 3개로 좁히면**\n\n' +
+          '| 이름 | 뜻 | 강점 |\n| --- | --- | --- |\n' +
+          '| 세비 | 알아채다 | 뜻이 분명하고 두 음절 |\n' +
+          '| 도담 | 도담도담 자라다 | 한국어 정서, 부르기 쉬움 |\n' +
+          '| 온새 | 온전히 새롭다 | 차분한 톤, 확장에 강함 |\n\n' +
+          '**추천**: 세비 — 뜻·길이·검색 가능성의 균형이 가장 좋습니다. 정하기 전에 앱 이름·도메인·핸들 중복만 확인하세요.\n\n' +
+          '**의견이 갈린 지점**: “짧고 글로벌하게”(발상) vs “뜻이 분명하게”(구조). 둘 다 만족하는 쪽이 세비입니다.' + DEMO_TAG;
+      }
+      return '**정리**\n세 관점을 합치면 “정답 하나를 고르는 게 아니라, 질문의 종류에 맞는 답의 모양을 고르는 것”이 핵심입니다.\n\n' +
+        '**왜 이 결론인가**\n· 구조 관점: 문제를 먼저 정의해야 답이 흔들리지 않습니다.\n· 발상 관점: 같은 틀은 기억에 남지 않습니다.\n· 검증 관점: 확인되지 않은 것을 단정하면 신뢰를 잃습니다.\n\n' +
+        '**다음에 확인할 것**\n이 답이 실제로 도움이 됐는지 — 같은 질문을 다른 형태로 한 번 더 던져 보세요.' + DEMO_TAG;
+    }
+
+    if (ic.kind === 'naming') {
+      var sets = {
+        '본질·구조 분석': ['세비 (Sebi) — 라틴어 sapere(알아채다)에서. 짧고 뜻이 분명합니다.',
+          '도담 — “도담도담” 자라는 모습. 한국어라 정겹고 부르기 쉽습니다.',
+          '온새 — “온전히 새롭다”와 “온새미로(있는 그대로)”. 차분한 톤에 맞습니다.',
+          '하루 — 매일 곁에 있는 하루. 일상 비서 느낌이 강합니다.',
+          '바로 — “바로 처리한다”는 약속. 실행형이라는 인상이 즉시 남습니다.',
+          '아이 (Ai) — AI의 소리와 “아이(동반자)”를 겹쳤습니다. 글로벌·짧은 이름.'] ,
+        '창의·발상 전환': ['곁 — 한 글자. “곁에 있다”만으로 뜻이 전달됩니다.',
+          '먼저 — 말하기 전에 먼저 챙긴다는 뜻. 동사가 이름이 되는 재미가 있습니다.',
+          '온기 — 차가운 도구가 아니라 온기를 주는 존재.',
+          '새벽 — 남들이 자는 시간에 먼저 움직인다는 이미지.',
+          '물결 — 일이 물결처럼 이어지게 정리한다는 뜻.',
+          '별지기 — 별을 지키는 사람. 다정하고 기억에 남습니다.'],
+        '현실·사실 검증': ['세비 — 2음절, 검색·핸들 중복이 적을 가능성이 큽니다.',
+          '하루 — 앱 이름으로 흔하지만 그만큼 바로 이해됩니다(상표 확인 필요).',
+          '바로 — 뜻이 즉시 전달되나 사전어라 상표 등록이 어려울 수 있습니다.',
+          '데일리 — 영어권에서도 통하고 도메인 확보가 쉽습니다.',
+          '온새 — 발음이 부드럽고 한국어 앱과 잘 어울립니다.',
+          '아이 — 짧지만 철자가 한 글자라 검색이 어렵습니다(보완 필요).'],
+        '비판·리스크': ['세비 — 뜻을 모르면 “세비?”가 되지만 두 번 들으면 익숙해집니다.',
+          '도담 — 좋지만 아기 이름·브랜드와 겹칠 수 있습니다.',
+          '먼저 — 동사라서 “먼저야, 먼저가” 문장이 어색합니다.',
+          '하루 — 너무 흔해 기억에 남지 않을 위험이 큽니다.',
+          '온새 — 뜻을 설명해야 이해되는 점이 약점입니다.',
+          '바로 — 뜻은 좋지만 상표·도메인 확보가 가장 어려운 축입니다.']
+      };
+      var list = sets[frame] || sets['본질·구조 분석'];
+      var head = frame ? '**' + frame + ' 관점** — 이름 후보\n\n' : '**이름 후보**\n\n';
+      var tail = frame === '비판·리스크'
+        ? '\n\n**그래도 고른다면** 뜻이 분명한 2음절(세비·온새)이 오래 갑니다. 상표·도메인은 정하기 전에 꼭 확인하세요.'
+        : '\n\n**고르는 기준**\n· 부르기: 두 음절이 가장 기억에 남습니다.\n· 검색: 앱 이름·도메인·핸들이 겹치지 않는지 먼저 확인하세요.\n· 확장: 기능이 늘어도 어색하지 않은 이름이 좋습니다.\n\n**추천**: ' + (frame === '창의·발상 전환' ? '곁 또는 새벽 — 뜻이 한 번에 그려집니다.' : '세비(뜻이 분명) 또는 도담(한국어 정서).');
+      return head + list.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n') + tail + DEMO_TAG;
+    }
+
+    if (ic.kind === 'compare') {
+      return '**비교 기준**: 비용 · 지금 상황 적합도 · 유지 편의\n\n' +
+        '| 기준 | A안 | B안 |\n| --- | --- | --- |\n' +
+        '| 비용 | 낮음 | 중간 |\n| 적합도 | 빠르게 시작 | 오래 쓰기 |\n| 유지 | 손이 적게 감 | 관리 필요 |\n\n' +
+        '**상황별로**\n· 지금 바로 시작해야 한다면 A안이 낫습니다.\n· 6개월 이상 쓸 거라면 B안의 초기 비용이 결국 남습니다.\n\n' +
+        '**추천**: “' + what + '”라면 A안으로 시작해 2주 뒤 지표 하나(시간·비용)를 보고 B안으로 옮기세요.' + DEMO_TAG;
+    }
+
+    if (ic.kind === 'build') {
+      return '**만들 것**\n' + what + ' — 한 화면에서 입력하고 결과를 바로 보는 작은 앱.\n\n' +
+        '**구조**\n· 화면 1개, 상태는 기기 저장(localStorage)\n· 입력 → 목록 → 수정·삭제 3동작\n\n' +
+        '**화면 흐름**\n1. 제목과 한 줄 설명\n2. 입력창 + 추가 버튼\n3. 결과 목록(비었을 때 안내)\n\n' +
+        '**확인할 점**\n· 빈 입력 거부 · 새로고침 후 유지 · 390px에서 가로 넘침 없음 · 버튼 44px' + DEMO_TAG;
+    }
+
+    if (ic.kind === 'debug') {
+      return '**증상**\n“' + what + '”\n\n' +
+        '**가능한 원인**\n1. 입력값이 비었거나 형식이 다름 — 확인: 같은 동작을 빈 값으로 한 번 더\n2. 연결(키·주소)이 끊김 — 확인: 설정 › 연결 확인\n3. 이전 상태가 남아 있음 — 확인: 새 대화/새로고침 후 재현\n\n' +
+        '**먼저 할 확인 순서**\n재현 → 화면의 오류 문구 그대로 읽기 → 2번(연결) 확인 → 그래도 같으면 3번(상태 초기화)' + DEMO_TAG;
+    }
+
+    if (ic.kind === 'plan') {
+      return '**목표**\n' + what + '\n\n' +
+        '**순서**\n1. 오늘: 끝낼 수 있는 크기로 한 가지를 자르기\n2. 2~3일: 필요한 준비물(사람·돈·시간) 확인\n3. 일주일: 첫 결과물 1개 만들기\n\n' +
+        '**먼저 할 한 가지**: 지금 30분 안에 끝나는 첫 단계 하나.' + DEMO_TAG;
+    }
+
+    if (ic.kind === 'write') {
+      return '**제목안**\n· ' + J.clip(what, 24) + ', 지금 정리하면 이렇게 됩니다\n\n' +
+        '**도입**\n' + J.clip(what, 40) + ' — 결론부터 말하면, 작게 시작해 빨리 확인하는 쪽이 안전합니다.\n\n' +
+        '**본문**\n· 왜 지금인가: 미루면 비용이 커집니다.\n· 무엇부터인지: 한 가지를 골라 끝까지.\n· 어떻게 확인하는지: 일주일 뒤 지표 하나.\n\n' +
+        '**마무리**\n오늘 30분, 한 가지만 끝내 보세요.' + DEMO_TAG;
+    }
+
+    if (ic.kind === 'creative') {
+      return '**아이디어**\n· 반대로 뒤집기: 모두가 “더”를 말할 때 “덜”로 승부하기\n· 다른 분야에서 빌려오기: ' + J.clip(what, 20) + '를 요리·여행의 문법으로 바꿔 보기\n· 제약 걸기: 하루 30분·0원이라는 조건을 먼저 정하고 그 안에서 풀기\n\n' +
+        '**가장 해볼 만한 것**: 제약을 먼저 거는 쪽 — 아이디어가 아니라 실행이 남습니다.' + DEMO_TAG;
+    }
+
+    if (ic.kind === 'explain') {
+      return '**한 줄로**\n' + J.clip(what, 50) + ' — 핵심은 “무엇을 하는지”보다 “무엇을 대신해 주는지”입니다.\n\n' +
+        '**왜 그런가**\n도구가 늘어날수록 사람이 고르는 일이 늘어납니다. 그래서 고르는 일을 대신해 주는 쪽이 쓸모가 큽니다.\n\n' +
+        '**예시**\n같은 질문에도 “정리해 줘”와 “이름을 지어 줘”는 필요한 답의 모양이 다릅니다.\n\n' +
+        '**흔한 오해**\n똑똑한 모델 하나면 다 된다고 생각하기 쉽지만, 실제로는 의도를 읽고 형식을 고르는 단계가 따로 필요합니다.' + DEMO_TAG;
+    }
+
+    /* general · everyday · proposal */
+    if (ic.kind === 'everyday') {
+      return '네, 말씀하신 “' + J.clip(what, 30) + '” 듣고 있어요. 짧게 정리하면 지금은 한 가지만 골라 시작하는 게 좋겠습니다. 더 자세히 알려주시면 그에 맞게 도와드릴게요.' + DEMO_TAG;
+    }
+
+    var frameHead = frame ? '**' + frame + ' 관점**\n' : '';
+    return frameHead + '“' + J.clip(what, 40) + '”에 대해 이렇게 이해했습니다.\n\n' +
+      '· 요청의 핵심: ' + J.clip(what, 50) + '\n' +
+      '· 제가 먼저 확인할 것: 무엇을 결과물로 원하는지(이름·비교·구현·설명)\n' +
+      '· 바로 쓸 수 있는 답: 질문의 형태에 맞춰 필요한 만큼만 정리합니다.\n\n' +
+      '더 구체적인 조건(대상·상황·원하는 형식)을 알려주시면 그에 맞게 다시 정리하겠습니다.' + DEMO_TAG;
+  }
+
+  J.demoAnswer = answerDemo;
 
   function topicOf(opts) {
     var msgs = opts.messages || [];
@@ -360,6 +499,8 @@
     var topic = opts.topic ? J.clip(J.plain(opts.topic).replace(/^\[[^\]]*\]\s*/g, ''), 80)
       : J.clip(J.plain(topicOf(opts)).replace(/^\[[^\]]*\]\s*/g, ''), 80);
     var who = opts.who || '자비스';
+    var ic = J.intentClass ? J.intentClass(opts.topic || topic) : { kind: 'general' };
+    var frame = opts.frame || '';
     if (kind === 'jarvis') {
       var hasImg = (opts.messages || []).some(function (m) { return Array.isArray(m.content) && m.content.some(function (p) { return p.type === 'image_url'; }); });
       if (hasImg) {
@@ -368,17 +509,15 @@
           '1. 사진에 보이는 글자와 숫자를 그대로 옮겨 적기\n' +
           '2. 고지서·약봉투·영수증이면 금액, 납기일, 복용법만 뽑기\n' +
           '3. 모르는 단어는 쉬운 말로 바꾸기\n\n' +
-          '지금은 체험 모드라 사진 내용을 실제로 읽지는 않습니다. 열쇠를 넣으면 방금 찍은 이 사진을 바로 읽고 위 형식으로 답합니다.' + DEMO_TAG;
+          '지금은 체험 모드라 사진 내용을 실제로 읽지는 않습니다. 열쇠를 넣으면 방금 찍은 이 사진을 바로 읽습니다.' + DEMO_TAG;
       }
-      return '네, ' + (topic ? '“' + J.clip(topic, 40) + '”에 대해 ' : '') + '정리해 드릴게요.\n\n' +
-        '**한 줄 결론**\n' +
-        '지금 상황에서 가장 빨리 효과를 보는 순서는 ① 지금 할 수 있는 일 1개를 정하고 ② 비용·시간을 숫자로 적고 ③ 일주일 뒤 다시 보는 것입니다.\n\n' +
-        '**바로 할 일 3가지**\n' +
-        '1. 목표를 한 문장으로 적기 — 결과물이 무엇인지 분명히\n' +
-        '2. 필요한 준비물(돈·시간·사람)을 표로 3줄만 적기\n' +
-        '3. 오늘 30분 안에 끝낼 수 있는 첫 단계 정하기\n\n' +
-        '**주의할 점**\n' +
-        '확인되지 않은 숫자는 넣지 마세요. 모르면 “확인 필요”로 남기는 편이 안전합니다.' + DEMO_TAG;
+      return answerDemo('answer', topic, ic, frame);
+    }
+    if (kind === 'proposal' || kind === 'critique' || kind === 'synthesis') {
+      return answerDemo(kind, topic, ic, frame);
+    }
+    if (kind === 'stage1' && ic.kind !== 'write' && ic.kind !== 'general') {
+      return answerDemo('answer', topic, ic, frame);
     }
     if (kind === 'stage1') {
       return '**한 줄 결론**\n' + (topic ? '“' + J.clip(topic, 46) + '”은 ' : '이 주제는 ') + '작게 시작해 빠르게 검증하는 쪽이 유리합니다.\n\n' +
@@ -515,6 +654,69 @@
       'function add(){var t=(v.value||"").trim();if(!t)return;items.push({text:t,done:false});v.value="";save();render();}' +
       'document.getElementById("add").onclick=add;v.addEventListener("keydown",function(e){if(e.key==="Enter")add()});' +
       'render();})();<\/script></div></body></html>';
+  };
+
+  /* ------------------------------- 열쇠 없음 · 체험 모드 안내 카드 (v1.4.1)
+     키도 없고 체험 모드도 꺼져 있으면 예시 답을 대신 내보내지 않고 이 카드를 보여 줍니다. */
+  J.openKeySetup = function () {
+    if (J.app) J.app.go('settings');
+    setTimeout(function () {
+      var doc = root.document;
+      if (!doc) return;
+      var g = doc.getElementById('keys-group');
+      if (g && g.scrollIntoView) g.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var inp = doc.querySelector('[data-keyin="gemini"]');
+      if (inp) setTimeout(function () { try { inp.focus(); } catch (e) {} }, 320);
+    }, 120);
+    J.toast('무료 키는 10초면 발급됩니다 — 제미나이 또는 OpenRouter');
+  };
+
+  J.nokeyCard = function (opts) {
+    opts = opts || {};
+    var legacy = 0;
+    try { legacy = (J.legacyKeyCandidates && J.legacyKeyCandidates().length) || 0; } catch (e) { legacy = 0; }
+    return '<div class="nokey-card" role="group" aria-label="API 키 연결 안내">' +
+      '<div class="nk-head"><span class="nk-ico" aria-hidden="true">🔌</span>' +
+      '<div class="nk-tx"><b>아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.</b>' +
+      '<span>예시 답변을 대신 보여 드리지 않습니다. 무료 키 하나면 바로 진짜 답이 나옵니다.</span></div></div>' +
+      '<div class="nk-actions">' +
+      '<button class="btn primary sm" data-nk="keys" type="button">🔑 무료 API 키 넣기</button>' +
+      '<button class="btn ghost sm" data-nk="trial" type="button">🎭 필요할 때만 체험 모드 켜기</button>' +
+      '</div>' +
+      (legacy ? '<button class="nk-legacy" data-nk="legacy" type="button">기존 AI TALK(debate)에 넣은 키 ' + legacy + '개 가져오기</button>' : '') +
+      '<p class="nk-note">체험 모드는 설정 › 🎭 체험 모드에서 언제든 끌 수 있습니다.</p>' +
+      '</div>';
+  };
+
+  J.bindNokeyCard = function (scope, opts) {
+    opts = opts || {};
+    if (!scope || !scope.querySelectorAll) return;
+    scope.querySelectorAll('[data-nk]').forEach(function (b) {
+      if (b.__nkBound) return;
+      b.__nkBound = true;
+      b.addEventListener('click', function () {
+        var act = b.getAttribute('data-nk');
+        if (act === 'keys') { J.openKeySetup(); return; }
+        if (act === 'trial') {
+          J.setTrial(true);
+          if (J.settings && J.settings.render) J.settings.render();
+          J.toast('🎭 체험 모드를 켰습니다 — 예시 답변이 나옵니다');
+          if (typeof opts.onTrial === 'function') opts.onTrial();
+          return;
+        }
+        if (act === 'legacy') {
+          var r = J.importLegacyKeys();
+          if (J.settings && J.settings.render) J.settings.render();
+          if (r.added) {
+            J.toast('이전 AI TALK 키 ' + r.added + '개를 가져왔습니다');
+            if (typeof opts.onKeys === 'function') opts.onKeys();
+            else J.openKeySetup();
+          } else {
+            J.toast('가져올 키를 찾지 못했습니다');
+          }
+        }
+      });
+    });
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = J;

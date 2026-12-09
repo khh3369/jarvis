@@ -6,7 +6,7 @@
   'use strict';
 
   var J = root.J = root.J || {};
-  J.VERSION = '1.4.0';
+  J.VERSION = '1.4.1';
   J.APK_FILE = 'jarvis-one-debug.apk';
   J.APK_URL = 'https://khh3369.github.io/jarvis/jarvis-one-debug.apk';
   J.LIVE_URL = 'https://khh3369.github.io/jarvis/';
@@ -91,7 +91,9 @@
         kakao: false,               // 카톡 하늘색 배경
         speak: false,               // 답변 자동 읽기
         speechRate: 1.0,
-        demo: true,                 // 키가 없으면 데모
+        demo: false,                // (v1.4.0 이전 호환용 · 이제 쓰지 않음)
+        trial: false,               // 🎭 체험 모드 — 사용자가 직접 켤 때만 예시 답변
+        trialNoticeSeen: false,     // 체험 모드 안내를 한 번 봤는지
         models: {
           gemini: { fast: 'gemini-2.5-flash', strong: 'gemini-2.5-pro' },
           openrouter: { fast: 'google/gemma-4-31b-it:free', strong: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
@@ -220,10 +222,57 @@
   J.hasAnyKey = function () {
     return ['gemini', 'openrouter', 'openai', 'anthropic'].some(J.hasKey) || !!J.ST.settings.local.base;
   };
-  /* 열쇠가 없으면 언제나 데모. 열쇠가 있으면 실제 호출(원하면 강제 데모). */
+  /* 🎭 체험 모드 — 기본 OFF. 사용자가 설정 스위치로 켰을 때만 예시 답변이 나옵니다.
+     (v1.4.1) 열쇠가 없다고 자동으로 체험 답변을 내보내지 않습니다. */
   J.demoActive = function () {
-    if (!J.hasAnyKey()) return true;
-    return !!J.ST.settings.forceDemo;
+    return !!J.ST.settings.trial;
+  };
+  J.setTrial = function (on) {
+    J.ST.settings.trial = !!on;
+    J.saveSettings();
+    if (J.app && J.app.refreshState) J.app.refreshState();
+    return J.ST.settings.trial;
+  };
+  /* 실제 AI가 답할 수 있는 상태인가 (열쇠가 있거나, 사용자가 체험 모드를 켰거나) */
+  J.aiReady = function () {
+    return J.demoActive() || J.hasAnyKey();
+  };
+
+  /* ---------------------------------------------- 예전 AI TALK(debate/) 열쇠 가져오기 */
+  J.legacyKeyCandidates = function () {
+    var out = [];
+    function push(k) {
+      k = String(k || '').trim();
+      if (!k || k.length < 8) return;
+      if (out.indexOf(k) === -1) out.push(k);
+    }
+    try {
+      var ls = root.localStorage;
+      if (!ls) return out;
+      var raw = ls.getItem('aiDebate.settings.v1');
+      if (raw) {
+        var s = JSON.parse(raw) || {};
+        var c = s.connection || {};
+        push(c.apiKey);
+        push(c.geminiFallbackKey);
+        (Array.isArray(c.keyVault) ? c.keyVault : []).forEach(function (e) { push(e && e.key); });
+      }
+      /* 다른 화면에서만 쓰던 단일 키 흔적 */
+      ['aiDebate.apiKey.v1', 'jarvis.apiKey.v1'].forEach(function (k) { push(ls.getItem(k)); });
+    } catch (e) {}
+    return out;
+  };
+  /* 가져오면 서비스별 보관함에 넣고, 몇 개를 넣었는지 돌려줍니다. */
+  J.importLegacyKeys = function () {
+    var list = J.legacyKeyCandidates();
+    var added = 0;
+    list.forEach(function (k) {
+      var svc = J.serviceOfKey(k) || 'openrouter';
+      var before = J.keyList(svc).length;
+      J.addKey(svc, k);
+      if (J.keyList(svc).length > before) added++;
+    });
+    return { found: list.length, added: added };
   };
   J.maskKey = function (key) {
     var k = String(key || '');

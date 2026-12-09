@@ -323,6 +323,13 @@
     };
     if (H.running) { J.toast('이미 실행 중입니다'); return; }
     if (!recipe.prompt) { J.toast('할 일을 적어 주세요'); return; }
+    if (!J.ai.ready()) {
+      var host0 = $('hub-log');
+      host0.innerHTML = '<div class="wrap" style="padding:0">' + J.nokeyCard() + '</div>';
+      J.bindNokeyCard(host0, { onTrial: function () { run(recipe); } });
+      H.running = false;
+      return;
+    }
     H.running = true;
     $('hub-log').innerHTML = '';
     var log = logStep('<div class="tools-status">① AI가 계획을 세우는 중…</div>');

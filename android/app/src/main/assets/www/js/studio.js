@@ -80,11 +80,14 @@
     } else {
       var who = m.who || '자비스';
       el.innerHTML =
-        '<div class="av" aria-hidden="true">' + (m.emoji || '⚡') + '</div>' +
+        J.avatar('jarvis', { cls: 'av', title: who }) +
         '<div class="body"><div class="who"><b>' + J.esc(who) + '</b><span>' + J.fmtTime(m.at) + '</span>' +
         (m.demo ? '<span class="pill" style="padding:1px 7px;font-size:11px">체험</span>' : '') + '</div>' +
-        '<div class="bubble">' + (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>') + '</div>' +
-        (m.streaming ? '' : actionsHTML(m)) + '</div>';
+        '<div class="bubble' + (m.nokey ? ' bare' : '') + '">' + (m.nokey ? J.nokeyCard() : (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>')) + '</div>' +
+        (m.streaming || m.nokey ? '' : actionsHTML(m)) + '</div>';
+      if (m.nokey) {
+        J.bindNokeyCard(el, { onTrial: m.retry || function () { J.toast('🎭 체험 모드를 켰습니다 — 같은 질문을 한 번 더 보내면 예시 답변이 나옵니다'); } });
+      }
     }
     return el;
   }
@@ -280,11 +283,32 @@
   async function runAnswer(prompt, s, imgs, rawText) {
     S.busy = true;
     setSendState('stop');
+    /* 키도 없고 체험 모드도 꺼져 있으면 — 예시 답 대신 안내 카드 */
+    if (!J.ai.ready()) {
+      var nm = { id: J.uid('m'), role: 'ai', text: '', at: Date.now(), who: '안내', nokey: true, streaming: false };
+      s.messages.push(nm);
+      J.saveChat();
+      nm.retry = function () {
+        var idx = s.messages.indexOf(nm);
+        if (idx >= 0) s.messages.splice(idx, 1);
+        var old = $('st-chat').querySelector('[data-id="' + nm.id + '"]');
+        if (old) old.remove();
+        J.saveChat();
+        runAnswer(prompt, s, imgs, rawText);
+      };
+      var nel = msgNode(nm);
+      $('st-chat').appendChild(nel);
+      $('st-empty').hidden = true;
+      scrollBottom();
+      J.bindNokeyCard(nel, { onTrial: nm.retry });
+      S.busy = false;
+      setSendState('send');
+      return;
+    }
     var m = { id: J.uid('m'), role: 'ai', text: '', at: Date.now(), who: '자비스', emoji: '⚡', demo: J.demoActive(), streaming: true };
     s.messages.push(m);
     var el = msgNode(m);
     $('st-chat').appendChild(el);
-    $('st-chat').lastElementChild.querySelector('.av').textContent = '⚡';
     bindStreamActions(el, m);
     scrollBottom();
 

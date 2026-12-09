@@ -39,15 +39,15 @@
     }
     host.innerHTML = list.map(function (r) {
       var last = r.messages[r.messages.length - 1] || {};
-      var faces = r.participants.slice(0, 3).map(function (id) {
+      var faces = r.participants.slice(0, 4).map(function (id) {
         var a = J.talkAI(id);
-        return '<span style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;margin-left:-6px;background:' + a.soft + ';border:2px solid var(--surface)">' + a.emoji + '</span>';
+        return J.avatarOf(a, { size: 'xs', title: a.name });
       }).join('');
       var preview = last.text ? J.clip(J.plain(last.text), 60) : (last.type === 'build' ? '앱 제작 결과' : '새 대화방');
       return '<button class="room" data-room="' + r.id + '">' +
         '<div class="face" style="background:linear-gradient(145deg,#0E4630,#10A37F);color:#fff">' + (r.kind === 'build' ? '🛠️' : r.reverse ? '🔍' : '💬') + '</div>' +
         '<div class="rm"><b>' + J.esc(r.title) + '</b><p>' + J.esc(preview) + '</p>' +
-        '<div style="display:flex;margin-top:6px;padding-left:6px">' + faces + '</div></div>' +
+        '<div class="faces-line">' + faces + '</div></div>' +
         '<div class="rmeta"><time>' + J.fmtWhen(r.at) + '</time>' +
         (r.unread ? '<span class="unread">' + (r.unread > 99 ? '99+' : r.unread) + '</span>' : '') + '</div>' +
         '</button>';
@@ -77,7 +77,7 @@
     $('talk-sub').textContent = r.participants.map(function (p) { return J.talkAI(p).name; }).join(' · ');
     $('talk-faces').innerHTML = r.participants.map(function (p) {
       var a = J.talkAI(p);
-      return '<span style="background:' + a.soft + '">' + a.emoji + '</span>';
+      return J.avatarOf(a, { size: 'xs', title: a.name });
     }).join('');
     $('talk-roomview').classList.toggle('kakao', !!J.ST.settings.kakao);
     renderStream();
@@ -109,6 +109,16 @@
     var el = doc.createElement('div');
     m.id = m.id || J.uid('t');
     el.dataset.mid = m.id;
+    if (m.type === 'nokey') {
+      el.className = 'tmsg sys';
+      el.style.width = '100%';
+      el.innerHTML = '<div style="width:100%">' + J.nokeyCard() + '</div>';
+      J.bindNokeyCard(el, {
+        onTrial: function () { if (T.retry) T.retry(); },
+        onKeys: function () { J.openKeySetup(); }
+      });
+      return el;
+    }
     if (m.type === 'sys') {
       el.className = 'tmsg sys';
       el.innerHTML = '<div class="tb"><div class="tbub">' + J.esc(m.text) + '</div></div>';
@@ -164,10 +174,19 @@
       return el;
     }
     // AI
+    if (m.nokeyCard) {
+      el.className = 'tmsg sys';
+      el.style.width = '100%';
+      el.innerHTML = '<div style="width:100%">' + J.nokeyCard() + '</div>';
+      J.bindNokeyCard(el, { onTrial: function () { if (T.retry) T.retry(); } });
+      return el;
+    }
     var ai = J.talkAI(m.who);
-    el.className = 'tmsg';
-    el.innerHTML = '<div class="av" style="background:' + ai.soft + ';color:' + ai.color + '">' + ai.emoji + '</div>' +
-      '<div class="tb"><div class="tn"><b>' + ai.name + '</b><span class="role">' + J.esc(m.role || ai.role) + '</span></div>' +
+    el.className = 'tmsg' + (m.stage === 'chat' ? ' chat-turn' : '');
+    el.innerHTML = J.avatarOf(ai, { cls: 'av', title: ai.name }) +
+      '<div class="tb"><div class="tn"><b>' + J.esc(ai.name) + '</b>' +
+      (ai.frame ? '<span class="frame-tag">' + J.esc(ai.frame.name) + '</span>' : '') +
+      '<span class="role">' + J.esc(m.role || ai.role) + '</span></div>' +
       '<div class="tbub">' + (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>') + '</div>' +
       (m.agents && m.agents.length ? '<div class="agent-report"><b>산하 에이전트 보고</b>' + m.agents.map(function (a) {
         return '<div class="ar"><span class="em">·</span><span>' + J.esc(a) + '</span></div>';
@@ -299,10 +318,26 @@
     appendMsg(r, { type: 'user', text: text, images: opts.images || [], at: Date.now() });
     openRoom(r.id);
     if (!text.trim() && !(opts.images || []).length && !(opts.atts || []).length) return;
+    /* 키도 없고 체험 모드도 꺼져 있으면 — 예시 답 대신 안내 카드 */
+    if (!J.ai.ready()) {
+      nokeyThen(r, function () { if (opts.build) runBuild(r); else runTalk(r); });
+      return;
+    }
     if (opts.build) await runBuild(r);
     else await runTalk(r);
   }
   T.start = start;
+
+  /* 열쇠 없음 카드 + 체험 모드를 켰을 때 다시 실행 */
+  function nokeyThen(r, action) {
+    T.retry = function () {
+      r.messages = r.messages.filter(function (x) { return x.type !== 'nokey'; });
+      J.saveRooms();
+      if (T.activeId === r.id) renderStream();
+      action();
+    };
+    appendMsg(r, { type: 'nokey', at: Date.now() });
+  }
 
   /* ------------------------------------------------ 3단계 토론 */
   function attText(r) {
@@ -319,6 +354,8 @@
     if (m.role === '다듬기') return 'polish';
     if (m.role === '할 일 정리') return 'todo';
     if (m.role === '번역') return 'translate';
+    if (m.role === '정리') return 'synthesis';
+    if (m.stage === 'chat') return 'proposal';
     if (m.stage === 1) return 'proposal';
     if (m.stage === 2) return 'critique';
     if (m.stage === 3) return 'synthesis';
@@ -329,10 +366,13 @@
     var ctrl = new AbortController();
     T.abort = ctrl;
     var last = 0;
+    var sa = J.talkAI(m.who);
     try {
       var text = await J.ai.ask({
         kind: demoKind(m),
         topic: r.topic,
+        who: sa.name,
+        frame: sa.frame ? sa.frame.name : '',
         messages: [{ role: 'system', content: system }, { role: 'user', content: userText }],
         target: target,
         signal: ctrl.signal,
@@ -350,6 +390,13 @@
       return text;
     } catch (e) {
       m.streaming = false;
+      if (e && e.kind === 'nokey') {
+        m.nokeyCard = true;
+        m.text = '';
+        J.saveRooms();
+        replaceMsgNode(r, m);
+        return '';
+      }
       m.text = (m.text ? m.text + '\n\n' : '') + '⚠️ ' + J.aiFriendly(e);
       J.saveRooms();
       replaceMsgNode(r, m);
@@ -375,7 +422,7 @@
       var atts = attText(r);
       var base = topic + (atts ? '\n\n[첨부 자료]\n' + atts : '');
 
-      appendMsg(r, { type: 'sys', text: '1단계 · 각자 독립 제안' });
+      appendMsg(r, { type: 'sys', text: '1단계 · 각자 독립 제안 — AI마다 사고 프레임이 다릅니다' });
       var pMsgs = r.participants.map(function (id) {
         var ai = J.talkAI(id);
         var m = { type: 'ai', who: id, role: ai.role, text: '', at: Date.now(), streaming: true, stage: 1 };
@@ -384,22 +431,24 @@
         return m;
       });
       if (T.activeId === r.id) renderStream();
-      await Promise.all(pMsgs.map(function (m) {
-        var ai = J.talkAI(m.who);
-        var sys = J.P.reverse ? J.P.reverseSystem(ai) : J.P.proposalSystem(ai, r, { agents: true, attachments: !!atts });
-        return askInto(r, m, sys, '요청: ' + base, targetForAI(ai, 'fast'), 900).then(function () {
-          var p = parseAgents(m.text || '');
-          m.text = p.text;
-          m.agents = p.agents;
-          replaceMsgNode(r, m);
-        });
-      }));
+      /* 429 한도 보호 — 한 명씩 차례로 호출합니다. */
+      for (var pi = 0; pi < pMsgs.length; pi++) {
+        var pm = pMsgs[pi];
+        var pai = J.talkAI(pm.who);
+        var psys = J.P.reverse ? J.P.reverseSystem(pai) : J.P.proposalSystem(pai, r, { agents: true, attachments: !!atts });
+        await askInto(r, pm, psys, '요청: ' + base, targetForAI(pai, 'fast'), 900);
+        var pp = parseAgents(pm.text || '');
+        pm.text = pp.text;
+        pm.agents = pp.agents;
+        replaceMsgNode(r, pm);
+        if (pi < pMsgs.length - 1) await J.sleep(420);
+      }
 
       var proposals = pMsgs.map(function (m) {
         return '[' + J.talkAI(m.who).name + '의 제안]\n' + J.clip(m.text || '', 1600);
       }).join('\n\n');
 
-      appendMsg(r, { type: 'sys', text: '2단계 · 서로 비평' });
+      appendMsg(r, { type: 'sys', text: '2단계 · 서로 비평 — 맹점을 짚고 더 나은 대안을 냅니다' });
       var cMsgs = r.participants.map(function (id) {
         var ai = J.talkAI(id);
         var m = { type: 'ai', who: id, role: '비평', text: '', at: Date.now(), streaming: true, stage: 2 };
@@ -408,11 +457,13 @@
         return m;
       });
       if (T.activeId === r.id) renderStream();
-      await Promise.all(cMsgs.map(function (m) {
-        var ai = J.talkAI(m.who);
-        var others = r.participants.filter(function (x) { return x !== m.who; }).map(function (x) { return J.talkAI(x).name; });
-        return askInto(r, m, J.P.critiqueSystem(ai, others), '주제: ' + base + '\n\n' + proposals, targetForAI(ai, 'fast'), 700);
-      }));
+      for (var ci = 0; ci < cMsgs.length; ci++) {
+        var cm = cMsgs[ci];
+        var cai = J.talkAI(cm.who);
+        var others = r.participants.filter(function (x) { return x !== cm.who; }).map(function (x) { return J.talkAI(x).name; });
+        await askInto(r, cm, J.P.critiqueSystem(cai, others, r), '주제: ' + base + '\n\n' + proposals, targetForAI(cai, 'fast'), 700);
+        if (ci < cMsgs.length - 1) await J.sleep(420);
+      }
 
       var critiques = cMsgs.map(function (m) {
         return '[' + J.talkAI(m.who).name + '의 비평]\n' + J.clip(m.text || '', 1200);
@@ -426,7 +477,7 @@
       r.messages.push(jm);
       if (T.activeId === r.id) renderStream();
       var names = r.participants.map(function (id) { return J.talkAI(id).name; });
-      await askInto(r, jm, J.P.synthesisSystem(names),
+      await askInto(r, jm, J.P.synthesisSystem(names, r),
         '주제: ' + base + '\n\n' + proposals + '\n\n' + critiques, targetForAI(jai, 'strong'), 1600);
 
       appendMsg(r, { type: 'sys', text: '완료 · 아래 버튼으로 다듬기·할 일·번역·앱 만들기를 이어갈 수 있습니다' });
@@ -557,6 +608,7 @@
   T.simulateHtml = simulateHtml;
 
   async function runBuild(r) {
+    if (!J.ai.ready()) { nokeyThen(r, function () { runBuild(r); }); return; }
     T.running = true;
     setRunning(true);
     var m = { id: J.uid('t'), type: 'build', at: Date.now(), build: { stepStatus: ['idle', 'idle', 'idle', 'idle'], state: '설계 중', fixes: 0, html: '', errors: [] } };
@@ -756,7 +808,69 @@
     });
   }
 
-  /* ------------------------------------------------ 보내기 */
+  /* ------------------------------------------------ 보내기 (다자 참여) */
+  function historyText(r, limit, excludeText) {
+    var list = r.messages.filter(function (x) {
+      if (x.type === 'build' || x.type === 'tools' || x.type === 'nokey' || x.type === 'intent') return false;
+      if (!x.text) return false;
+      if (excludeText && x.type === 'user' && x.text === excludeText) return false;
+      return true;
+    });
+    return list.slice(-(limit || 14)).map(function (x) {
+      if (x.type === 'user') return '나: ' + J.clip(x.text, 600);
+      if (x.type === 'sys') return '— ' + J.clip(x.text, 120);
+      var nm = x.who ? J.talkAI(x.who).name : 'AI';
+      return nm + (x.role ? ' (' + x.role + ')' : '') + ': ' + J.clip(x.text, 600);
+    }).join('\n');
+  }
+
+  /* 한 메시지에 여러 AI가 차례로 답하고, 앞사람을 받아친 뒤, 마지막에 더 나은 결론으로 정리합니다. */
+  async function runChatTurn(r, text) {
+    T.running = true; setRunning(true);
+    var spoke = '';
+    try {
+      var members = r.participants.slice(0, 4);
+      if (!members.length) members = ['claude'];
+      for (var i = 0; i < members.length; i++) {
+        var ai = J.talkAI(members[i]);
+        var m = { id: J.uid('t'), type: 'ai', who: ai.id, role: i === 0 ? '답변' : '받아치기', text: '', at: Date.now(), streaming: true, stage: 'chat' };
+        r.messages.push(m);
+        if (T.activeId === r.id) { renderStream(); scrollBottom(); }
+        var hist = historyText(r, 14, text);
+        await askInto(r, m, J.P.chatSystem(ai, r, { first: i === 0 }),
+          '대화 맥락:\n' + hist + '\n\n내 메시지: ' + text, targetForAI(ai, 'fast'), 800);
+        if (m.text) spoke = m.text;
+        /* 429 한도 보호 — 순서대로, 사이를 조금 띄웁니다. */
+        if (i < members.length - 1) await J.sleep(900);
+      }
+      if (members.length > 1) {
+        appendMsg(r, { type: 'sys', text: '🔁 모두의 말을 합쳐 더 나은 결론으로 정리합니다' });
+        var judge = r.participants.indexOf('claude') !== -1 ? 'claude' : members[0];
+        var jai = J.talkAI(judge);
+        var jm = { id: J.uid('t'), type: 'ai', who: jai.id, role: '정리', text: '', at: Date.now(), streaming: true, stage: 'chat' };
+        r.messages.push(jm);
+        if (T.activeId === r.id) { renderStream(); scrollBottom(); }
+        var names = members.map(function (id) { return J.talkAI(id).name; });
+        await askInto(r, jm, J.P.chatSummarySystem(names, r),
+          '대화 맥락:\n' + historyText(r, 22, text) + '\n\n내 메시지: ' + text, targetForAI(jai, 'strong'), 900);
+        if (jm.text) spoke = jm.text;
+        T.lastSummary = jm.text;
+        J.addRecord('talk', { id: r.id, refId: r.id, title: r.title, summary: jm.text, at: Date.now() });
+        try {
+          if (J.brain && J.brain.push) {
+            J.brain.push({ key: 'talk:' + r.id, type: 'talk', title: r.title, body: historyText(r, 30, ''), at: Date.now() });
+          }
+        } catch (eHook) {}
+      }
+      if (J.ST.settings.speak && spoke) J.studio.speak(spoke);
+    } catch (e) {
+      J.toast(J.aiFriendly(e));
+    } finally {
+      T.running = false; setRunning(false);
+    }
+  }
+  T.runChatTurn = runChatTurn;
+
   async function send() {
     var r = activeRoom();
     var ta = $('talk-input');
@@ -766,22 +880,8 @@
     ta.value = '';
     ta.style.height = 'auto';
     appendMsg(r, { type: 'user', text: text });
-    T.running = true; setRunning(true);
-    try {
-      // 짧은 후속 질문은 마지막 결론을 참고해 바로 답한다
-      var ai = J.talkAI(r.participants.indexOf('claude') !== -1 ? 'claude' : r.participants[0]);
-      var m = { id: J.uid('t'), type: 'ai', who: ai.id, role: '답변', text: '', at: Date.now(), streaming: true };
-      r.messages.push(m);
-      if (T.activeId === r.id) renderStream();
-      var history = r.messages.slice(-8).filter(function (x) { return x.text && x.type !== 'build'; })
-        .map(function (x) { return (x.type === 'user' ? '나: ' : J.talkAI(x.who).name + ': ') + J.clip(x.text, 700); }).join('\n\n');
-      await askInto(r, m, ai.persona + '\n한국어로 짧고 분명하게 답합니다.', '대화 맥락:\n' + history + '\n\n내 요청: ' + text, targetForAI(ai, 'fast'), 1000);
-      if (J.ST.settings.speak && m.text) J.studio.speak(m.text);
-    } catch (e) {
-      J.toast(J.aiFriendly(e));
-    } finally {
-      T.running = false; setRunning(false);
-    }
+    if (!J.ai.ready()) { nokeyThen(r, function () { runChatTurn(r, text); }); return; }
+    await runChatTurn(r, text);
   }
   T.send = send;
 

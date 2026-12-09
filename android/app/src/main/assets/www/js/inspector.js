@@ -1610,7 +1610,7 @@
     if (r.findings.length) r.findings.slice(0, 4).forEach(function (f) { lines.push('· ' + f.title + ' — ' + f.detail); });
     else lines.push('· 눈에 띄는 위험 신호는 없습니다. 다만 출처를 모르는 APK는 설치 전에 서명과 배포처를 확인하세요.');
     lines.push('');
-    lines.push('_체험 모드 요약입니다. 설정에서 AI 열쇠를 넣으면 같은 자료를 AI가 더 깊게 해석합니다._');
+    lines.push('_기기 안 규칙으로 요약했습니다. AI 열쇠를 넣으면 같은 자료를 AI가 더 깊게 해석합니다._');
     return lines.join('\n');
   }
 

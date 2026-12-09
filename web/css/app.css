@@ -998,3 +998,74 @@ html[data-theme="dark"] .kb-rec{ background:rgba(55,199,155,.14); color:var(--br
   .part-tt b{ font-size:var(--fs-2xs); }
   .part-now{ max-width:84px; font-size:10px; }
 }
+
+/* ================================================================
+   v1.4.1 — AI 브랜드 아바타 · 체험 모드 스위치 · 키 연결 안내 카드
+   ================================================================ */
+.brand-state{
+  font: inherit; font-size: var(--fs-2xs); color: var(--muted); line-height: 1.3;
+  margin-top: 2px; padding: 1px 6px 1px 0; text-align: left; background: transparent;
+  border: 0; border-radius: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.brand-state:active{ background: rgba(20,22,25,.06); }
+.brand-state.state-off{ color: var(--warn, #B4572F); }
+.brand-state.state-trial{ color: var(--brand); font-weight: 700; }
+
+/* AI 회사 로고 아바타 */
+.ai-av{
+  display: grid; place-items: center; flex: none;
+  width: 38px; height: 38px; border-radius: 13px; overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 0 1px 2px rgba(16,24,20,.14);
+}
+.ai-av svg{ width: 62%; height: 62%; display: block; }
+.ai-av.xs{ width: 24px; height: 24px; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.ai-av.xs svg{ width: 70%; height: 70%; }
+.ai-av.sm{ width: 28px; height: 28px; border-radius: 9px; }
+.ai-av.sm svg{ width: 66%; height: 66%; }
+.tmsg .av.ai-av{ font-size: 0; }
+.msg .av.ai-av{ font-size: 0; }
+.stage .st-ai{ padding: 0; overflow: hidden; }
+.stage .st-ai .ai-av{ width: 40px; height: 40px; border-radius: 13px; box-shadow: none; }
+.pp-ai-em.ai-av{ box-shadow: none; }
+.room-top .faces .ai-av{ border: 2px solid var(--bg); border-radius: 8px; margin-left: -6px; padding: 0; }
+.room-top .faces .ai-av:first-child{ margin-left: 0; }
+.faces-line{ display: flex; margin-top: 6px; padding-left: 0; }
+.faces-line .ai-av{ margin-left: -5px; border: 2px solid var(--surface); }
+.faces-line .ai-av:first-child{ margin-left: 0; }
+.frame-tag{
+  font-size: 10px; font-weight: 700; letter-spacing: .01em;
+  color: var(--brand); background: var(--brand-soft); border-radius: 999px; padding: 1px 7px;
+}
+html[data-theme="dark"] .frame-tag{ background: rgba(55,199,155,.14); color: var(--brand-2); }
+.tmsg.chat-turn .tbub{ border-top-left-radius: 4px; }
+
+/* 열쇠 없음 카드 */
+.nokey-card{
+  width: 100%; background: var(--surface); border: 1px solid var(--line-2);
+  border-radius: var(--r-md); padding: 14px; box-shadow: var(--shadow-1);
+}
+.nk-head{ display: flex; gap: 10px; align-items: flex-start; }
+.nk-ico{ font-size: 20px; line-height: 1.1; flex: none; }
+.nk-tx{ min-width: 0; }
+.nk-tx b{ display: block; font-size: var(--fs-sm); line-height: 1.45; }
+.nk-tx span{ display: block; font-size: var(--fs-xs); color: var(--muted); margin-top: 3px; line-height: 1.5; }
+.nk-actions{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.nk-actions .btn{ flex: 1 1 160px; }
+.nk-legacy{
+  margin-top: 10px; width: 100%; min-height: 40px; border-radius: 12px;
+  border: 1px dashed var(--line-2); background: transparent; color: var(--ink-2); font-size: var(--fs-xs); font-weight: 650;
+}
+.bubble.bare{ padding:0; border:0; background:transparent; box-shadow:none; display:block; }
+.nk-note{ font-size: var(--fs-2xs); color: var(--faint); margin-top: 9px; line-height: 1.5; }
+
+/* 연결 상태 시트 */
+.conn-card{
+  display: flex; gap: 12px; align-items: flex-start; padding: 14px;
+  border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line);
+}
+.conn-card.ok{ background: var(--brand-softer); border-color: rgba(16,163,127,.25); }
+.conn-card.trial{ background: rgba(255,196,0,.12); border-color: rgba(255,171,0,.35); }
+.conn-card.off{ background: rgba(180,87,47,.08); border-color: rgba(180,87,47,.25); }
+.conn-card .cc-ico{ font-size: 22px; line-height: 1.1; flex: none; }
+.conn-card .cc-tx b{ display: block; font-size: var(--fs-sm); }
+.conn-card .cc-tx span{ display: block; font-size: var(--fs-xs); color: var(--muted); margin-top: 3px; line-height: 1.5; }

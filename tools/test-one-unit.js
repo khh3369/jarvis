@@ -43,7 +43,10 @@ ok(J.isFreeModel('x/y:free'), ':free 모델 감지');
 
 console.log('\n[3] 상태 · 보관함');
 J.load();
-ok(J.demoActive() === true, '열쇠 없으면 데모');
+ok(J.demoActive() === false, 'v1.4.1 — 열쇠 없어도 체험 모드는 기본 OFF');
+J.setTrial(true);
+ok(J.demoActive() === true, '체험 모드를 켜면 예시 답변');
+J.setTrial(false);
 J.addKey('gemini', 'AIzaSyTEST00000000000000000000000000');
 J.addKey('gemini', 'AIzaSySECOND000000000000000000000000');
 eq(J.keyList('gemini').length, 2, '열쇠 2개 저장');

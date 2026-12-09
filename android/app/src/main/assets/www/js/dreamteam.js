@@ -53,7 +53,7 @@
       var stateTxt = status === 'run' ? '진행 중' : status === 'done' ? '완료' : status === 'error' ? '다시' : '대기';
       return '<article class="stage ' + cls + ((out || status === 'run') ? ' open' : '') + '" data-stage="' + i + '">' +
         '<div class="st-head">' +
-          '<div class="st-ai" style="background:' + ai.soft + ';color:' + ai.color + '">' + ai.emoji + '</div>' +
+          '<div class="st-ai">' + J.avatar(ai.id, { title: ai.name }) + '</div>' +
           '<div class="st-meta"><b>' + st.no + '. ' + st.label + ' · ' + ai.name + '</b><span>' + J.esc(st.sub) + '</span></div>' +
           '<span class="st-state">' + stateTxt + '</span>' +
         '</div>' +
@@ -149,7 +149,7 @@
     var st = stageAt(i);
     var lines = [];
     if (D.intent) {
-      lines.push('[사용자의 진짜 의도]\n· 목적: ' + D.intent.goal + '\n· 대상: ' + D.intent.audience + '\n· 결과물: ' + D.intent.output);
+      lines.push('[사용자의 진짜 의도]\n· 목적: ' + D.intent.goal + '\n· 대상: ' + D.intent.audience + '\n· 의도: ' + (D.intent.kindLabel || '일반 질문') + '\n· 결과물: ' + D.intent.output);
     }
     lines.push('[주제]\n' + (D.topic || ''));
     var attTxt = D.atts.map(function (a) {
@@ -313,6 +313,15 @@
     D.final = '';
     render();
     if (!D.topic.trim()) { J.toast('주제를 먼저 적어 주세요'); $('dt-topic').focus(); return; }
+    if (!J.ai.ready()) {
+      var host = $('dt-intent');
+      if (host) {
+        host.innerHTML = J.nokeyCard();
+        J.bindNokeyCard(host, { onTrial: function () { start(D.topic, {}); } });
+        host.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return;
+    }
     D.auto = !!J.ST.settings.auto;
     await runFrom(0);
   }

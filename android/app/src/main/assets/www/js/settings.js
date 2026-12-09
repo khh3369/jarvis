@@ -42,6 +42,7 @@
     if (!host) return;
     var st = J.ST.settings;
     var anyKey = J.hasAnyKey();
+    var legacyCount = (J.legacyKeyCandidates() || []).length;
     host.innerHTML =
       /* 시작 */
       '<div class="set-group">' +
@@ -50,8 +51,11 @@
         '<div class="sx"><button class="switch' + on(st.auto) + '" id="sw-auto" role="switch" aria-checked="' + checked(st.auto) + '"></button></div></div>' +
         '<div class="set-row"><div class="si">💎</div><div class="stx"><b>유료 1개만 쓰기</b><span>' + (st.mode === 'paid' ? '지금: ' + ({ claude: '클로드', chatgpt: '챗GPT', gemini: '제미나이' }[st.paidAI]) + '만 유료' : '지금: 완전 무료 조합') + '</span></div>' +
         '<div class="sx"><button class="btn ghost sm" id="btn-paid">바꾸기</button></div></div>' +
-        '<div class="set-row"><div class="si">' + (anyKey ? '🔗' : '🧪') + '</div><div class="stx"><b>' + (anyKey ? '연결됨' : '체험 모드') + '</b><span>' + (anyKey ? J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ') : '열쇠 없이도 화면과 흐름을 모두 써볼 수 있습니다') + '</span></div>' +
-        (anyKey ? '<div class="sx"><span class="pill ok">정상</span></div>' : '<div class="sx"><button class="btn soft sm" id="btn-gokeys">열쇠 넣기</button></div>') + '</div>' +
+        '<div class="set-row"><div class="si">' + (anyKey ? '🔗' : '🔑') + '</div><div class="stx"><b>' + (anyKey ? 'AI 연결됨' : 'AI 연결 없음') + '</b><span>' + (anyKey ? J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ') : '무료 키 하나만 넣으면 실제 AI가 답합니다') + '</span></div>' +
+        (anyKey ? '<div class="sx"><span class="pill ok">정상</span></div>' : '<div class="sx"><button class="btn soft sm" id="btn-gokeys">키 넣기</button></div>') + '</div>' +
+        '<div class="set-row"><div class="si">🎭</div><div class="stx"><b>체험 모드</b><span>' + (st.trial ? '켜짐 · 키가 없어도 예시 답변으로 화면과 흐름을 볼 수 있습니다' : '꺼짐 · 필요할 때만 켜서 예시 답변을 미리 봅니다') + '</span></div>' +
+        '<div class="sx"><button class="switch' + on(st.trial) + '" id="sw-trial" role="switch" aria-checked="' + checked(st.trial) + '"></button></div></div>' +
+        (legacyCount ? '<div class="set-row"><div class="si">📥</div><div class="stx"><b>이전 AI TALK 키 가져오기</b><span>debate에 넣어 둔 키 ' + legacyCount + '개를 이 앱으로</span></div><div class="sx"><button class="btn ghost sm" id="btn-legacy">가져오기</button></div></div>' : '') +
         '<div class="set-row"><div class="si">✨</div><div class="stx"><b>무료 모델 자동 세팅</b><span>무료 모델·기본 모델을 한 번에 맞춥니다</span></div>' +
         '<div class="sx"><button class="btn soft sm" id="btn-free">⚡ 자동</button></div></div>' +
       '</div>' +
@@ -113,6 +117,8 @@
       '</div>';
 
     bind();
+    var sv = $('set-ver');
+    if (sv) sv.textContent = J.VERSION;
   }
   S.render = function () { render(); if (J.app && J.app.refreshState) J.app.refreshState(); };
 
@@ -127,6 +133,20 @@
       J.toast(st.auto ? '완전 자동 — 알아서 완주합니다' : '단계마다 확인합니다');
     });
     host.querySelector('#btn-paid').addEventListener('click', paidSheet);
+    host.querySelector('#sw-trial').addEventListener('click', function () {
+      var v = J.setTrial(!st.trial);
+      this.classList.toggle('on', v);
+      this.setAttribute('aria-checked', v ? 'true' : 'false');
+      render();
+      J.toast(v ? '🎭 체험 모드를 켰습니다 — 예시 답변이 나옵니다' : '체험 모드를 껐습니다 — 실제 AI만 답합니다');
+    });
+    var lg = host.querySelector('#btn-legacy');
+    if (lg) lg.addEventListener('click', function () {
+      var r = J.importLegacyKeys();
+      if (J.app) J.app.refreshState();
+      render();
+      J.toast(r.added ? '이전 키 ' + r.added + '개를 가져왔습니다' : '가져올 키를 찾지 못했습니다');
+    });
     var gokeys = host.querySelector('#btn-gokeys');
     if (gokeys) gokeys.addEventListener('click', function () {
       var g = host.querySelector('#keys-group');
@@ -373,6 +393,47 @@
             ta.value = p.body;
             ta.dispatchEvent(new Event('input'));
           });
+        });
+      }
+    });
+  };
+
+  /* 상단 배지 클릭 → 연결 상태 · 체험 모드 · 키 넣기 */
+  S.connectionSheet = function () {
+    var st = J.ST.settings;
+    var anyKey = J.hasAnyKey();
+    var legacy = (J.legacyKeyCandidates() || []).length;
+    var state = anyKey ? 'ok' : st.trial ? 'trial' : 'off';
+    J.sheet({
+      title: '연결 상태',
+      body:
+        '<div class="conn-card ' + state + '">' +
+        '<div class="cc-ico">' + (anyKey ? '🔗' : st.trial ? '🎭' : '🔌') + '</div>' +
+        '<div class="cc-tx"><b>' + (anyKey ? 'AI 연결됨' : st.trial ? '체험 모드 켜짐' : 'AI 연결 안 됨') + '</b>' +
+        '<span>' + (anyKey
+          ? J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ') + '로 답합니다'
+          : st.trial ? '키 없이 예시 답변으로 화면과 흐름을 봅니다.' : '아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.') +
+        '</span></div></div>' +
+        '<div class="nk-actions" style="margin-top:12px">' +
+        '<button class="btn primary sm" id="cs-keys" type="button">🔑 무료 API 키 넣기</button>' +
+        '<button class="btn ghost sm" id="cs-trial" type="button">' + (st.trial ? '🎭 체험 모드 끄기' : '🎭 필요할 때만 체험 모드 켜기') + '</button>' +
+        '</div>' +
+        (legacy ? '<button class="nk-legacy" id="cs-legacy" type="button">기존 AI TALK(debate) 키 ' + legacy + '개 가져오기</button>' : '') +
+        '<p class="nk-note">무료 키: Google AI Studio(제미나이) · OpenRouter — 카드 등록 없이 발급됩니다.</p>',
+      onMount: function (sheet) {
+        sheet.querySelector('#cs-keys').addEventListener('click', function () { J.closeSheet(); J.openKeySetup(); });
+        sheet.querySelector('#cs-trial').addEventListener('click', function () {
+          var v = J.setTrial(!st.trial);
+          J.closeSheet();
+          render();
+          J.toast(v ? '🎭 체험 모드를 켰습니다' : '체험 모드를 껐습니다');
+        });
+        var l = sheet.querySelector('#cs-legacy');
+        if (l) l.addEventListener('click', function () {
+          var r = J.importLegacyKeys();
+          J.closeSheet(); render();
+          if (J.app) J.app.refreshState();
+          J.toast(r.added ? '이전 키 ' + r.added + '개를 가져왔습니다' : '가져올 키를 찾지 못했습니다');
         });
       }
     });

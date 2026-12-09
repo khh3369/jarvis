@@ -39,7 +39,83 @@
     [/가계|장부/, 'ledger']
   ];
 
+  /* ------------------------------------------------ 질문 의도 분류 (v1.4.1)
+     모든 질문에 같은 틀을 강제하지 않기 위해, 먼저 의도를 읽습니다.
+     AI 프롬프트 · 체험 모드 예시 답변 · 화면 안내가 모두 이 분류를 씁니다. */
+  var KINDS = {
+    naming: {
+      label: '이름 짓기',
+      guide: '이름·명칭 후보를 5~8개 제시하고, 각각 (뜻 / 어감 / 어울리는 대상)을 한 줄로 붙인다. 마지막에 추천 1~2개와 이유. "할 일 3가지" 같은 목록으로 바꾸지 않는다.'
+    },
+    compare: {
+      label: '비교·선택',
+      guide: '비교 기준 2~4개를 세우고 기준별 표로 정리한다. 각 안의 장단점, 어떤 상황에 무엇이 맞는지, 최종 추천 1개와 이유.'
+    },
+    build: {
+      label: '제작·구현',
+      guide: '무엇을 만드는지 3줄 요구 정리 → 구조 → 화면/동작 → 확인할 점. 코드가 필요하면 바로 실행되는 형태로.'
+    },
+    debug: {
+      label: '원인 분석',
+      guide: '증상 정리 → 가능한 원인을 가설로 2~4개 → 각 가설을 확인하는 방법 → 고칠 순서. 확인되지 않은 원인을 단정하지 않는다.'
+    },
+    write: {
+      label: '글쓰기',
+      guide: '요청한 글의 형식(블로그·보고서·요약·번역)을 그대로 지키고, 읽는 사람이 바로 쓸 수 있게 쓴다.'
+    },
+    plan: {
+      label: '계획·절차',
+      guide: '목표 → 단계(순서) → 준비물·기간 → 먼저 할 한 가지. 단계는 실제로 실행 가능한 크기로.'
+    },
+    explain: {
+      label: '설명·이해',
+      guide: '핵심 개념 한 문단 → 왜 그런지 → 구체적 예시 → 흔한 오해. 어려운 말은 풀어 쓴다.'
+    },
+    creative: {
+      label: '창작·발상',
+      guide: '아이디어를 서로 다른 각도로 여러 개 내고, 각각의 매력 포인트를 짧게. 하나를 고르라면 이유와 함께.'
+    },
+    everyday: {
+      label: '일상 대화',
+      guide: '짧고 자연스럽게. 필요하면 한 가지만 되묻는다.'
+    },
+    general: {
+      label: '일반 질문',
+      guide: '질문이 요구하는 형식과 깊이를 스스로 판단해 가장 읽기 좋은 형태로 답한다.'
+    }
+  };
+
+  var KIND_ORDER = ['naming', 'debug', 'build', 'compare', 'write', 'plan', 'explain', 'creative', 'everyday'];
+  var KIND_RE = {
+    naming: [/(이름|네이밍|naming|작명|명칭|브랜드명|상호|별명|닉네임|타이틀|제목|앱\s*명)/i, /(만들|지어|짓|뽑|추천|변경|바꾸|정하|골라|후보|정해)/],
+    debug: [/(오류|에러|버그|안\s*돼|안됨|안\s*되|왜\s*안|실패|고장|멈춰|터짐|안 열|깨짐|충돌)/],
+    build: [/(앱|어플|애플리케이션|프로그램|게임|웹사이트|웹앱|홈페이지|코드|함수|스크립트|api|html|css|자동화|기능)/i, /(만들|짜|구현|개발|고쳐|수정|빌드|추가해)/],
+    compare: [/(vs|비교|뭐가\s*나|뭐\s*살|뭐\s*사|어떤\s*게|어느\s*게|고를|고르|선택|추천|장단점|차이점|나을까|나은가)/i],
+    write: [/(글|블로그|보고서|기획서|원고|대본|카드뉴스|요약|번역|작성|써\s*줘|써줘|정리해\s*줘)/],
+    plan: [/(계획|일정|절차|순서|어떻게\s*하면|준비물|할\s*일|루틴|스케줄|체크리스트)/],
+    explain: [/(뜻|의미|이란|란\?|원리|왜|어떻게|설명|알려줘|뭐야|무엇|정의)/],
+    creative: [/(아이디어|상상|이야기|소설|시나리오|슬로건|카피|문구|스토리|캐릭터|발상)/],
+    everyday: [/(안녕|고마워|반가|오늘\s*기분|날씨|점심|저녁\s*뭐|뭐\s*먹)/]
+  };
+
+  J.intentKindInfo = function (kind) { return KINDS[kind] || KINDS.general; };
+  J.intentKinds = function () { return Object.keys(KINDS); };
+
+  J.intentClass = function (text) {
+    var t = String(text || '').trim();
+    if (!t) return { kind: 'general', label: KINDS.general.label, guide: KINDS.general.guide };
+    for (var i = 0; i < KIND_ORDER.length; i++) {
+      var kind = KIND_ORDER[i];
+      var rules = KIND_RE[kind];
+      var hit = rules.every(function (re) { return re.test(t); });
+      if (hit) return { kind: kind, label: KINDS[kind].label, guide: KINDS[kind].guide };
+    }
+    if (t.length <= 12 && /[?？]$/.test(t)) return { kind: 'explain', label: KINDS.explain.label, guide: KINDS.explain.guide };
+    return { kind: 'general', label: KINDS.general.label, guide: KINDS.general.guide };
+  };
+
   J.intent = {
+    classify: J.intentClass,
     parse: function (text) {
       var t = String(text || '').trim();
       var form = '답변';
@@ -71,10 +147,13 @@
         keywords.push(form === '앱' ? 'web app' : 'utility');
       }
       var out = form === '앱' ? '작동하는 앱' : form === '글' ? '완성된 글' : form === '결정' ? '비교·결론' : '바로 쓸 답';
+      var cls = J.intentClass(t);
       return {
         goal: goal,
         audience: who,
         form: form,
+        kind: cls.kind,
+        kindLabel: cls.label,
         output: out,
         keywords: keywords.slice(0, 3),
         needsTools: needsTools,
@@ -120,6 +199,8 @@
               output: sheet.querySelector('#ie-out').value.trim(),
               keywords: sheet.querySelector('#ie-tools').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean).slice(0, 3),
               form: intent.form,
+              kind: intent.kind,
+              kindLabel: intent.kindLabel,
               raw: intent.raw
             };
             n.needsTools = n.keywords.length > 0;

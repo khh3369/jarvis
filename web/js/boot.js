@@ -18,8 +18,15 @@
     if (!stt) return;
     if (J.hasAnyKey()) {
       stt.textContent = (J.ST.settings.mode === 'paid' ? '유료 1개 · ' : '무료 조합 · ') + J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ');
+      stt.classList.remove('state-off', 'state-trial');
+    } else if (J.demoActive()) {
+      stt.textContent = '🎭 체험 모드 ON · 예시 답변';
+      stt.classList.add('state-trial');
+      stt.classList.remove('state-off');
     } else {
-      stt.textContent = '체험 모드 · 열쇠 없이 사용 중';
+      stt.textContent = '🔑 열쇠 없음 · 실제 AI 대기';
+      stt.classList.add('state-off');
+      stt.classList.remove('state-trial');
     }
   };
 
@@ -180,7 +187,7 @@
       body: '<div style="padding:4px 0 8px">' +
         '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">✍️</span><div><b>한 줄만 쓰세요</b><p class="small muted" style="margin-top:2px">“유튜브 요약해서 블로그 글로”처럼 편하게. 앱이 알맞은 방식을 고릅니다.</p></div></div>' +
         '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">⚡</span><div><b>버튼 한 번이면 끝</b><p class="small muted" style="margin-top:2px">4단계 완주 · AI 토론 · 앱 제작까지 손 대지 않아도 진행됩니다.</p></div></div>' +
-        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">🔑</span><div><b>열쇠는 한 번만</b><p class="small muted" style="margin-top:2px">지금은 체험 모드입니다. 무료 열쇠를 넣으면 실제 AI가 답합니다.</p></div></div>' +
+        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">🔑</span><div><b>열쇠는 한 번만</b><p class="small muted" style="margin-top:2px">무료 키를 넣으면 실제 AI가 답합니다. 체험 모드는 필요할 때만 설정에서 켜세요.</p></div></div>' +
         '</div>' +
         '<button class="btn primary block mt8" id="intro-go">시작하기</button>' +
         '<p class="xs muted center" style="margin-top:8px">설정에서 언제든 바꿀 수 있습니다</p>',
@@ -190,23 +197,44 @@
     });
   }
 
-  /* 체험 모드 안내 카드 (스튜디오 첫 화면) */
+  /* 체험 모드 · 연결 안내 카드 (스튜디오 첫 화면) */
   function demoCard() {
     var host = $('st-empty');
-    if (!host || host.querySelector('#demo-card')) return;
+    if (!host) return;
+    var old = host.querySelector('#demo-card');
+    if (old) old.remove();
     if (J.hasAnyKey()) return;
     var card = doc.createElement('div');
     card.id = 'demo-card';
     card.className = 'card';
     card.style.marginTop = '18px';
+    if (J.demoActive()) {
+      card.innerHTML = '<div class="row" style="gap:10px;align-items:flex-start">' +
+        '<span style="font-size:20px">🎭</span><div class="grow"><div class="card-title">체험 모드가 켜져 있습니다</div>' +
+        '<div class="card-sub">예시 답변으로 화면과 흐름을 보는 중입니다. 실제 AI가 답하게 하려면 무료 키를 넣으세요.</div></div></div>' +
+        '<div class="row mt12"><button class="btn primary sm grow" id="dc-keys">🔑 무료 키 넣기</button>' +
+        '<button class="btn ghost sm" id="dc-off">체험 모드 끄기</button></div>';
+      host.insertBefore(card, host.firstChild);
+      card.querySelector('#dc-keys').addEventListener('click', function () { app.go('settings'); J.openKeySetup(); });
+      card.querySelector('#dc-off').addEventListener('click', function () {
+        J.setTrial(false);
+        card.remove();
+        J.toast('체험 모드를 껐습니다');
+      });
+      return;
+    }
     card.innerHTML = '<div class="row" style="gap:10px;align-items:flex-start">' +
-      '<span style="font-size:20px">🧪</span><div class="grow"><div class="card-title">지금은 체험 모드</div>' +
-      '<div class="card-sub">화면과 흐름은 그대로 써볼 수 있습니다. 무료 열쇠 하나만 넣으면 실제 AI가 답합니다.</div></div></div>' +
-      '<div class="row mt12"><button class="btn soft sm grow" id="dc-keys">무료 열쇠 넣기</button>' +
-      '<button class="btn ghost sm" id="dc-later">나중에</button></div>';
+      '<span style="font-size:20px">🔌</span><div class="grow"><div class="card-title">아직 AI가 연결되지 않았습니다</div>' +
+      '<div class="card-sub">예시 답변을 대신 보여 드리지 않습니다. 무료 키를 넣거나, 필요할 때만 체험 모드를 켜세요.</div></div></div>' +
+      '<div class="row mt12"><button class="btn primary sm grow" id="dc-keys">🔑 무료 키 넣기</button>' +
+      '<button class="btn ghost sm" id="dc-trial">🎭 체험 모드</button></div>';
     host.insertBefore(card, host.firstChild);
-    card.querySelector('#dc-keys').addEventListener('click', function () { app.go('settings'); });
-    card.querySelector('#dc-later').addEventListener('click', function () { card.remove(); });
+    card.querySelector('#dc-keys').addEventListener('click', function () { app.go('settings'); J.openKeySetup(); });
+    card.querySelector('#dc-trial').addEventListener('click', function () {
+      J.setTrial(true);
+      demoCard();
+      J.toast('🎭 체험 모드를 켰습니다 — 예시 답변이 나옵니다');
+    });
   }
   app.demoCard = demoCard;
 
@@ -241,6 +269,13 @@
       J.toast(cur === 'dark' ? '라이트 모드' : '다크 모드');
     });
     $('btn-memory').addEventListener('click', function () { J.library.memorySheet(); });
+    var badge = $('brand-state');
+    if (badge) {
+      badge.addEventListener('click', function () { J.settings.connectionSheet(); });
+      badge.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); J.settings.connectionSheet(); }
+      });
+    }
 
     // 스크롤 그림자
     var onScroll = function () {

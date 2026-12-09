@@ -155,7 +155,9 @@
       ready: ready,
       chain: [t.service].concat(others).map(svcLabel),
       note: ready ? ('지금은 ' + svcLabel(t.service) + '의 ' + t.model + '로 답합니다')
-        : '열쇠가 없어 체험 모드입니다. 열쇠를 넣으면 ' + svcLabel(p.services[0]) + '부터 씁니다'
+        : (J.demoActive && J.demoActive())
+          ? '체험 모드(예시 답변)로 보는 중입니다. 열쇠를 넣으면 ' + svcLabel(p.services[0]) + '부터 씁니다'
+          : '열쇠가 없어 실제 AI는 대기 중입니다. 무료 키를 넣으면 ' + svcLabel(p.services[0]) + '부터 씁니다'
     };
   };
 
@@ -170,7 +172,8 @@
       var svc = J.vendorService ? J.vendorService(x.vendor) : '';
       var has = keyFor(svc);
       var model = has ? J.modelFor(svc, id === 'dreamteam' ? 'fast' : 'fast') : '';
-      return '<div class="pp-ai-row"><span class="pp-ai-em">' + x.emoji + '</span>' +
+      var brandId = svc === 'openai' ? 'chatgpt' : svc === 'anthropic' ? 'claude' : svc;
+      return '<div class="pp-ai-row">' + J.avatar(brandId, { size: 'xs', cls: 'pp-ai-em', title: x.who }) +
         '<span class="grow"><b>' + esc(x.who) + '</b><span>' + esc(x.what) + '</span></span>' +
         (model ? '<span class="pp-model">' + esc(J.clip(model, 22)) + '</span>' : '<span class="pp-model dim">대기</span>') +
         '</div>';
