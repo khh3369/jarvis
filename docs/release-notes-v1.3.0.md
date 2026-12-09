@@ -50,11 +50,14 @@
   - 실제 APK(jarvis-one-debug.apk): 패키지·버전·minSdk/targetSdk·권한·첫 화면·AXML 직렬화·DEX 클래스/메서드/문자열·서명 흔적
   - **aapt2 dump badging과 패키지·versionCode·versionName·minSdk·targetSdk·권한 6개 전부 일치**
   - AppManager v4.1.1(28MB) 교차 확인: 권한 63개, activity 39, DEX 6, 주소 16, 문자열 상한 150,000
-- E2E `tools/e2e-v130-inspector.py` — **54개 통과** (실제 Chromium 390×844)
+- E2E `tools/e2e-v130-inspector.py` — **58개 통과** (실제 Chromium 390×844)
   - 탭 7개(최소 폭 53px), 모듈 OFF/ON, 실제 APK 분석, 권한·구성요소·DEX 검색·assets 코드 열람·AI 요약·오픈소스 카드
   - 두 APK 모두 가로 넘침 0, 콘솔/페이지 오류 0
-  - 스크린샷: `downloads/jarvis-v130-390-inspector-0*.png`
-- 기존 회귀: `tools/test-one-unit.js`, `tools/e2e-one.py` 모두 통과
+  - 보고서 .md 다운로드, AI TALK 오마주 토론 연결까지 확인
+  - 스크린샷: `downloads/jarvis-v130-390-inspector-01~10*.png`
+- 기존 회귀: `tools/test-one-unit.js`, `tools/e2e-one.py`(49개) 모두 통과
+- 배포 실주소 확인 `tools/browser-live-v130.py` — **12개 통과**: GitHub Pages `/web/`에서 앱 분해 탭 → 배포 APK를 실제 내려받아 분석(v1.3.0·SHA-256·DEX·assets·AI 요약), `downloads/jarvis-v130-live-390-inspector.png`
+- 배포 확인: `/`, `/web/`, `/web/js/inspector.js`, `/web/sw.js`, `/jarvis-one-debug.apk` 모두 HTTP 200 · 서버 APK SHA-256 `d8fec47d…d54708e`(로컬과 동일)
 
 ## 한계
 
