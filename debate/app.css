@@ -4026,16 +4026,18 @@ body { font-size: 15.5px; line-height: 1.62; }
   border-radius: 0;
 }
 .code-view-bar {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 8px 12px; border-bottom: 1px solid var(--line);
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+  padding: 8px 12px 10px; border-bottom: 1px solid var(--line);
   background: var(--surface-2);
 }
-#code-view-meta { flex: 1; min-width: 0; font-size: 10.5px; color: var(--muted); }
+#code-view-meta { flex: none; font-size: 10.5px; line-height: 1.45; color: var(--muted); }
 .cv-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.cv-acts .tiny-btn { flex: 1; min-height: 32px; }
 .code-view-body { flex: 1; overflow: auto; padding: 10px 12px calc(16px + var(--safe-b)); }
 .code-view-pre {
   margin: 0;
-  font-family: var(--mono); font-size: 11px; line-height: 1.55;
+  padding: 4px 2px 36px;
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.6;
   white-space: pre; tab-size: 2;
   color: var(--text);
 }
