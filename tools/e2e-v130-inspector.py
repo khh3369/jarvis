@@ -51,7 +51,14 @@ try:
                                   is_mobile=True, has_touch=True)
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
-        page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+        def on_console(m):
+            if m.type != "error":
+                return
+            # GitHub 공개 API는 시간당 한도(60)가 있어 403/429가 콘솔에 찍힘 — 앱은 마지막 확인값으로 대체
+            if "status of 403" in m.text or "status of 429" in m.text:
+                return
+            errors.append("console: " + m.text)
+        page.on("console", on_console)
         page.goto(f"http://127.0.0.1:{PORT}/index.html", wait_until="load")
         time.sleep(0.9)
         if page.locator("#intro-go").count():

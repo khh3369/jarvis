@@ -106,7 +106,7 @@
       '<div class="set-group">' +
         '<h4>앱</h4>' +
         '<div class="set-row"><div class="si">📱</div><div class="stx"><b>안드로이드 앱</b><span>APK로 설치하면 카메라·음성·공유가 바로 됩니다</span></div>' +
-        '<div class="sx"><a class="btn soft sm" href="' + J.APK_FILE + '" download>APK</a></div></div>' +
+        '<div class="sx"><a class="btn soft sm" href="' + J.APK_URL + '" target="_blank" rel="noopener">APK</a></div></div>' +
         '<div class="set-row"><div class="si">🌐</div><div class="stx"><b>웹 주소</b><span>' + J.LIVE_URL + '</span></div>' +
         '<div class="sx"><button class="btn ghost sm" id="btn-copyurl">복사</button></div></div>' +
         '<div class="set-row"><div class="si">ℹ️</div><div class="stx"><b>JARVIS ONE</b><span>v' + J.VERSION + ' · 자비스 + 드림팀 + AI TALK</span></div></div>' +
