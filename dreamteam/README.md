@@ -55,6 +55,9 @@ LD_LIBRARY_PATH=/workspace/work/libs/x/usr/lib/x86_64-linux-gnu python3 tools/br
 
 # 실제 API 경로(응답 모킹): 바통 터치로 앞 단계 결과가 다음 요청에 들어가는지, 제공사별 헤더
 LD_LIBRARY_PATH=/workspace/work/libs/x/usr/lib/x86_64-linux-gnu python3 tools/browser-e2e-dreamteam-realpath.py
+
+# 배포된 실서비스 점검(PWA 서비스워커·데모 완주·프롬프트 복사)
+LD_LIBRARY_PATH=/workspace/work/libs/x/usr/lib/x86_64-linux-gnu python3 tools/browser-live-dreamteam.py
 ```
 
 - E2E 결과: 가로 넘침 0 · 요소 겹침 0(4개 탭) · 콘솔/페이지 오류 0 · 데모 4단계 완주 · 하단 탭이 내용을 가리지 않음.

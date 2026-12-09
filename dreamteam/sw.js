@@ -1,5 +1,5 @@
 /* 1인 AI 드림팀 서비스워커 — 앱 껍데기만 캐시, API 호출은 건드리지 않습니다. */
-var CACHE = 'dreamteam-v1.0.0';
+var CACHE = 'dreamteam-v1.0.0-2';
 var SHELL = [
   './',
   'index.html',
