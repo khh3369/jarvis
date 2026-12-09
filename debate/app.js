@@ -1401,6 +1401,7 @@
       if (live && !live.hidden) { live.hidden = true; }
       LIVE.reconnecting = '';
       try { liveStop(); } catch (e) { }
+      try { clearBatchRecovery(); } catch (e) { }
     }
     paintTabBar(tab);
     if (tab === 'history') renderHistoryList();
