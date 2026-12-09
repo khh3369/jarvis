@@ -694,3 +694,120 @@ html[data-theme="dark"] .tc-check.ok{ color:var(--brand-2); }
 .tbub .md-table-wrap, .bubble .md-table-wrap{ white-space:normal; margin:.35em 0; }
 .md-table th, .md-table td{ padding:8px 9px; line-height:1.45; }
 .tbub h3{ margin:.5em 0 .3em; }
+
+/* ------------------------------------------------ 🔍 앱 분해 (APK) */
+.insp-drop{
+  text-align:center; padding:22px 16px 18px; cursor:pointer;
+  border:1.5px dashed var(--line-2); background:var(--surface-2);
+  transition:border-color .18s, background .18s;
+}
+.insp-drop.over{ border-color:var(--brand-2); background:var(--brand-softer); }
+.insp-drop:focus-visible{ outline:2px solid var(--brand-2); outline-offset:2px; }
+.insp-drop-ico{ font-size:34px; line-height:1; margin-bottom:8px; }
+.insp-drop .row{ justify-content:center; }
+
+.insp-progress{ margin-top:12px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); }
+.ip-bar{ height:6px; border-radius:999px; background:var(--surface-3); overflow:hidden; }
+.ip-bar i{ display:block; height:100%; width:4%; background:linear-gradient(90deg,var(--brand),var(--brand-2)); border-radius:999px; transition:width .3s var(--ease); }
+.insp-progress p{ margin:8px 0 0; }
+
+#insp-result.ready{ margin-top:12px; }
+.insp-head{ padding:16px; }
+.insp-app{ display:flex; gap:12px; align-items:center; margin-bottom:10px; }
+.insp-mono{
+  width:46px;height:46px;border-radius:14px;flex:none;display:grid;place-items:center;
+  background:linear-gradient(145deg,var(--brand),var(--brand-2));color:#fff;font-size:20px;font-weight:800;
+}
+.insp-pkg{ display:block; font-size:var(--fs); font-weight:750; letter-spacing:-.02em; word-break:break-all; }
+.insp-sub{ display:block; font-size:var(--fs-2xs); color:var(--muted); margin-top:2px; word-break:break-all; }
+.insp-stats{ display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:6px; }
+.isb{ background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:8px 4px; text-align:center; }
+.isb b{ display:block; font-size:var(--fs-sm); font-weight:750; letter-spacing:-.02em; }
+.isb span{ display:block; font-size:10.5px; color:var(--muted); margin-top:1px; }
+.insp-fp{ margin-top:8px; font-size:10.5px; color:var(--faint); word-break:break-all; }
+.insp-tabs{ padding:10px 0 0; }
+
+.insp-bars{ margin-top:12px; display:flex; flex-direction:column; gap:6px; }
+.ibar{ position:relative; display:flex; align-items:center; gap:8px; height:26px; border-radius:8px; background:var(--surface-2); overflow:hidden; }
+.ibar-fill{ position:absolute; left:0; top:0; bottom:0; opacity:.22; }
+.ibar-k{ position:relative; padding-left:9px; font-size:11.5px; font-weight:750; }
+.ibar-v{ position:relative; margin-left:auto; padding-right:9px; font-size:10.5px; color:var(--muted); }
+
+.insp-fw{ margin-top:10px; display:flex; flex-direction:column; gap:8px; }
+.fwrow{ border-left:3px solid var(--brand-2); padding:2px 0 2px 10px; }
+.fwrow b{ display:block; font-size:var(--fs-sm); }
+.fwrow span{ display:block; font-size:var(--fs-2xs); color:var(--muted); line-height:1.45; }
+
+.insp-finding{ border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-top:8px; background:var(--surface-2); }
+.insp-finding b{ display:block; font-size:var(--fs-sm); }
+.insp-finding span{ display:block; font-size:var(--fs-2xs); color:var(--muted); margin-top:2px; line-height:1.5; }
+.insp-finding code{ display:block; margin-top:6px; font-size:10.5px; color:var(--ink-2); white-space:pre-wrap; word-break:break-all; }
+.insp-finding.warn{ border-color:rgba(181,71,8,.3); background:var(--warn-soft); }
+.insp-finding.danger{ border-color:rgba(180,35,24,.35); background:var(--danger-soft); }
+.insp-finding.warn b{ color:var(--warn); } .insp-finding.danger b{ color:var(--danger); }
+
+.insp-ai-out{ margin-top:12px; font-size:var(--fs-sm); line-height:1.65; }
+.insp-ai-out:empty{ display:none; }
+.insp-ai-out p{ margin:.4em 0; }
+.insp-ai-out h3{ font-size:var(--fs-sm); margin:.8em 0 .3em; }
+.insp-ai-out code{ font-size:11px; background:var(--surface-3); padding:1px 5px; border-radius:5px; word-break:break-all; }
+
+.permlist, .complist, .assetlist, .insp-urls, .insp-pkgs, .insp-dex{ margin-top:10px; display:flex; flex-direction:column; }
+.prow{ display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); }
+.prow:first-child{ border-top:0; }
+.pdot{ width:8px;height:8px;border-radius:50%; margin-top:7px; flex:none; background:var(--faint); }
+.prow.danger .pdot{ background:var(--danger); } .prow.special .pdot{ background:var(--warn); } .prow.normal .pdot{ background:var(--brand-2); }
+.prow b{ display:block; font-size:var(--fs-sm); }
+.prow span{ display:block; font-size:var(--fs-2xs); color:var(--muted); line-height:1.4; }
+.prow code{ display:block; font-size:10px; color:var(--faint); word-break:break-all; margin-top:2px; }
+.plevel{ flex:none; font-size:10.5px; font-weight:750; padding:3px 7px; border-radius:999px; background:var(--surface-3); color:var(--muted); }
+.prow.danger .plevel{ background:var(--danger-soft); color:var(--danger); }
+.prow.special .plevel{ background:var(--warn-soft); color:var(--warn); }
+.prow.normal .plevel{ background:var(--brand-soft); color:var(--brand); }
+
+.crow{ display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); }
+.crow:first-child{ border-top:0; }
+.crow b{ display:block; font-size:var(--fs-2xs); font-weight:650; word-break:break-all; }
+.crow span{ display:block; font-size:10.5px; color:var(--muted); margin-top:2px; word-break:break-all; }
+.crow code{ display:block; font-size:10px; color:var(--faint); word-break:break-all; margin-top:2px; }
+.insp-main{ display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+.insp-main code{ font-size:11px; word-break:break-all; }
+
+.dlrow{ display:flex; flex-direction:column; padding:7px 0; border-top:1px solid var(--line); }
+.dlrow:first-child{ border-top:0; }
+.dlrow b{ font-size:var(--fs-2xs); } .dlrow span{ font-size:10.5px; color:var(--muted); }
+
+.insp-qout{ margin-top:10px; }
+.qhead{ font-size:11px; color:var(--muted); margin-bottom:6px; }
+.qlist{ display:flex; flex-direction:column; gap:4px; max-height:280px; overflow:auto; }
+.qlist code{ font-size:11px; background:var(--surface-2); border:1px solid var(--line); border-radius:6px; padding:5px 7px; word-break:break-all; }
+
+.urow{ display:flex; gap:8px; align-items:center; padding:7px 0; border-top:1px solid var(--line); text-align:left; width:100%; }
+.urow:first-child{ border-top:0; }
+.us{ flex:none; font-size:9.5px; font-weight:750; text-transform:uppercase; padding:2px 6px; border-radius:5px; background:var(--brand-soft); color:var(--brand); }
+.urow .uu{ flex:1; min-width:0; font-size:10.5px; color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.urow .uc{ flex:none; font-size:10px; color:var(--faint); }
+
+.pkgrow{ display:flex; gap:8px; padding:5px 0; border-top:1px solid var(--line); font-size:10.5px; }
+.pkgrow:first-child{ border-top:0; }
+.pkgrow span{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pkgrow b{ flex:none; color:var(--muted); }
+
+.arow{ display:flex; gap:8px; align-items:center; padding:9px 0; border-top:1px solid var(--line); width:100%; text-align:left; }
+.arow:first-child{ border-top:0; }
+.aext{ flex:none; font-size:9px; font-weight:800; padding:3px 6px; border-radius:5px; background:var(--surface-3); color:var(--muted); min-width:34px; text-align:center; }
+.anm{ flex:1; min-width:0; font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.asz{ flex:none; font-size:10px; color:var(--faint); }
+
+.insp-code{
+  display:block; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; line-height:1.55;
+  background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:10px 12px;
+  white-space:pre-wrap; word-break:break-word; overflow:auto; margin-top:8px;
+}
+
+/* 좁은 화면 탭 7개: 라벨 줄바꿈 방지 */
+@media (max-width: 430px){
+  .tabbtn{ font-size:10.5px; letter-spacing:-.03em; }
+  .tabbtn span{ white-space:nowrap; }
+  .tabbtn svg{ width:22px; height:22px; }
+}

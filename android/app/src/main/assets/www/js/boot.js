@@ -7,7 +7,7 @@
   var doc = root.document;
   function $(id) { return doc.getElementById(id); }
 
-  var TABS = ['studio', 'dreamteam', 'talk', 'hub', 'library', 'settings'];
+  var TABS = ['studio', 'dreamteam', 'talk', 'hub', 'inspector', 'library', 'settings'];
   var app = J.app = { tab: 'studio' };
 
   app.refreshState = function () {
@@ -181,6 +181,7 @@
     J.dreamteam.init();
     J.talk.init();
     if (J.hub) J.hub.init();
+    if (J.inspector) J.inspector.init();
     J.library.init();
     J.settings.init();
 

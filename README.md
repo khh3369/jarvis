@@ -5,6 +5,7 @@
 
 - **웹(진입점)**: https://khh3369.github.io/jarvis/
 - **앱(APK)**: https://khh3369.github.io/jarvis/jarvis-one-debug.apk
+- **현재 버전**: v1.3.0 (versionCode 4) — 🔍 앱 분해(APK 정적 분석) 모듈 추가
 - 이전 앱은 그대로 남아 있습니다: `debate/`(AI TALK v1.3.4) · `dreamteam/`(1인 AI 드림팀 v1.0.0) · `legacy/jarvis/`(자비스 v1.0.0)
 
 ---
@@ -32,6 +33,7 @@
 | 🚀 드림팀 | 4단계 파이프라인 | O |
 | 💬 AI TALK | 단톡방·앱 빌더 | O |
 | 🤖 자동화 허브 | 레시피·도구 검증·브리지 | O |
+| 🔍 앱 분해 | APK ZIP·매니페스트·권한·DEX·assets 코드 분석 | O (기본 ON) |
 | 🗂️ 기록 | 통합 기록·기억 알람 | O |
 | ⚙️ 설정 | 열쇠·화면·모듈 관리 | 고정 |
 
@@ -45,6 +47,24 @@
 - **검증된 안드로이드 도구**: Termux, Shizuku, AutoJs6, Termux:Tasker, scrcpy — 스타·포크·최근 푸시·라이선스·아카이브·공식 여부를 GitHub API로 확인해 100점 안전도와 주의사항을 표시합니다. GitHub 한도(429/403)에 걸리면 마지막 확인값으로 대체합니다.
 - **로컬 브리지(선택)**: n8n 웹훅·Hermes/Ollama·Termux 주소를 넣으면 레시피 결과를 실제로 POST합니다. 서버가 CORS를 허용해야 합니다.
 - **정직한 경계**: 웹/WebView는 PC OS나 다른 안드로이드 앱을 직접 조작할 수 없습니다. 그래서 앱은 "자동 설치 완료" 같은 거짓 표시를 하지 않고, 공식 릴리스 링크·설치 명령 복사·로컬 브리지 연결까지만 제공합니다.
+
+## 🔍 앱 분해 (APK 정적 분석 · v1.3.0)
+
+다운로드한 APK를 **폰 안에서만** 뜯어보는 모듈입니다. 파일은 서버로 보내지 않습니다.
+
+| 단계 | 하는 일 |
+| --- | --- |
+| ① ZIP | 중앙 디렉터리를 읽어 파일 수·압축 전 크기·`assets/`·`res/`·`lib/`·`classes*.dex`·`META-INF/` 구성과 ABI를 정리 |
+| ② AndroidManifest.xml | 바이너리 AXML을 직접 해석해 패키지·versionName/Code·minSdk/targetSdk·권한·컴포넌트·첫 화면·intent-filter를 추출. 권한은 **위험/특수/보통**으로 자동 분류 |
+| ③ classes*.dex | 문자열 풀·클래스 서명·패키지·메서드 수를 읽고, Flutter·React Native·Cordova/Capacitor·WebView·OkHttp·Retrofit·Firebase·AdMob·Kakao·국내 결제(PortOne) 등 **프레임워크/SDK를 탐지**. 앱 안의 HTTP(S) 주소와 키·평문 http 의심 패턴도 표시 |
+| ④ assets 코드 | 웹뷰·하이브리드 앱의 실제 HTML/JS/CSS/JSON을 목록에서 눌러 바로 열람·복사·저장 |
+| ⑤ AI 운영 방식 요약 | 추출값을 AI에게 넘겨 "어떤 구조로 어떻게 작동하는지" 한국어 설명. 열쇠가 없으면 기기 안 규칙으로 요약(체험) |
+| ⑥ 오마주 연결 | `🛠️ 이 구조로 앱 만들기`(AI TALK 앱 빌더), `💬 오마주 토론`(역설계 단톡방)으로 한 번에 이동 |
+| ⑦ 심화 디컴파일 | 난독화된 전체 Java/Kotlin이 필요할 때 JADX(PC)·AppManager(폰)·Apktool 안내 + 공식 릴리스 링크 |
+
+- **구현 방식**: JSZip 같은 라이브러리를 끼워 넣지 않고, ZIP(DEFLATE)·AXML·DEX 형식을 직접 구현했습니다. `DecompressionStream('deflate-raw')`이 없는 환경에서는 자체 inflate로 풀립니다.
+- **검증한 오픈소스**(GitHub API 실시간, 앱 안에서도 표시): `skylot/jadx` ★52,274 · `iBotPeaches/Apktool` ★27,510 · `MuntashirAkon/AppManager` ★9,873 · `androguard/androguard` ★6,487 · `chenquincy/app-info-parser` ★533 · `Stuk/jszip` ★10,408 · `DeviceFarmer/adbkit-apkreader`(Apache-2.0) · `hsiafan/apk-parser`(아카이브).
+- **정직한 경계**: 코드를 복사하지 않았고, 라이브러리는 형식 대조에만 참고했습니다. 리소스 ID로 앱 이름·아이콘을 풀어내는 `resources.arsc` 해석과 전체 디컴파일은 하지 않습니다(그건 JADX/AppManager 영역).
 
 ## "Jarvis OS" 조사 결과 (2026-12-10, GitHub 실제 조회)
 
@@ -82,7 +102,7 @@
 
 ```
 web/                     통합 앱 (진입점)
-  index.html             껍데기 · 5개 화면
+  index.html             껍데기 · 7개 화면
   css/app.css            디자인 시스템
   js/core.js             상태·저장·열쇠·라우터·마크다운
   js/engine.js           API 호출·429/키 로테이션·데모
@@ -91,6 +111,7 @@ web/                     통합 앱 (진입점)
   js/intent.js           의도 파악 · GitHub 검증 · 실행 연결
   js/modules.js          모듈 레지스트리(붙였다 떼기) · 확장 슬롯
   js/hub.js              자동화 허브(모바일 레시피·도구 검증·브리지)
+  js/inspector.js        🔍 앱 분해(APK ZIP·AXML·DEX·assets·AI 요약)
   js/studio.js           스튜디오
   js/dreamteam.js        드림팀 파이프라인
   js/talk.js             AI TALK · 앱 빌더 · 시뮬레이션

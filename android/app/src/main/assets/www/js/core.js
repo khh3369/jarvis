@@ -6,7 +6,7 @@
   'use strict';
 
   var J = root.J = root.J || {};
-  J.VERSION = '1.2.0';
+  J.VERSION = '1.3.0';
   J.APK_FILE = 'jarvis-one-debug.apk';
   J.APK_URL = 'https://khh3369.github.io/jarvis/jarvis-one-debug.apk';
   J.LIVE_URL = 'https://khh3369.github.io/jarvis/';

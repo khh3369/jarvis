@@ -169,7 +169,7 @@
         S.atts.push({ id: J.uid('a'), name: f.name, type: 'file', size: f.size });
         renderAtts();
         updateRoute();
-        if (/\.apk$/i.test(f.name)) J.toast('APK는 AI TALK 역설계로 넘깁니다');
+        if (/\.apk$/i.test(f.name)) J.toast('APK는 🔍 앱 분해 탭에서 구조·권한·코드까지 볼 수 있습니다');
       } else if (f.size > 400 * 1024) {
         S.atts.push({ id: J.uid('a'), name: f.name, type: 'file', size: f.size });
         renderAtts(); updateRoute();
@@ -505,6 +505,12 @@
 
   function quickStart(kind) {
     if (kind === 'camera') { $('st-caminput').click(); return; }
+    if (kind === 'apk') {
+      if (J.modules && !J.modules.isOn('inspector')) { J.toast('설정 › 모듈 관리에서 앱 분해를 먼저 켜 주세요'); return; }
+      if (J.app) J.app.go('inspector');
+      setTimeout(function () { if (J.inspector) J.inspector.pick(); }, 160);
+      return;
+    }
     if (kind === 'research') {
       setMode('auto');
       $('st-input').value = '유튜브 링크나 자료를 조사해서 블로그 글 한 편으로 완성해줘';

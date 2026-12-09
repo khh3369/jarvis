@@ -15,7 +15,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.0.0">
+<link rel="stylesheet" href="css/app.css?v=1.3.0">
 </head>
 <body>
 
@@ -64,6 +64,7 @@
         <button class="chip" data-start="app"><span class="em">🛠️</span>아이디어 → 앱 만들기</button>
         <button class="chip" data-start="talk"><span class="em">💬</span>AI 단톡방 토론</button>
         <button class="chip" data-start="automation"><span class="em">🤖</span>자동화 레시피</button>
+        <button class="chip" data-start="apk"><span class="em">🔍</span>APK 뜯어보기</button>
         <button class="chip" data-start="camera"><span class="em">📷</span>사진으로 물어보기</button>
       </div>
 
@@ -330,6 +331,40 @@
       </div>
     </section>
 
+    <!-- ============================ 3.7 앱 분해 -->
+    <section class="screen" id="screen-inspector" data-module="inspector" hidden>
+      <div class="screen-head">
+        <p class="kicker">APK INSPECTOR · ON-DEVICE</p>
+        <h2>🔍 앱 분해</h2>
+        <p>APK 하나를 넣으면 구조·권한·코드·운영 방식을 폰 안에서 뜯어봅니다. 파일은 밖으로 나가지 않습니다.</p>
+      </div>
+
+      <div class="wrap">
+        <div class="card insp-drop" id="insp-drop" tabindex="0" role="button" aria-label="APK 파일 선택">
+          <div class="insp-drop-ico" aria-hidden="true">📦</div>
+          <div class="card-title">APK 파일 선택</div>
+          <div class="card-sub">탭해서 고르거나 끌어다 놓으세요 · .apk 최대 160MB · 분석은 기기 안에서만</div>
+          <div class="row wrap mt12">
+            <button class="btn primary sm" id="insp-pick">파일 고르기</button>
+            <button class="btn ghost sm" id="insp-sample">내 앱(JARVIS ONE)으로 해보기</button>
+          </div>
+          <input type="file" id="insp-file" accept=".apk,application/vnd.android.package-archive,.zip" hidden>
+        </div>
+
+        <div class="insp-progress" id="insp-progress" hidden>
+          <div class="ip-bar"><i id="insp-bar"></i></div>
+          <p class="xs muted" id="insp-status">읽는 중…</p>
+        </div>
+
+        <div id="insp-result"></div>
+
+        <div class="card wrap" style="margin-top:14px">
+          <div class="card-title">🔒 이렇게 동작합니다</div>
+          <div class="card-sub">파일을 서버로 보내지 않고, 폰 안에서 ZIP을 풀고 AndroidManifest(바이너리 XML)와 DEX 문자열을 직접 읽습니다. AI 요약을 누를 때만 추출한 요약문(파일 내용 아님)이 AI로 갑니다.</div>
+        </div>
+      </div>
+    </section>
+
     <!-- ============================ 4. 기록 -->
     <section class="screen" id="screen-library" data-module="library" hidden>
       <div class="screen-head">
@@ -385,6 +420,10 @@
         <svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M9 7V5.2A1.2 1.2 0 0 1 10.2 4h3.6A1.2 1.2 0 0 1 15 5.2V7"/><circle cx="9" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.1" fill="currentColor" stroke="none"/><path d="M2 12h2M20 12h2M9 17h6"/></svg>
         <span>자동화</span>
       </button>
+      <button class="tabbtn" data-tab="inspector" data-module="inspector">
+        <svg viewBox="0 0 24 24"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg>
+        <span>앱 분해</span>
+      </button>
       <button class="tabbtn" data-tab="library" data-module="library">
         <svg viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H19v14H6.5A2.5 2.5 0 0 1 4 16.5Z"/><path d="M8 5v14"/></svg>
         <span>기록</span>
@@ -401,18 +440,19 @@
 <div id="sheet-host"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=1.0.0"></script>
-<script src="js/engine.js?v=1.0.0"></script>
-<script src="js/data-dt.js?v=1.0.0"></script>
-<script src="js/data.js?v=1.0.0"></script>
-<script src="js/intent.js?v=1.0.0"></script>
-<script src="js/modules.js?v=1.0.0"></script>
-<script src="js/studio.js?v=1.0.0"></script>
-<script src="js/dreamteam.js?v=1.0.0"></script>
-<script src="js/talk.js?v=1.0.0"></script>
-<script src="js/library.js?v=1.0.0"></script>
-<script src="js/settings.js?v=1.0.0"></script>
-<script src="js/hub.js?v=1.0.0"></script>
-<script src="js/boot.js?v=1.0.0"></script>
+<script src="js/core.js?v=1.3.0"></script>
+<script src="js/engine.js?v=1.3.0"></script>
+<script src="js/data-dt.js?v=1.3.0"></script>
+<script src="js/data.js?v=1.3.0"></script>
+<script src="js/intent.js?v=1.3.0"></script>
+<script src="js/modules.js?v=1.3.0"></script>
+<script src="js/studio.js?v=1.3.0"></script>
+<script src="js/dreamteam.js?v=1.3.0"></script>
+<script src="js/talk.js?v=1.3.0"></script>
+<script src="js/library.js?v=1.3.0"></script>
+<script src="js/settings.js?v=1.3.0"></script>
+<script src="js/hub.js?v=1.3.0"></script>
+<script src="js/inspector.js?v=1.3.0"></script>
+<script src="js/boot.js?v=1.3.0"></script>
 </body>
 </html>

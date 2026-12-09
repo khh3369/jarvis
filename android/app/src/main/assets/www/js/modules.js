@@ -14,6 +14,7 @@
     { id: 'dreamteam', name: '드림팀', emoji: '🚀', desc: '조사 → 초안 → 검수 → 완성 4단계', tab: true },
     { id: 'talk', name: 'AI TALK', emoji: '💬', desc: '멀티 AI 단톡방 · 앱 빌더', tab: true },
     { id: 'hub', name: '자동화 허브', emoji: '🤖', desc: '모바일 레시피 · GitHub 도구 검증', tab: true },
+    { id: 'inspector', name: '앱 분해', emoji: '🔍', desc: 'APK 구조·권한·DEX·assets 코드 뜯어보기', tab: true },
     { id: 'library', name: '기록', emoji: '🗂️', desc: '대화·결과·기억 알람', tab: true },
     { id: 'settings', name: '설정', emoji: '⚙️', desc: '열쇠 · 화면 · 모듈 관리', tab: true, core: true }
   ];

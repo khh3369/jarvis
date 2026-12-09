@@ -111,7 +111,8 @@ ok(J.DT.FREE_MODELS.every(m => /:free$/.test(m)), '무료 모델 목록 형식')
 ok(J.DT.STAGES.every(s => J.DT.AIS[s.ai]), '단계별 AI 매핑');
 
 console.log('\n[10] 모듈 레지스트리');
-ok(J.MODULES.length === 6, '기본 모듈 6개');
+ok(J.MODULES.length === 7, '기본 모듈 7개(앱 분해 포함)', J.MODULES.map(m=>m.id).join(','));
+ok(J.modules.isOn('inspector') === true, '앱 분해 모듈 기본 ON');
 ok(J.modules.isOn('studio') === true && J.modules.isOn('settings') === true, '스튜디오·설정은 고정');
 J.modules.setOn('hub', false);
 ok(J.modules.isOn('hub') === false, '허브 모듈 OFF');
