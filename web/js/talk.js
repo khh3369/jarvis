@@ -16,6 +16,23 @@
   };
   J.talk = T;
 
+  /* 무료 열쇠 하나로 몰아 보내지 않도록 참여 인원을 줄이는 안전 모드 */
+  function safeMode() { return !!(J.aiSafeMode && J.aiSafeMode()); }
+  function gap() { return (J.aiGap ? J.aiGap() : 900); }
+  /* 중단된 뒤에 남은 말풍선(빈 타이핑)을 지웁니다 */
+  function dropRemaining(list, fromIdx) {
+    for (var i = fromIdx; i < list.length; i++) {
+      if (list[i]) { list[i].skipped = true; list[i].streaming = false; }
+    }
+  }
+
+  function breaker(fail, okCount, limitCount) {
+    if (!fail) return false;
+    if (okCount === 0) return true;                    /* 첫 호출부터 막혔으면 남은 인원도 똑같이 막힘 */
+    if (fail.kind === 'limit' && limitCount >= 2) return true;
+    return false;
+  }
+
   function rooms() { return J.ST.rooms; }
   function roomById(id) { return rooms().filter(function (r) { return r.id === id; })[0]; }
   T.roomById = roomById;
@@ -106,9 +123,17 @@
 
   /* ------------------------------------------------ 메시지 렌더 */
   function msgNode(m, r) {
+    if (m.skipped) return null;   /* 429로 건너뛴 자리 — 말풍선을 남기지 않습니다 */
     var el = doc.createElement('div');
     m.id = m.id || J.uid('t');
     el.dataset.mid = m.id;
+    if (m.type === 'recover') {
+      el.className = 'tmsg sys';
+      el.style.width = '100%';
+      el.innerHTML = '<div style="width:100%">' + J.aiRecoverCard(m.fail) + '</div>';
+      J.bindRecoverCard(el, { onRetry: function () { retryTurn(r, m); } });
+      return el;
+    }
     if (m.type === 'nokey') {
       el.className = 'tmsg sys';
       el.style.width = '100%';
@@ -204,7 +229,7 @@
     var host = $('talk-stream');
     if (!r || !host) return;
     host.innerHTML = '';
-    r.messages.forEach(function (m) { host.appendChild(msgNode(m, r)); });
+    r.messages.forEach(function (m) { var n = msgNode(m, r); if (n) host.appendChild(n); });
     host.querySelectorAll('[data-tm]').forEach(function (b) {
       var mid = b.closest('[data-mid]').dataset.mid;
       b.addEventListener('click', function () {
@@ -227,7 +252,8 @@
     J.saveRooms();
     if (T.activeId === r.id) {
       var host = $('talk-stream');
-      host.appendChild(msgNode(m, r));
+      var node = msgNode(m, r);
+      if (node) host.appendChild(node);
       if (T.activeId === r.id) r.unread = 0;
       scrollBottom();
     }
@@ -362,7 +388,8 @@
     return 'jarvis';
   }
 
-  async function askInto(r, m, system, userText, target, tokens) {
+  async function askInto(r, m, system, userText, target, tokens, opts) {
+    opts = opts || {};
     var ctrl = new AbortController();
     T.abort = ctrl;
     var last = 0;
@@ -377,6 +404,8 @@
         target: target,
         signal: ctrl.signal,
         maxTokens: tokens || 1200,
+        limitBudget: opts.limitBudget,
+        onWait: opts.onWait,
         onDelta: function (d) {
           m.text += d;
           var now = Date.now();
@@ -385,9 +414,10 @@
       });
       m.text = text;
       m.streaming = false;
+      m.failed = null;
       J.saveRooms();
       replaceMsgNode(r, m);
-      return text;
+      return { ok: true, text: text };
     } catch (e) {
       m.streaming = false;
       if (e && e.kind === 'nokey') {
@@ -395,15 +425,65 @@
         m.text = '';
         J.saveRooms();
         replaceMsgNode(r, m);
-        return '';
+        return { ok: false, fail: { kind: 'nokey' } };
       }
-      m.text = (m.text ? m.text + '\n\n' : '') + '⚠️ ' + J.aiFriendly(e);
+      var fail = e.fail || (J.aiFailOf ? J.aiFailOf(e) : null) || { kind: 'unknown' };
+      var limit = fail.kind === 'limit';
+      m.fail = fail;
+      if (limit) {
+        /* 429는 말풍선을 남기지 않고 한 장의 복구 카드로 모입니다 */
+        m.skipped = true;
+        var node = $('talk-stream') && $('talk-stream').querySelector('[data-mid="' + m.id + '"]');
+        if (node) node.remove();
+      } else {
+        m.text = (m.text ? m.text + '\n\n' : '') + '⚠️ ' + J.aiFriendly(e);
+      }
       J.saveRooms();
-      replaceMsgNode(r, m);
-      return '';
+      if (!m.skipped) replaceMsgNode(r, m);
+      return { ok: false, fail: fail, limit: limit };
     } finally {
       T.abort = null;
     }
+  }
+
+  /* 무료 한도에 걸렸을 때: 여러 말풍선 대신 한 장의 복구 카드 + 재시도 */
+  function appendRecover(r, plan, fail, tried) {
+    if (!fail) fail = { kind: 'limit' };
+    if (!fail.kind) fail.kind = 'limit';
+    if (T.activeId === r.id) renderStream();   /* 건너뛴 말풍선을 먼저 지우고 */
+    appendMsg(r, { type: 'recover', fail: fail, retry: plan || {}, tried: tried || 0, keySig: J.keySignature ? J.keySignature() : '' });
+  }
+
+  async function retryTurn(r, m) {
+    if (T.running) { J.toast('AI가 아직 답하는 중입니다'); return; }
+    var idx = r.messages.indexOf(m);
+    if (idx < 0) return;
+    var plan = m.retry || {};
+    var sig = m.keySig || '';
+    if (J.keySignature && J.keySignature() !== sig && J.aiClearPressure) J.aiClearPressure();
+    var left = J.aiCooldownLeft ? J.aiCooldownLeft() : 0;
+    var wait = Math.max(1200, Math.min(20000, left));
+    /* 이 카드와, 그 뒤에 쌓인 건너뜀 표시를 지우고 다시 시작합니다 */
+    r.messages = r.messages.slice(0, idx).filter(function (x) { return !(x.type === 'sys' && /재시도|건너뛰/.test(x.text || '')); });
+    J.saveRooms();
+    if (T.activeId === r.id) renderStream();
+    T.running = true; setRunning(true);
+    J.toast('약 ' + Math.ceil(wait / 1000) + '초 뒤 자동으로 다시 시도합니다');
+    appendMsg(r, { type: 'sys', text: '⏱️ 약 ' + Math.ceil(wait / 1000) + '초 기다린 뒤 다시 시도합니다' });
+    await J.sleep(wait);
+    if (plan.kind === 'chat') await runChatTurn(r, plan.text);
+    else if (plan.kind === 'talk') await runTalk(r);
+    else if (plan.kind === 'build') await runBuild(r);
+    else if (plan.kind === 'summary') await runSummary(r, plan.text, plan.members);
+    else if (plan.kind === 'action') await action(plan.act);
+  }
+  T.retryTurn = retryTurn;
+
+  /* 대기 알림 — 말풍선에 쓰지 않고 상태 한 줄로만 */
+  function waitNotice(r) {
+    return function (ms) {
+      J.toast('무료 한도 — ' + Math.ceil(ms / 1000) + '초 쉬었다가 다시 시도합니다');
+    };
   }
 
   function targetForAI(ai, role) {
@@ -417,13 +497,20 @@
   async function runTalk(r) {
     T.running = true;
     setRunning(true);
+    var safe = safeMode();
     try {
       var topic = r.topic;
       var atts = attText(r);
       var base = topic + (atts ? '\n\n[첨부 자료]\n' + atts : '');
+      /* 참여 인원 — 무료 열쇠가 1개면 핵심 3명까지만 (한도 보호) */
+      var roster = r.participants.slice(0, safe ? 3 : r.participants.length);
+      if (!roster.length) roster = ['claude'];
+      if (safe && roster.length < r.participants.length) {
+        appendMsg(r, { type: 'sys', text: '🔋 무료 열쇠가 1개라 한도 보호를 위해 ' + roster.length + '명만 답합니다' });
+      }
 
       appendMsg(r, { type: 'sys', text: '1단계 · 각자 독립 제안 — AI마다 사고 프레임이 다릅니다' });
-      var pMsgs = r.participants.map(function (id) {
+      var pMsgs = roster.map(function (id) {
         var ai = J.talkAI(id);
         var m = { type: 'ai', who: id, role: ai.role, text: '', at: Date.now(), streaming: true, stage: 1 };
         r.messages.push(m);
@@ -431,54 +518,81 @@
         return m;
       });
       if (T.activeId === r.id) renderStream();
-      /* 429 한도 보호 — 한 명씩 차례로 호출합니다. */
+      /* 429 한도 보호 — 한 명씩, 간격을 두고 호출합니다. */
+      var okP = 0, limitP = 0, lastFail = null, stopped = false;
       for (var pi = 0; pi < pMsgs.length; pi++) {
         var pm = pMsgs[pi];
         var pai = J.talkAI(pm.who);
         var psys = J.P.reverse ? J.P.reverseSystem(pai) : J.P.proposalSystem(pai, r, { agents: true, attachments: !!atts });
-        await askInto(r, pm, psys, '요청: ' + base, targetForAI(pai, 'fast'), 900);
-        var pp = parseAgents(pm.text || '');
-        pm.text = pp.text;
-        pm.agents = pp.agents;
-        replaceMsgNode(r, pm);
-        if (pi < pMsgs.length - 1) await J.sleep(420);
+        var resP = await askInto(r, pm, psys, '요청: ' + base, targetForAI(pai, 'fast'), 900, { onWait: waitNotice(r) });
+        if (resP.ok) {
+          okP++;
+          var pp = parseAgents(pm.text || '');
+          pm.text = pp.text;
+          pm.agents = pp.agents;
+          replaceMsgNode(r, pm);
+        } else {
+          lastFail = resP.fail || lastFail;
+          if (resP.limit) limitP++;
+          if (breaker(lastFail, okP, limitP)) { stopped = true; dropRemaining(pMsgs, pi + 1); break; }
+        }
+        if (pi < pMsgs.length - 1) await J.sleep(gap());
       }
+      if (okP === 0) {
+        /* 전원 실패 — 말풍선 네 개 대신 복구 카드 한 장 */
+        appendRecover(r, { kind: 'talk' }, lastFail, pMsgs.length);
+        return;
+      }
+      if (stopped) appendMsg(r, { type: 'sys', text: '⚠️ ' + (limitP ? '무료 한도' : '연결 오류') + '로 ' + (pMsgs.length - okP) + '명은 건너뛰었습니다' });
 
-      var proposals = pMsgs.map(function (m) {
+      var aliveP = pMsgs.filter(function (m) { return !m.skipped; });
+      var proposals = aliveP.map(function (m) {
         return '[' + J.talkAI(m.who).name + '의 제안]\n' + J.clip(m.text || '', 1600);
       }).join('\n\n');
 
       appendMsg(r, { type: 'sys', text: '2단계 · 서로 비평 — 맹점을 짚고 더 나은 대안을 냅니다' });
-      var cMsgs = r.participants.map(function (id) {
-        var ai = J.talkAI(id);
-        var m = { type: 'ai', who: id, role: '비평', text: '', at: Date.now(), streaming: true, stage: 2 };
+      var cMsgs = aliveP.map(function (pm2) {
+        var ai = J.talkAI(pm2.who);
+        var m = { type: 'ai', who: pm2.who, role: '비평', text: '', at: Date.now(), streaming: true, stage: 2 };
         m.id = J.uid('t');
         r.messages.push(m);
         return m;
       });
       if (T.activeId === r.id) renderStream();
+      var okC = 0, limitC = 0;
       for (var ci = 0; ci < cMsgs.length; ci++) {
         var cm = cMsgs[ci];
         var cai = J.talkAI(cm.who);
         var others = r.participants.filter(function (x) { return x !== cm.who; }).map(function (x) { return J.talkAI(x).name; });
-        await askInto(r, cm, J.P.critiqueSystem(cai, others, r), '주제: ' + base + '\n\n' + proposals, targetForAI(cai, 'fast'), 700);
-        if (ci < cMsgs.length - 1) await J.sleep(420);
+        var resC = await askInto(r, cm, J.P.critiqueSystem(cai, others, r), '주제: ' + base + '\n\n' + proposals, targetForAI(cai, 'fast'), 700, { onWait: waitNotice(r) });
+        if (resC.ok) okC++;
+        else {
+          lastFail = resC.fail || lastFail;
+          if (resC.limit) limitC++;
+          if (breaker(lastFail, okC, limitC)) { dropRemaining(cMsgs, ci + 1); break; }
+        }
+        if (ci < cMsgs.length - 1) await J.sleep(gap());
       }
 
-      var critiques = cMsgs.map(function (m) {
+      var critiques = cMsgs.filter(function (m) { return !m.skipped; }).map(function (m) {
         return '[' + J.talkAI(m.who).name + '의 비평]\n' + J.clip(m.text || '', 1200);
       }).join('\n\n');
 
       appendMsg(r, { type: 'sys', text: '3단계 · 하나로 통합' });
-      var judge = r.participants.indexOf('claude') !== -1 ? 'claude' : r.participants[0];
+      var aliveIds = aliveP.map(function (m) { return m.who; });
+      var judge = aliveIds.indexOf('claude') !== -1 ? 'claude' : aliveIds[0];
       var jai = J.talkAI(judge);
       var jm = { type: 'ai', who: judge, role: '진행', text: '', at: Date.now(), streaming: true, stage: 3 };
       jm.id = J.uid('t');
       r.messages.push(jm);
       if (T.activeId === r.id) renderStream();
-      var names = r.participants.map(function (id) { return J.talkAI(id).name; });
-      await askInto(r, jm, J.P.synthesisSystem(names, r),
-        '주제: ' + base + '\n\n' + proposals + '\n\n' + critiques, targetForAI(jai, 'strong'), 1600);
+      var names = aliveIds.map(function (id) { return J.talkAI(id).name; });
+      var resJ = await askInto(r, jm, J.P.synthesisSystem(names, r),
+        '주제: ' + base + '\n\n' + proposals + '\n\n' + critiques, targetForAI(jai, 'strong'), 1600, { onWait: waitNotice(r) });
+      if (!resJ.ok) {
+        appendRecover(r, { kind: 'talk' }, resJ.fail || lastFail, 1);
+        return;
+      }
 
       appendMsg(r, { type: 'sys', text: '완료 · 아래 버튼으로 다듬기·할 일·번역·앱 만들기를 이어갈 수 있습니다' });
       J.addRecord('talk', { id: r.id, refId: r.id, title: r.title, summary: jm.text, at: Date.now() });
@@ -488,7 +602,7 @@
           var brBody = r.messages.map(function (m) {
             if (m.type === 'sys') return '— ' + (m.text || '');
             if (m.type === 'user') return '**나**: ' + (m.text || '');
-            if (m.type !== 'ai') return '';
+            if (m.type !== 'ai' || m.skipped) return '';
             var nm = (J.talkAI && m.who) ? J.talkAI(m.who).name : (m.who || 'AI');
             return '**' + nm + '**' + (m.role ? ' (' + m.role + ')' : '') + ': ' + (m.text || '');
           }).filter(Boolean).join('\n\n');
@@ -632,10 +746,25 @@
         return am;
       });
       if (T.activeId === r.id) renderStream();
+      var okD = 0, limitD = 0, lastFail = null;
       for (var i = 0; i < designMsgs.length; i++) {
         var ai = J.talkAI(designMsgs[i].who);
-        var txt = await askInto(r, designMsgs[i], J.P.buildDesignSystem(ai), '만들 앱: ' + topic, targetForAI(ai, 'fast'), 900);
-        designs.push('--- ' + ai.name + ' 설계 ---\n' + txt);
+        var resD = await askInto(r, designMsgs[i], J.P.buildDesignSystem(ai), '만들 앱: ' + topic, targetForAI(ai, 'fast'), 900, { onWait: waitNotice(r) });
+        if (resD.ok) {
+          okD++;
+          designs.push('--- ' + ai.name + ' 설계 ---\n' + (designMsgs[i].text || ''));
+        } else {
+          lastFail = resD.fail || lastFail;
+          if (resD.limit) limitD++;
+          if (breaker(lastFail, okD, limitD)) break;
+        }
+        if (i < designMsgs.length - 1) await J.sleep(gap());
+      }
+      if (okD === 0) {
+        m.build.state = '⏳ 무료 한도로 잠시 멈췄습니다';
+        updateBuildMsg(r, m);
+        appendRecover(r, { kind: 'build' }, lastFail, designMsgs.length);
+        return;
       }
       step(0, 'done', '설계 완료');
 
@@ -661,8 +790,13 @@
         var rm = { id: J.uid('t'), type: 'ai', who: ai2.id, role: '검증', text: '', at: Date.now(), streaming: true };
         r.messages.splice(r.messages.indexOf(m), 0, rm);
         if (T.activeId === r.id) renderStream();
-        var rv = await askInto(r, rm, J.P.buildReviewSystem, '앱 요구: ' + topic + '\n\n' + designs.join('\n\n'), targetForAI(ai2, 'fast'), 500);
-        reviews.push(rv);
+        var resR = await askInto(r, rm, J.P.buildReviewSystem, '앱 요구: ' + topic + '\n\n' + designs.join('\n\n'), targetForAI(ai2, 'fast'), 500, { onWait: waitNotice(r) });
+        if (resR.ok) reviews.push(rm.text || '');
+        else {
+          lastFail = resR.fail || lastFail;
+          if (resR.limit && breaker(lastFail, reviews.length, ++limitD)) break;
+        }
+        if (k < Math.min(2, r.participants.length) - 1) await J.sleep(gap());
       }
       step(1, 'done', '검증 완료');
 
@@ -676,9 +810,19 @@
         toolCtx = '\n\n[검증된 참고 도구] ' + r.pickedTool.name + ' (스타 ' + r.pickedTool.stars + ', 라이선스 ' + (r.pickedTool.license || '없음') + ', 안전도 ' + r.pickedTool.score + '/100)' +
           '\n· 이 도구의 화면 구성과 기능 목록만 참고합니다. 코드를 그대로 복사하지 않습니다.';
       }
-      var codeText = await askInto(r, cm, J.P.buildCodeSystem(topic),
+      var resCode = await askInto(r, cm, J.P.buildCodeSystem(topic),
         '앱 요구: ' + topic + '\n\n[설계]\n' + designs.join('\n\n') + '\n\n[검증 의견]\n' + reviews.join('\n\n') + toolCtx,
-        targetForAI(coder, 'strong'), 7000);
+        targetForAI(coder, 'strong'), 7000, { onWait: waitNotice(r) });
+      if (!resCode.ok) {
+        if (resCode.limit) {
+          m.build.state = '⏳ 무료 한도로 잠시 멈췄습니다';
+          updateBuildMsg(r, m);
+          appendRecover(r, { kind: 'build' }, resCode.fail || lastFail, 1);
+          return;
+        }
+        throw new Error('코드를 받지 못했습니다');
+      }
+      var codeText = resCode.text;
       var html = extractHtml(codeText || '');
       if (!html && J.demoActive()) html = J.demoHtml(r.topic);
       if (!html) throw new Error('코드를 받지 못했습니다');
@@ -693,9 +837,10 @@
         var fm = { id: J.uid('t'), type: 'ai', who: coder.id, role: '수정', text: '', at: Date.now(), streaming: true };
         r.messages.splice(r.messages.indexOf(m), 0, fm);
         if (T.activeId === r.id) renderStream();
-        var fixed = await askInto(r, fm, J.P.buildFixSystem(errors),
+        var resFix = await askInto(r, fm, J.P.buildFixSystem(errors),
           '오류: ' + errors.join(' / ') + '\n\n[현재 코드]\n' + html, targetForAI(coder, 'strong'), 7000);
-        var h2 = extractHtml(fixed || '');
+        if (!resFix.ok) break;
+        var h2 = extractHtml(resFix.text || '');
         if (!h2) break;
         html = h2;
         errors = await simulateHtml(html);
@@ -740,7 +885,12 @@
       var m = { id: J.uid('t'), type: 'ai', who: ai.id, role: label, text: '', at: Date.now(), streaming: true };
       r.messages.push(m);
       if (T.activeId === r.id) renderStream();
-      var txt = await askInto(r, m, sysMap[kind], J.clip(last, 5000), targetForAI(ai, 'fast'), 900);
+      var resA = await askInto(r, m, sysMap[kind], J.clip(last, 5000), targetForAI(ai, 'fast'), 900, { onWait: waitNotice(r) });
+      if (!resA.ok) {
+        if (resA.limit) appendRecover(r, { kind: 'action', act: kind }, resA.fail);
+        return;
+      }
+      var txt = resA.text || '';
       if (kind === 'todo' && txt) {
         var lines = txt.split('\n').filter(function (l) { return /\d|·|-/.test(l); }).slice(0, 5);
         if (lines.length) {
@@ -824,43 +974,75 @@
     }).join('\n');
   }
 
+  /* 마지막에 모두의 말을 하나로 정리 — 실패하면 복구 카드로 */
+  async function runSummary(r, text, memberNames) {
+    var judgeId = r.participants.indexOf('claude') !== -1 ? 'claude' : (r.participants[0] || 'claude');
+    var jai = J.talkAI(judgeId);
+    var jm = { id: J.uid('t'), type: 'ai', who: jai.id, role: '정리', text: '', at: Date.now(), streaming: true, stage: 'chat' };
+    r.messages.push(jm);
+    if (T.activeId === r.id) { renderStream(); scrollBottom(); }
+    var names = memberNames || r.participants.slice(0, 4).map(function (id) { return J.talkAI(id).name; });
+    var res = await askInto(r, jm, J.P.chatSummarySystem(names, r),
+      '대화 맥락:\n' + historyText(r, 22, text) + '\n\n내 메시지: ' + text, targetForAI(jai, 'strong'), 900, { onWait: waitNotice(r) });
+    if (!res.ok) {
+      appendRecover(r, { kind: 'summary', text: text, members: names }, res.fail);
+      return false;
+    }
+    T.lastSummary = jm.text;
+    J.addRecord('talk', { id: r.id, refId: r.id, title: r.title, summary: jm.text, at: Date.now() });
+    try {
+      if (J.brain && J.brain.push) {
+        J.brain.push({ key: 'talk:' + r.id, type: 'talk', title: r.title, body: historyText(r, 30, ''), at: Date.now() });
+      }
+    } catch (eHook) {}
+    return true;
+  }
+  T.runSummary = runSummary;
+
   /* 한 메시지에 여러 AI가 차례로 답하고, 앞사람을 받아친 뒤, 마지막에 더 나은 결론으로 정리합니다. */
   async function runChatTurn(r, text) {
     T.running = true; setRunning(true);
     var spoke = '';
     try {
-      var members = r.participants.slice(0, 4);
+      var safe = safeMode();
+      /* 무료 열쇠가 1개면 핵심 2명만 — 4명이면 429가 예약된 일정입니다 */
+      var members = r.participants.slice(0, safe ? 2 : 4);
       if (!members.length) members = ['claude'];
+      if (safe && members.length < r.participants.length) {
+        appendMsg(r, { type: 'sys', text: '🔋 무료 열쇠가 1개라 한도 보호를 위해 ' + members.length + '명만 답합니다' });
+      }
+      var okCount = 0, limitCount = 0, lastFail = null, broke = false;
+      var answered = [];
       for (var i = 0; i < members.length; i++) {
         var ai = J.talkAI(members[i]);
         var m = { id: J.uid('t'), type: 'ai', who: ai.id, role: i === 0 ? '답변' : '받아치기', text: '', at: Date.now(), streaming: true, stage: 'chat' };
         r.messages.push(m);
         if (T.activeId === r.id) { renderStream(); scrollBottom(); }
         var hist = historyText(r, 14, text);
-        await askInto(r, m, J.P.chatSystem(ai, r, { first: i === 0 }),
-          '대화 맥락:\n' + hist + '\n\n내 메시지: ' + text, targetForAI(ai, 'fast'), 800);
-        if (m.text) spoke = m.text;
-        /* 429 한도 보호 — 순서대로, 사이를 조금 띄웁니다. */
-        if (i < members.length - 1) await J.sleep(900);
+        var res = await askInto(r, m, J.P.chatSystem(ai, r, { first: i === 0 }),
+          '대화 맥락:\n' + hist + '\n\n내 메시지: ' + text, targetForAI(ai, 'fast'), 800, { onWait: waitNotice(r) });
+        if (res.ok && (m.text || '').trim()) {
+          okCount++;
+          answered.push(ai.name);
+          spoke = m.text;
+        } else if (!res.ok) {
+          lastFail = res.fail || lastFail;
+          if (res.limit) limitCount++;
+          /* 첫 호출부터 막히면 나머지도 똑같이 막힙니다 — 바로 멈추고 카드 한 장 */
+          if (breaker(lastFail, okCount, limitCount)) { broke = true; break; }
+        }
+        if (i < members.length - 1) await J.sleep(gap());
       }
-      if (members.length > 1) {
+      if (okCount === 0) {
+        appendRecover(r, { kind: 'chat', text: text }, lastFail, members.length);
+        return;
+      }
+      if (broke) {
+        appendMsg(r, { type: 'sys', text: '⚠️ 무료 한도로 ' + (members.length - okCount) + '명은 건너뛰었습니다' });
+      }
+      if (answered.length > 1) {
         appendMsg(r, { type: 'sys', text: '🔁 모두의 말을 합쳐 더 나은 결론으로 정리합니다' });
-        var judge = r.participants.indexOf('claude') !== -1 ? 'claude' : members[0];
-        var jai = J.talkAI(judge);
-        var jm = { id: J.uid('t'), type: 'ai', who: jai.id, role: '정리', text: '', at: Date.now(), streaming: true, stage: 'chat' };
-        r.messages.push(jm);
-        if (T.activeId === r.id) { renderStream(); scrollBottom(); }
-        var names = members.map(function (id) { return J.talkAI(id).name; });
-        await askInto(r, jm, J.P.chatSummarySystem(names, r),
-          '대화 맥락:\n' + historyText(r, 22, text) + '\n\n내 메시지: ' + text, targetForAI(jai, 'strong'), 900);
-        if (jm.text) spoke = jm.text;
-        T.lastSummary = jm.text;
-        J.addRecord('talk', { id: r.id, refId: r.id, title: r.title, summary: jm.text, at: Date.now() });
-        try {
-          if (J.brain && J.brain.push) {
-            J.brain.push({ key: 'talk:' + r.id, type: 'talk', title: r.title, body: historyText(r, 30, ''), at: Date.now() });
-          }
-        } catch (eHook) {}
+        await runSummary(r, text, answered);
       }
       if (J.ST.settings.speak && spoke) J.studio.speak(spoke);
     } catch (e) {

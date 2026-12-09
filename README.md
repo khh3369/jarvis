@@ -5,7 +5,8 @@
 
 - **웹(진입점)**: https://khh3369.github.io/jarvis/
 - **앱(APK)**: https://khh3369.github.io/jarvis/jarvis-one-debug.apk
-- **현재 버전**: v1.4.0 (versionCode 5) — 🧠 두뇌(지식 그래프) · 🧩 파트별 AI 배치 · 📱 설치 앱 분해 · 🧬 이란성 쌍둥이
+- **현재 버전**: v1.4.2 (versionCode 7) — 🔁 429 복구 엔진(무료 모델 순환·열쇠/서비스 전환·Retry-After) · 🧯 말풍선 도배 → 복구 카드 한 장 · 🏷️ 배지 즉시 동기화
+- 릴리스 노트: [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
 - 이전 앱은 그대로 남아 있습니다: `debate/`(AI TALK v1.3.4) · `dreamteam/`(1인 AI 드림팀 v1.0.0) · `legacy/jarvis/`(자비스 v1.0.0)
 
 ---

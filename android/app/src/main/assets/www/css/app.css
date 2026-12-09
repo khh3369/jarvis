@@ -1069,3 +1069,25 @@ html[data-theme="dark"] .frame-tag{ background: rgba(55,199,155,.14); color: var
 .conn-card .cc-ico{ font-size: 22px; line-height: 1.1; flex: none; }
 .conn-card .cc-tx b{ display: block; font-size: var(--fs-sm); }
 .conn-card .cc-tx span{ display: block; font-size: var(--fs-xs); color: var(--muted); margin-top: 3px; line-height: 1.5; }
+
+/* ================================================================
+   v1.4.2 — 무료 한도(429) 복구 카드 · 한도 배지
+   ================================================================ */
+.brand-state.state-limit{ color: #9A6B00; font-weight: 650; }
+html[data-theme="dark"] .brand-state.state-limit{ color: #F0C05A; }
+.recover-card{
+  width: 100%; background: var(--surface); border: 1px solid rgba(255,171,0,.35);
+  background-image: linear-gradient(180deg, rgba(255,196,0,.09), rgba(255,196,0,0) 60%);
+  border-radius: var(--r-md); padding: 14px; box-shadow: var(--shadow-1);
+}
+html[data-theme="dark"] .recover-card{ border-color: rgba(240,192,90,.32); }
+.rc-head{ display: flex; gap: 10px; align-items: flex-start; }
+.rc-ico{ font-size: 20px; line-height: 1.1; flex: none; }
+.rc-tx{ min-width: 0; }
+.rc-tx b{ display: block; font-size: var(--fs-sm); line-height: 1.45; }
+.rc-tx span{ display: block; font-size: var(--fs-xs); color: var(--muted); margin-top: 3px; line-height: 1.5; word-break: break-word; }
+.rc-meta{ margin-top: 10px; display: grid; gap: 4px; }
+.rc-meta span{ font-size: var(--fs-2xs); color: var(--faint); line-height: 1.5; }
+.rc-meta span::before{ content: "· "; color: var(--muted); }
+.rc-actions{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.rc-actions .btn{ flex: 1 1 150px; }

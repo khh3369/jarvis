@@ -6,7 +6,7 @@
   'use strict';
 
   var J = root.J = root.J || {};
-  J.VERSION = '1.4.1';
+  J.VERSION = '1.4.2';
   J.APK_FILE = 'jarvis-one-debug.apk';
   J.APK_URL = 'https://khh3369.github.io/jarvis/jarvis-one-debug.apk';
   J.LIVE_URL = 'https://khh3369.github.io/jarvis/';
@@ -177,6 +177,15 @@
   J.saveAll = function () { J.saveSettings(); J.saveChat(); J.saveHistory(); J.saveRooms(); J.saveReminders(); };
 
   /* ---------------------------------------------- 열쇠 보관함 */
+  /* 열쇠가 바뀌면 상단 배지·연결 시트가 바로 따라오도록 (v1.4.2) */
+  J.afterKeyChange = function (opts) {
+    opts = opts || {};
+    try { if (J.aiForgetKey && opts.key) J.aiForgetKey(opts.key); } catch (e) {}
+    try {
+      if (J.aiRefreshState) J.aiRefreshState();
+      else if (J.app && J.app.refreshState) J.app.refreshState();
+    } catch (e) {}
+  };
   J.keyList = function (service) {
     var l = (J.ST.settings.keys || {})[service];
     return Array.isArray(l) ? l : [];
@@ -186,23 +195,27 @@
     if (!key) return null;
     var list = J.keyList(service);
     var found = list.filter(function (k) { return k.key === key; })[0];
-    if (found) { J.setActiveKey(service, found.id); return found; }
+    if (found) { J.setActiveKey(service, found.id); J.afterKeyChange({ key: key }); return found; }
     var entry = { id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), key: key, at: Date.now(), label: '열쇠 ' + (list.length + 1) };
     list.push(entry);
     J.ST.settings.keys[service] = list;
     J.ST.settings.activeKey[service] = entry.id;
     J.saveSettings();
+    J.afterKeyChange({ key: key });
     return entry;
   };
   J.removeKey = function (service, id) {
+    var gone = J.keyList(service).filter(function (k) { return k.id === id; })[0];
     var list = J.keyList(service).filter(function (k) { return k.id !== id; });
     J.ST.settings.keys[service] = list;
     if (J.ST.settings.activeKey[service] === id) J.ST.settings.activeKey[service] = list[0] ? list[0].id : '';
     J.saveSettings();
+    J.afterKeyChange({ key: gone && gone.key });
   };
   J.setActiveKey = function (service, id) {
     J.ST.settings.activeKey[service] = id;
     J.saveSettings();
+    J.afterKeyChange();
   };
   J.activeEntry = function (service) {
     var list = J.keyList(service);

@@ -1,6 +1,6 @@
 /* JARVIS ONE — 서비스 워커 (오프라인 껍데기 + 최신 자산 우선) */
 'use strict';
-var CACHE = 'jarvis-one-v1.4.1';
+var CACHE = 'jarvis-one-v1.4.2';
 var ASSETS = [
   './', './index.html', './css/app.css',
   './js/core.js', './js/avatars.js', './js/engine.js', './js/data-dt.js', './js/data.js', './js/intent.js', './js/modules.js',

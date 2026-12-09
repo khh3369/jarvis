@@ -8,8 +8,91 @@
   var J = root.J = root.J || {};
 
   var cooldown = {};            // key fp -> until
+  var globalLimit = 0;          // 무료 한도(429)로 쉬는 중인 시각
+  var lastFail = null;          // 마지막 실패 {service, model, kind, status, detail}
   function fp(key) { return String(key || '').slice(0, 8) + '|' + String(key || '').length; }
-  J.aiKeysSpent = function () { cooldown = {}; };
+  J.aiKeysSpent = function () { cooldown = {}; globalLimit = 0; };
+
+  /* ---------------------------------------------- 무료 한도(429) 복구 도구 */
+  /* 무료 모델 풀 — 429가 나면 같은 열쇠로 다른 무료 모델을 차례로 시도합니다. */
+  var FREE_POOL = {
+    gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'],
+    openrouter: []
+  };
+  function poolFor(svc) {
+    if (svc === 'gemini') return FREE_POOL.gemini.slice();
+    if (svc === 'openrouter') {
+      var base = (J.DT && J.DT.FREE_MODELS && J.DT.FREE_MODELS.length)
+        ? J.DT.FREE_MODELS.slice()
+        : ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3-ultra-550b-a55b:free', 'particle-ai/particle-1:free'];
+      return base;
+    }
+    return [];
+  }
+  J.aiPool = poolFor;
+
+  /* Retry-After(초) · 본문의 retryDelay("12s") · X-RateLimit-Reset 을 읽습니다. */
+  function retryAfterOf(res, detail) {
+    var sec = 0;
+    try {
+      var h = res && res.headers ? res.headers.get('retry-after') : '';
+      if (h) {
+        var n = parseInt(h, 10);
+        if (!isNaN(n)) sec = n;
+        else { var d = Date.parse(h); if (!isNaN(d)) sec = Math.max(0, (d - Date.now()) / 1000); }
+      }
+      if (!sec && res && res.headers) {
+        var rz = res.headers.get('x-ratelimit-reset');
+        var rzn = rz ? parseInt(rz, 10) : NaN;
+        if (!isNaN(rzn)) sec = rzn > 1e12 ? Math.max(0, (rzn - Date.now()) / 1000) : Math.max(0, rzn - Date.now() / 1000);
+      }
+    } catch (e) {}
+    if (!sec && detail) {
+      var m = String(detail).match(/retry(?:-|\s)?(?:after|delay)?"?\s*[:=]?\s*"?(\d+(?:\.\d+)?)\s*s/i);
+      if (m) sec = parseFloat(m[1]);
+    }
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    return Math.min(90, sec);
+  }
+  J.aiRetryAfter = retryAfterOf;
+
+  /* 지금 무료로 쓸 수 있는 열쇠 수 — 1개 이하면 '안전 모드' */
+  J.aiFreeKeyCount = function () {
+    var n = 0;
+    ['gemini', 'openrouter'].forEach(function (s) { n += J.keyList(s).length; });
+    return n;
+  };
+  J.aiSafeMode = function () {
+    var free = J.aiFreeKeyCount();
+    var paid = J.keyList('openai').length + J.keyList('anthropic').length;
+    if (J.ST && J.ST.settings && J.ST.settings.local && J.ST.settings.local.base) free += 1;
+    /* 무료 열쇠가 딱 하나뿐일 때만 안전 모드 (유료 열쇠·여러 열쇠는 한도가 넉넉) */
+    return free === 1 && paid === 0;
+  };
+  /* 호출 사이 최소 간격 — 무료 열쇠 1개면 넉넉히 띄웁니다. */
+  J.aiGap = function () { return J.aiSafeMode() ? 2400 : 700; };
+  /* 429로 쉬는 중인 시간(ms). 0이면 바로 쓸 수 있습니다. */
+  J.aiCooldownLeft = function () {
+    var now = Date.now(), max = 0;
+    Object.keys(cooldown).forEach(function (k) { if (cooldown[k] > now) max = Math.max(max, cooldown[k] - now); });
+    if (globalLimit > now) max = Math.max(max, globalLimit - now);
+    return max;
+  };
+  J.aiForgetKey = function (key) { try { delete cooldown[fp(key)]; } catch (e) {} };
+  J.aiClearPressure = function () { cooldown = {}; globalLimit = 0; };
+  J.aiLastFail = function () { return lastFail; };
+
+  function noteLimit(key, ms) {
+    if (key) cooldown[fp(key)] = Date.now() + (ms || 30e3);
+    globalLimit = Math.max(globalLimit, Date.now() + (ms || 30e3));
+    /* 배지는 429가 난 즉시 바뀌어야 합니다 (호출이 끝날 때까지 기다리지 않음) */
+    if (typeof scheduleState === 'function') scheduleState();
+  }
+  function clearLimit(key) {
+    if (key) delete cooldown[fp(key)];
+    /* 한 번이라도 성공했으면 '쉬는 중' 표시는 풉니다 (배지가 한도에 묶여 있지 않게) */
+    globalLimit = 0;
+  }
 
   function chatUrl(service, base) {
     var b = (base || (J.SERVICES[service] && J.SERVICES[service].base) || '').replace(/\/+$/, '');
@@ -144,6 +227,7 @@
       var detail = await safeDetail(res);
       var st = res.status;
       var kind = st === 401 || st === 403 ? 'key' : st === 402 ? 'credit' : st === 404 ? 'model' : st === 429 ? 'limit' : st >= 500 ? 'server' : 'http';
+      var retryAfter = st === 429 ? retryAfterOf(res, detail) : 0;
       /* 이미지 미지원이면 그림을 빼고 한 번 더 */
       if (st === 400 && /image|vision|multimodal/i.test(detail) && o.messages.some(function (m) { return Array.isArray(m.content); })) {
         var stripped = o.messages.map(function (m) {
@@ -152,8 +236,9 @@
         });
         return once(Object.assign({}, o, { messages: stripped, note: '이 모델은 사진을 읽지 못해 글만 보냈습니다.' }));
       }
-      if (st === 429) startCooldown(key, 45e3);
-      throw err(kind, (kind === 'limit' ? '요청 한도를 넘었습니다(429).' : kind === 'key' ? '열쇠가 거절되었습니다(' + st + ').' : kind === 'model' ? '모델을 찾지 못했습니다(404).' : '요청이 실패했습니다(' + st + ').'), { status: st, detail: detail });
+      if (st === 429) noteLimit(key, (retryAfter ? retryAfter * 1000 : 30e3));
+      throw err(kind, (kind === 'limit' ? '요청 한도를 넘었습니다(429).' : kind === 'key' ? '열쇠가 거절되었습니다(' + st + ').' : kind === 'model' ? '모델을 찾지 못했습니다(404).' : '요청이 실패했습니다(' + st + ').'),
+        { status: st, detail: detail, service: service, model: model, retryAfter: retryAfter });
     }
 
     var ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -199,19 +284,22 @@
   function startCooldown(key, ms) { if (key) cooldown[fp(key)] = Date.now() + (ms || 60e3); }
   function cooling(key) { return (cooldown[fp(key)] || 0) > Date.now(); }
 
-  /* ------------------------------- 후보 사슬 만들기 */
-  function candidates(target) {
+  /* ------------------------------- 후보 사슬 만들기
+     round 0: 목표 모델 → 무료 모델 풀 → 다른 서비스
+     round 1·2: 풀을 한 칸씩 돌려 다른 무료 모델부터 다시 시작합니다. */
+  function candidates(target, round) {
+    round = round || 0;
     var list = [];
     var svc = target.service;
     var seen = {};
     function push(service, key, model, tag) {
-      if (!service) return;
+      if (!service || !key && service !== 'local') return;
       var id = service + '|' + (key || '') + '|' + (model || '');
       if (seen[id]) return;
       seen[id] = 1;
       list.push({ service: service, key: key, model: model, tag: tag });
     }
-    // 1) 같은 서비스의 열쇠들 (식은 열쇠는 뒤로)
+    /* 1) 같은 서비스의 열쇠들 (식은 열쇠는 뒤로, 사용 중인 열쇠가 먼저) */
     var keys = svc === 'local' ? [{ key: J.ST.settings.local.key || '', id: 'local' }] : J.keyList(svc);
     var active = J.activeEntry(svc);
     keys = keys.slice().sort(function (a, b) {
@@ -222,22 +310,43 @@
       return 0;
     });
     keys.forEach(function (k, i) { push(svc, k.key, target.model, i === 0 ? 'main' : 'key' + (i + 1)); });
-    // 2) 같은 서비스의 대체 모델 (모델 문제일 때)
-    var mm = (J.ST.settings.models || {})[svc] || {};
-    Object.keys(mm).forEach(function (role) { if (mm[role] && mm[role] !== target.model) push(svc, J.activeKey(svc), mm[role], 'model'); });
-    // 3) 다른 무료 서비스
+    /* 2) 같은 서비스의 무료 모델 풀 순환 (열쇠마다) */
+    var pool = poolFor(svc).filter(function (m) { return m !== target.model; });
+    if (pool.length) {
+      var off = round % pool.length;
+      var rot = pool.slice(off).concat(pool.slice(0, off));
+      rot.slice(0, 2).forEach(function (m, i) {
+        /* tag 'model' = 같은 열쇠로 다른 무료 모델 (429 순환) */
+        keys.forEach(function (k) { push(svc, k.key, m, i === 0 ? 'model' : 'model' + (i + 1)); });
+      });
+    }
+    /* 3) 다른 서비스의 모든 열쇠 (무료 우선, 유료는 뒤에) */
     ['gemini', 'openrouter', 'openai', 'anthropic', 'local'].forEach(function (s2) {
       if (s2 === svc) return;
-      if (!J.hasKey(s2)) return;
-      if (s2 === 'local' && !J.ST.settings.local.base) return;
-      var key = s2 === 'local' ? (J.ST.settings.local.key || '') : J.activeKey(s2);
-      if (!key && s2 !== 'local') return;
-      var model = s2 === 'local' ? J.ST.settings.local.model : J.modelFor(s2, 'fast');
-      push(s2, key, model, 'other');
+      if (s2 === 'local') {
+        if (!J.ST.settings.local.base) return;
+        push('local', J.ST.settings.local.key || '', J.ST.settings.local.model, 'other');
+        return;
+      }
+      var ks = J.keyList(s2);
+      if (!ks.length) return;
+      ks = ks.slice().sort(function (a, b) { return (cooling(a.key) ? 1 : 0) - (cooling(b.key) ? 1 : 0); });
+      var model = J.modelFor(s2, 'fast');
+      ks.forEach(function (k, i) { push(s2, k.key, i === 0 ? model : model, 'other'); });
+      var p2 = poolFor(s2).filter(function (m) { return m !== model; })[0];
+      if (p2) push(s2, ks[0].key, p2, 'other');
     });
     return list;
   }
   J.aiCandidates = candidates;
+
+  /* 대기 시간 — Retry-After를 지키고, 없으면 2.5s → 5s 백오프 */
+  function waitFor(e, round) {
+    var ra = e && e.retryAfter ? e.retryAfter * 1000 : 0;
+    var base = round === 0 ? 2500 : 5000;
+    return Math.max(1500, Math.min(6000, ra || base));
+  }
+  J.aiWaitFor = waitFor;
 
   var NOTICE = {
     limit: '한도에 걸려 다른 열쇠로 넘어갑니다',
@@ -253,7 +362,8 @@
     available: function () { return J.hasAnyKey(); },
     ready: function () { return J.aiReady ? J.aiReady() : (J.hasAnyKey() || J.demoActive()); },
 
-    /* opts: messages, target{service,model}, onDelta, onNotice, onFallback, signal, maxTokens, temperature, label */
+    /* opts: messages, target{service,model}, onDelta, onNotice, onFallback, signal, maxTokens, temperature, label,
+       onWait(ms, err) — 429로 쉬는 동안 알려 줍니다. limitBudget — 대기 총 허용(기본 12초) */
     async ask(opts) {
       opts = opts || {};
       /* 🎭 체험 모드는 사용자가 직접 켰을 때만. 열쇠가 없다고 자동으로 예시 답을 내보내지 않습니다. */
@@ -264,39 +374,74 @@
         throw J.aiErr('nokey', '아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.');
       }
       var target = opts.target || J.defaultTarget('fast');
-      var chain = candidates(target);
-      if (!chain.length) throw J.aiErr('nokey', '아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.');
-      var lastErr = null;
-      for (var i = 0; i < chain.length; i++) {
-        var c = chain[i];
-        if (opts.signal && opts.signal.aborted) throw J.abortErr();
-        try {
-          if (i > 0 && opts.onNotice) opts.onNotice((NOTICE[lastErr && lastErr.kind] || '다른 연결로 시도합니다') + ' · ' + (J.SERVICES[c.service] || {}).label);
-          if (i > 0 && opts.onFallback) opts.onFallback(c, target);
-          var text = await once({
-            service: c.service, key: c.key, model: c.model, base: c.base,
-            messages: opts.messages, onDelta: opts.onDelta, signal: opts.signal,
-            maxTokens: opts.maxTokens, temperature: opts.temperature
-          });
-          if (c.key && c.service !== 'local') {
-            var used = J.keyList(c.service).filter(function (k) { return k.key === c.key; })[0];
-            if (used) J.setActiveKey(c.service, used.id);
-          }
-          return text;
-        } catch (e) {
-          if (J.isAbort(e)) throw e;
-          lastErr = e;
-          var k = classify(e);
-          if (k === 'key' && c.key) startCooldown(c.key, 5 * 60e3);
-          if (k === 'empty' && c.tag === 'main' && opts.onDelta) { /* 빈 응답은 다음 후보로 */ }
-          if (k === 'credit') { /* 다음 후보 */ }
-          if (k === 'http' && e.status === 400) {
-            // 요청 자체가 잘못된 경우는 다른 곳에서도 실패할 가능성이 큼 → 한 번 더
+      var budget = opts.limitBudget != null ? opts.limitBudget : 8000;
+      /* 대안이 하나뿐인 열쇠가 이미 429로 쉬는 중이면, 요청을 또 보내지 않고 바로 알립니다.
+         (한 단톡방에서 4명이 같은 열쇠로 줄줄이 429를 맞는 일을 막습니다) */
+      var cap0 = candidates(target, 0);
+      var capKeys = {};
+      cap0.forEach(function (c) { capKeys[c.service + '|' + c.key] = 1; });
+      var coolingNow = J.aiCooldownLeft();
+      if (coolingNow > 0 && Object.keys(capKeys).length <= 1) {
+        var f0 = lastFail || { kind: 'limit', status: 429, service: target.service, model: target.model, detail: '무료 한도(429) — 잠시 쉬는 중', at: Date.now() };
+        throw err('allfail', '무료 한도(429)로 잠시 쉬는 중입니다. 약 ' + Math.ceil(coolingNow / 1000) + '초 뒤 다시 시도할 수 있습니다.', { fail: f0, coolLeft: coolingNow, eager: true });
+      }
+      var singleConn = Object.keys(capKeys).length <= 1;
+      var maxRounds = singleConn ? 2 : 3;   /* 대안이 없으면 한 번만 더 시도 */
+      var lastErr = null, firstErr = null, waited = 0, round = 0;
+      while (round < maxRounds) {
+        var chain = candidates(target, round);
+        if (!chain.length) break;
+        for (var i = 0; i < chain.length; i++) {
+          var c = chain[i];
+          if (opts.signal && opts.signal.aborted) throw J.abortErr();
+          try {
+            var moved = i > 0 || round > 0;
+            if (moved && opts.onNotice) opts.onNotice((NOTICE[lastErr && lastErr.kind] || '다른 연결로 시도합니다') + ' · ' + (J.SERVICES[c.service] || {}).label);
+            if (moved && opts.onFallback) opts.onFallback(c, target);
+            var text = await once({
+              service: c.service, key: c.key, model: c.model, base: c.base,
+              messages: opts.messages, onDelta: opts.onDelta, signal: opts.signal,
+              maxTokens: opts.maxTokens, temperature: opts.temperature
+            });
+            if (c.key && c.service !== 'local') {
+              var used = J.keyList(c.service).filter(function (k) { return k.key === c.key; })[0];
+              if (used) J.setActiveKey(c.service, used.id);
+            }
+            clearLimit(c.key);
+            lastFail = null;
+            scheduleState();
+            return text;
+          } catch (e) {
+            if (J.isAbort(e)) throw e;
+            lastErr = e;
+            if (!firstErr) firstErr = e;
+            var k = classify(e);
+            if (k === 'key' && c.key) startCooldown(c.key, 5 * 60e3);
           }
         }
+        /* 모든 후보 소진 — 429/서버 혼잡이면 잠시 기다렸다가 다른 무료 모델로 다시.
+           단 Retry-After가 길면(>3.5s) 기다리지 않고 복구 카드로 넘깁니다. */
+        var lk = lastErr ? classify(lastErr) : '';
+        if ((lk === 'limit' || lk === 'server') && round < maxRounds - 1) {
+          var raLong = lastErr && lastErr.retryAfter ? lastErr.retryAfter * 1000 : 0;
+          if (lk === 'limit' && raLong > 3500) break;
+          var w = waitFor(lastErr, round);
+          if (waited + w > budget) break;
+          if (opts.onWait) opts.onWait(w, lastErr);
+          if (opts.signal && opts.signal.aborted) throw J.abortErr();
+          await J.sleep(w, opts.signal);
+          waited += w;
+          round++;
+          continue;
+        }
+        break;
       }
-      var msg = friendly(lastErr);
-      var e2 = err('allfail', msg, { last: lastErr });
+      /* 카드에는 '왜 처음 막혔는지'(대표 모델)를 보여 주고, 시도한 대안은 따로 안내합니다 */
+      var fail = failOf(firstErr || lastErr);
+      if (fail) fail.tried = candidates(target, 0).length;
+      lastFail = fail;
+      scheduleState();
+      var e2 = err('allfail', friendly(lastErr), { last: lastErr, fail: fail, coolLeft: J.aiCooldownLeft() });
       throw e2;
     },
 
@@ -334,19 +479,111 @@
     }
   };
 
+  /* 마지막 실패를 UI(복구 카드·배지)가 쓸 수 있는 모양으로 */
+  function failOf(e) {
+    if (!e) return null;
+    var s = e.last || e;
+    return {
+      kind: s.kind || 'unknown',
+      status: s.status || 0,
+      service: s.service || '',
+      model: s.model || '',
+      detail: J.clip ? J.clip(String(s.detail || s.message || ''), 160) : String(s.detail || ''),
+      at: Date.now()
+    };
+  }
+  J.aiFailOf = failOf;
+
+  var stateT = null;
+  function scheduleState() {
+    if (stateT) return;
+    stateT = setTimeout(function () {
+      stateT = null;
+      try { if (J.app && J.app.refreshState) J.app.refreshState(); } catch (e) {}
+    }, 30);
+  }
+  J.aiRefreshState = scheduleState;
+
+  function svcLabel(svc) { return (J.SERVICES[svc] || {}).label || svc || 'AI'; }
+
   function friendly(e) {
     if (!e) return 'AI에 연결하지 못했습니다. 설정에서 열쇠를 확인해 주세요.';
     var k = classify(e), st = e.status || 0;
     if (k === 'nokey') return '아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.';
+    if (k === 'allfail') {
+      var f = failOf(e);
+      if (f && f.kind === 'limit') {
+        var left = Math.ceil(J.aiCooldownLeft() / 1000);
+        return '무료 한도(429) — ' + svcLabel(f.service) + (f.model ? ' · ' + f.model : '') +
+          ' 한도가 찼습니다.' + (left > 0 ? ' 약 ' + left + '초 뒤 자동으로 다시 시도합니다.' : ' 잠시 뒤 다시 시도해 주세요.');
+      }
+      if (f && f.kind === 'key') return svcLabel(f.service) + ' 열쇠가 거절되었습니다(HTTP ' + (f.status || 401) + '). 설정에서 키를 확인해 주세요.';
+      return '연결된 열쇠로는 답하지 못했습니다. 설정 › 연결 상태를 확인해 주세요.';
+    }
     if (k === 'key') return '열쇠가 거절되었습니다(HTTP ' + st + '). 설정에서 키를 다시 확인해 주세요.';
-    if (k === 'limit') return '무료 한도(429)에 걸렸습니다. 잠시 뒤 다시 시도하거나 다른 서비스 키를 넣어 주세요.';
+    if (k === 'limit') {
+      var svc = e.service ? svcLabel(e.service) + ' · ' + (e.model || '') + ' — ' : '';
+      return svc + '무료 한도(429)에 걸렸습니다. 잠시 뒤 다시 시도하거나 다른 서비스 키를 넣어 주세요.';
+    }
     if (k === 'credit') return '크레딧이 부족합니다. 무료 조합으로 바꾸면 계속 쓸 수 있습니다.';
-    if (k === 'model') return '모델 ID를 찾지 못했습니다. 설정에서 모델을 바꿔 주세요.';
+    if (k === 'model') return '모델 ID를 찾지 못했습니다(' + (e.model || '') + '). 설정에서 모델을 바꿔 주세요.';
     if (k === 'network') return '인터넷 연결이 끊겼거나 서버가 응답하지 않습니다.';
     if (k === 'server') return 'AI 서버가 혼잡합니다. 잠시 뒤 다시 시도해 주세요.';
     return e.message || '알 수 없는 오류가 났습니다.';
   }
   J.aiFriendly = friendly;
+
+  /* ------------------------------- 한도 복구 카드 (v1.4.2)
+     같은 429 문구를 말풍선마다 복사하지 않고, 정확한 서비스·모델과 두 버튼을 한 장으로. */
+  J.aiRecoverCard = function (fail, opts) {
+    opts = opts || {};
+    fail = fail || {};
+    var left = Math.ceil(J.aiCooldownLeft() / 1000);
+    var why = fail.detail || '';
+    if (fail.kind === 'limit') why = why || '분당·일일 무료 호출 한도 초과';
+    var svcLine = fail.service
+      ? svcLabel(fail.service) + (fail.model ? ' · ' + fail.model : '') + (fail.status ? ' (HTTP ' + fail.status + ')' : '')
+      : '연결된 열쇠 전체';
+    var alt = [];
+    try { alt = J.readyServices().filter(function (s) { return s !== fail.service; }).map(function (s) { return svcLabel(s); }); } catch (e) { alt = []; }
+    return '<div class="recover-card" role="group" aria-label="무료 한도 복구 안내">' +
+      '<div class="rc-head"><span class="rc-ico" aria-hidden="true">⏳</span>' +
+      '<div class="rc-tx"><b>무료 한도(429)에 걸려 잠시 멈췄습니다</b>' +
+      '<span>' + J.esc(svcLine) + ' — ' + J.esc(J.clip(why, 120)) + '</span></div></div>' +
+      '<div class="rc-meta">' +
+      '<span>한 번에 몰아 보내던 호출을 멈췄습니다 · 같은 문구를 여러 개 쌓지 않습니다</span>' +
+      (left > 0 ? '<span>약 ' + left + '초 뒤 자동으로 다시 시도할 수 있습니다</span>' : '<span>지금 바로 다시 시도할 수 있습니다</span>') +
+      (alt.length ? '<span>대신 쓸 수 있는 연결: ' + J.esc(alt.join(' · ')) + ' (한도가 찬 경우 자동으로 넘김)</span>' : '<span>다른 서비스 열쇠를 넣으면 한도가 분산됩니다</span>') +
+      '</div>' +
+      '<div class="rc-actions">' +
+      '<button class="btn primary sm" data-rc="retry" type="button">⏱️ 잠시 후 자동 재시도</button>' +
+      '<button class="btn ghost sm" data-rc="keys" type="button">🔑 다른 서비스 키 추가(분산)</button>' +
+      '</div></div>';
+  };
+
+  J.bindRecoverCard = function (scope, opts) {
+    opts = opts || {};
+    if (!scope || !scope.querySelectorAll) return;
+    scope.querySelectorAll('[data-rc]').forEach(function (b) {
+      if (b.__rcBound) return;
+      b.__rcBound = true;
+      b.addEventListener('click', function () {
+        if (b.getAttribute('data-rc') === 'keys') { J.openKeySetup(); return; }
+        if (typeof opts.onRetry === 'function') opts.onRetry();
+      });
+    });
+  };
+
+  /* 429로 전체가 막혔을 때 배치를 더 돌리지 말지 판단하는 서킷 브레이커 */
+  J.aiCircuitOpen = function (fail) {
+    if (!fail) return false;
+    if (fail.kind !== 'limit') return false;
+    /* 무료 열쇠가 하나뿐이고 대안 서비스도 없으면 바로 열립니다. */
+    var services = J.readyServices();
+    if (services.length > 1) return false;
+    return true;
+  };
+  J.aiCoolLeft = function () { return J.aiCooldownLeft(); };
 
   /* ------------------------------- 데모 문장 생성 */
   var DEMO_TAG = '\n\n_🎭 체험 모드 예시 답변입니다. [🔑 무료 키]를 넣으면 실제 AI가 이 질문에 직접 답합니다._';

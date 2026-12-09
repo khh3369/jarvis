@@ -83,11 +83,12 @@
         J.avatar('jarvis', { cls: 'av', title: who }) +
         '<div class="body"><div class="who"><b>' + J.esc(who) + '</b><span>' + J.fmtTime(m.at) + '</span>' +
         (m.demo ? '<span class="pill" style="padding:1px 7px;font-size:11px">체험</span>' : '') + '</div>' +
-        '<div class="bubble' + (m.nokey ? ' bare' : '') + '">' + (m.nokey ? J.nokeyCard() : (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>')) + '</div>' +
-        (m.streaming || m.nokey ? '' : actionsHTML(m)) + '</div>';
+        '<div class="bubble' + ((m.nokey || m.recover) ? ' bare' : '') + '">' + (m.nokey ? J.nokeyCard() : m.recover ? J.aiRecoverCard(m.recover) : (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>')) + '</div>' +
+        (m.streaming || m.nokey || m.recover ? '' : actionsHTML(m)) + '</div>';
       if (m.nokey) {
         J.bindNokeyCard(el, { onTrial: m.retry || function () { J.toast('🎭 체험 모드를 켰습니다 — 같은 질문을 한 번 더 보내면 예시 답변이 나옵니다'); } });
       }
+      if (m.recover && J.bindRecoverCard) J.bindRecoverCard(el, { onRetry: m.retryFn });
     }
     return el;
   }
@@ -126,7 +127,15 @@
     var el = $('st-chat').querySelector('[data-id="' + m.id + '"]');
     if (!el) return;
     var b = el.querySelector('.bubble');
-    if (b) b.innerHTML = m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>';
+    if (!b) return;
+    if (m.recover && J.aiRecoverCard) {
+      /* 429는 말풍선 문구 대신 복구 카드로 (버튼 포함) */
+      b.classList.add('bare');
+      b.innerHTML = J.aiRecoverCard(m.recover);
+      if (J.bindRecoverCard) J.bindRecoverCard(b, { onRetry: m.retryFn });
+      return;
+    }
+    b.innerHTML = m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>';
   }
 
   /* ------------------------------------------------ 입력 */
@@ -359,6 +368,17 @@
       m.streaming = false;
       if (J.isAbort(e)) {
         m.text = m.text || '(중지했습니다)';
+      } else if (e && e.fail && e.fail.kind === 'limit') {
+        /* 429는 한 장의 복구 카드 + 그 자리에서 재시도 */
+        m.recover = e.fail;
+        m.error = true;
+        m.retryFn = function () {
+          var idx = s.messages.indexOf(m);
+          if (idx >= 0) s.messages.splice(idx, 1);
+          J.saveChat();
+          render();
+          runAnswer(prompt, s, imgs, rawText);
+        };
       } else {
         m.text = '⚠️ ' + J.aiFriendly(e);
         m.error = true;

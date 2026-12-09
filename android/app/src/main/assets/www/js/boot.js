@@ -16,18 +16,41 @@
   app.refreshState = function () {
     var stt = $('brand-state');
     if (!stt) return;
+    var left = (J.aiCooldownLeft ? J.aiCooldownLeft() : 0);
+    /* 체험 모드가 켜져 있으면 실제 호출은 예시 답변으로 가므로 배지도 체험 모드가 먼저입니다 */
+    if (J.demoActive()) {
+      stt.classList.remove('state-limit', 'state-off');
+      stt.textContent = '🎭 체험 모드 ON · 예시 답변' + (J.hasAnyKey() ? ' (열쇠 ' + J.readyServices().length + '개 연결됨)' : '');
+      stt.classList.add('state-trial');
+      return;
+    }
     if (J.hasAnyKey()) {
+      if (left > 0) {
+        /* 429로 쉬는 중 — 열쇠가 사라진 게 아닙니다 */
+        stt.textContent = '⏳ 무료 한도 · ' + Math.ceil(left / 1000) + '초 뒤 자동 · ' +
+          J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ');
+        stt.classList.remove('state-off', 'state-trial');
+        stt.classList.add('state-limit');
+        app.tickState();
+        return;
+      }
+      stt.classList.remove('state-limit');
       stt.textContent = (J.ST.settings.mode === 'paid' ? '유료 1개 · ' : '무료 조합 · ') + J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ');
       stt.classList.remove('state-off', 'state-trial');
-    } else if (J.demoActive()) {
-      stt.textContent = '🎭 체험 모드 ON · 예시 답변';
-      stt.classList.add('state-trial');
-      stt.classList.remove('state-off');
     } else {
+      stt.classList.remove('state-limit');
       stt.textContent = '🔑 열쇠 없음 · 실제 AI 대기';
       stt.classList.add('state-off');
       stt.classList.remove('state-trial');
     }
+  };
+  /* 한도 카운트다운 — 1초마다 배지 숫자만 줄입니다. */
+  app.tickState = function () {
+    if (app._stateT) clearTimeout(app._stateT);
+    app._stateT = setTimeout(function () {
+      if (!J.aiCooldownLeft || J.aiCooldownLeft() <= 0) { app.refreshState(); return; }
+      app.refreshState();
+    }, 1000);
   };
 
   app.applyTheme = function () {
