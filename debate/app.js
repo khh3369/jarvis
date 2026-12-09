@@ -3045,9 +3045,10 @@
     applyChatStyle();
     const intro = $('#talk-intro');
     if (intro) intro.innerHTML = talkIntroHTML();
+    /* 숫자를 먼저 세팅한 뒤 주제 말풍선을 그려야 N이 보입니다. */
+    unreadStart('topic', D.ais.length);
     const topicBox = $('#talk-topic');
     if (topicBox) topicBox.innerHTML = talkTopicBubbleHTML();
-    unreadStart('topic', D.ais.length);
     paintSwitchStates();
   }
 
