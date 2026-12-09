@@ -1087,7 +1087,7 @@
     $('#reverse-group').hidden = !reverse;
     const t1 = $('#stage-1-title'), s1 = $('#stage-1-sub');
     const t2 = $('#stage-2-title'), s2 = $('#stage-2-sub');
-    if (t1) t1.textContent = reverse ? '🔍 앱 뜯어보기' : '아이디어 모오기';
+    if (t1) t1.textContent = reverse ? '🔍 앱 뜯어보기' : '아이디어 모으기';
     if (s1) s1.textContent = reverse
       ? '각 AI가 대상의 구조·기능·장단점을 살펴봅니다'
       : 'AI들이 각자 아이디어를 냅니다';
