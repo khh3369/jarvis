@@ -7492,7 +7492,7 @@
         '<button type="button" class="rb-close" data-rem="dismiss" aria-label="이번에는 닫기">✕</button>' +
       '</div>' +
       '<div class="rb-actions">' +
-        '<button type="button" class="btn primary sm" data-rem="start" data-id="' + esc(rem.id) + '">💬 바로 이어서 토론하기</button>' +
+        '<button type="button" class="btn primary sm" data-rem="start" data-id="' + esc(rem.id) + '">💬 바로 이어서 대화하기</button>' +
         '<button type="button" class="btn ghost sm" data-rem="snooze" data-id="' + esc(rem.id) + '">⏰ 나중에 다시 알림</button>' +
         '<button type="button" class="btn ghost sm" data-rem="done" data-id="' + esc(rem.id) + '">✅ 완료</button>' +
       '</div>' +
