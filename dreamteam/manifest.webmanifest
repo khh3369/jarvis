@@ -1,0 +1,19 @@
+{
+  "name": "1인 AI 드림팀 — 클로드 팀장 · GPT 검수 · 제미나이 조사",
+  "short_name": "AI 드림팀",
+  "description": "주제 하나로 조사 → 초안 → 검수 → 최종 합본까지 4단계 바통 터치. 무료 조합과 유료 1개 드림팀을 골라 쓰는 한국어 앱.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6f1",
+  "theme_color": "#0f5132",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

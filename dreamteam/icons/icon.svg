@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="1인 AI 드림팀">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#0f5132"/><stop offset="1" stop-color="#093a23"/></linearGradient></defs>
+<rect width="1024" height="1024" rx="226" fill="url(#g)"/>
+<g stroke="#c4e8d0" stroke-width="22" stroke-linecap="round" fill="none">
+<path d="M512 322 V496"/><path d="M512 496 L414 624"/><path d="M512 496 L610 624"/>
+</g>
+<circle cx="512" cy="322" r="87" fill="#fff"/>
+<circle cx="322" cy="670" r="87" fill="#fff"/>
+<circle cx="702" cy="670" r="87" fill="#fff"/>
+<circle cx="512" cy="322" r="135" fill="none" stroke="#c4e8d0" stroke-width="12"/>
+<g stroke="#c4e8d0" stroke-width="22" stroke-linecap="round" fill="none">
+<path d="M664 354 L717 301"/></g>
+<path d="M729 289 L729 345 L673 345" fill="none" stroke="#c4e8d0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

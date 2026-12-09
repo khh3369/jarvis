@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<title>1인 AI 드림팀 — 클로드 팀장 · GPT 검수 · 제미나이 조사</title>
+<meta name="description" content="주제 하나만 넣으면 제미나이 조사 → 클로드 초안 → 챗GPT 검수 → 클로드 최종 합본까지 4단계 바통 터치로 이어지는 한국어 앱. 완전 무료 조합과 유료 1개 드림팀을 골라 쓸 수 있고, API 키 없이도 체험 데모로 흐름을 볼 수 있습니다.">
+<meta name="theme-color" content="#0f5132">
+<meta name="color-scheme" content="light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="AI 드림팀">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css?v=1.0.0">
+</head>
+<body>
+
+<div class="app">
+
+  <header class="appbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🚀</span>
+      <div class="brand-text">
+        <b>1인 AI 드림팀</b>
+        <span>클로드 팀장 · GPT 검수 · 제미나이 조사</span>
+      </div>
+    </div>
+    <button class="mode-chip" id="mode-chip" type="button" aria-label="무료·유료 모드 바꾸기">무료 조합</button>
+  </header>
+
+  <main id="main">
+
+    <!-- ═══════════════════════════ 1. 드림팀 실행 ═══════════════════════════ -->
+    <section class="view" id="view-run" data-view="run">
+
+      <div class="hero" id="hero">
+        <div class="hero-kicker">01 · 1인 AI 드림팀</div>
+        <h1>클로드 팀장 하나 두고<br><em>GPT·제미나이 부리는 법</em></h1>
+        <p>코딩 몰라도 됩니다. 채팅창에서 할 일만 나눠 시키면 끝납니다.</p>
+
+        <div class="org" aria-label="역할 구조">
+          <div class="org-me">나 · 역할 분담</div>
+          <div class="org-stem" aria-hidden="true"></div>
+          <div class="org-card lead">
+            <span class="org-emoji">✳️</span>
+            <span class="org-name"><b>클로드</b><small>총괄 팀장</small></span>
+            <span class="org-tag">기획·글쓰기</span>
+          </div>
+          <div class="org-stem2" aria-hidden="true"><i></i><i></i></div>
+          <div class="org-row">
+            <div class="org-card">
+              <span class="org-emoji">🎨</span>
+              <span class="org-name"><b>챗GPT</b><small>이미지·검수</small></span>
+            </div>
+            <div class="org-card">
+              <span class="org-emoji">✨</span>
+              <span class="org-name"><b>제미나이</b><small>영상·검색</small></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <form class="card input-card" id="run-form" autocomplete="off">
+        <label class="field">
+          <span class="field-label">주제 <b class="req">필수</b></span>
+          <textarea id="in-topic" rows="2" maxlength="300" placeholder="예: 40대 자영업자가 AI로 카드뉴스 만드는 법"></textarea>
+        </label>
+
+        <label class="field">
+          <span class="field-label">유튜브·참고 링크 <small>선택</small></span>
+          <input id="in-url" type="text" inputmode="url" maxlength="500" placeholder="https://youtu.be/…">
+        </label>
+
+        <label class="field">
+          <span class="field-label">참고 초안·자료 <small>선택</small></span>
+          <textarea id="in-draft" rows="3" maxlength="6000" placeholder="이미 쓴 초안이나 붙여 넣을 자료가 있으면 여기에"></textarea>
+        </label>
+
+        <div class="field">
+          <span class="field-label">어디에 쓸 건가요</span>
+          <div class="chips" id="purpose-chips" role="group" aria-label="용도">
+            <button type="button" class="chip on" data-purpose="blog">블로그 글</button>
+            <button type="button" class="chip" data-purpose="card">카드뉴스 8장</button>
+            <button type="button" class="chip" data-purpose="script">유튜브 대본</button>
+            <button type="button" class="chip" data-purpose="doc">기획서</button>
+          </div>
+        </div>
+
+        <div class="field row-inline">
+          <span class="field-label">진행 방식</span>
+          <label class="switch">
+            <input type="checkbox" id="auto-run" checked>
+            <span>4단계 자동 진행</span>
+          </label>
+        </div>
+
+        <div class="run-actions">
+          <button class="btn primary" id="btn-run" type="submit">🚀 드림팀 출발</button>
+          <button class="btn ghost" id="btn-demo" type="button">키 없이 데모 보기</button>
+        </div>
+        <p class="hint" id="run-hint">키가 없으면 <b>체험 데모</b>로 4단계 흐름을 먼저 볼 수 있어요.</p>
+      </form>
+
+      <div class="run-head" id="run-head" hidden>
+        <div class="run-head-main">
+          <span class="run-title" id="run-title"></span>
+          <span class="run-meta" id="run-meta"></span>
+        </div>
+        <div class="run-head-tools">
+          <button type="button" class="btn tiny" id="btn-new-run">✚ 새 주제</button>
+        </div>
+      </div>
+
+      <div class="pipeline" id="pipeline" aria-live="polite"></div>
+
+      <div id="final-wrap"></div>
+
+      <p class="foot-note">키는 이 기기에만 저장됩니다. 화면·기록·내보내기에는 앞뒤 4자만 보입니다.</p>
+    </section>
+
+    <!-- ═══════════════════════════ 2. 무료/유료 선택 ═══════════════════════════ -->
+    <section class="view" id="view-mode" data-view="mode" hidden>
+      <div class="page-head">
+        <div class="hero-kicker">02 · 구독료 절약</div>
+        <h2>셋 다 결제할 필요 없습니다</h2>
+        <p>무료로 버티다가, 가장 오래 붙잡는 일 하나만 유료로 쓰세요.</p>
+      </div>
+
+      <div class="mode-grid" id="mode-grid">
+        <button type="button" class="mode-card" data-mode="free">
+          <span class="mode-badge">₩0</span>
+          <b>완전 무료 조합</b>
+          <small>제미나이 무료 + OpenRouter 무료 모델</small>
+          <em class="mode-check">선택됨</em>
+        </button>
+        <button type="button" class="mode-card" data-mode="paid">
+          <span class="mode-badge">1개만</span>
+          <b>유료 1개 드림팀</b>
+          <small>메인 1개만 유료, 나머지 2개는 무료</small>
+          <em class="mode-check">선택됨</em>
+        </button>
+      </div>
+
+      <div class="card" id="paid-card" hidden>
+        <div class="card-head">
+          <b>어느 AI에 결제할까요</b>
+          <small>가장 오래 붙잡는 일 기준으로 고르세요</small>
+        </div>
+        <div class="paid-list" id="paid-list"></div>
+        <p class="note" id="paid-note"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <b>단계별 담당</b>
+          <small>역할 이름과 실제 호출 모델은 다를 수 있습니다</small>
+        </div>
+        <div class="stage-map" id="stage-map"></div>
+        <p class="note">무료 모델은 <b>:free</b>가 붙은 모델만 무료입니다. 2026-12-09 OpenRouter 목록 기준.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <b>🔑 API 키 보관함</b>
+          <small>이 기기에만 저장 · 앞뒤 4자만 표시</small>
+        </div>
+        <div id="key-vault"></div>
+      </div>
+
+      <div class="card" id="guide-card">
+        <div class="card-head">
+          <b>유료 1개 세팅 가이드</b>
+          <small>3단계면 끝납니다</small>
+        </div>
+        <div id="paid-guide"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════ 3. 복붙 프롬프트 10종 ═══════════════════════════ -->
+    <section class="view" id="view-prompts" data-view="prompts" hidden>
+      <div class="page-head">
+        <div class="hero-kicker">03 · 복붙 프롬프트</div>
+        <h2>창 넘길 때 딱 한 줄</h2>
+        <p>웹 ChatGPT·Claude·Gemini 화면에 그대로 붙여넣어 쓰는 10종입니다.</p>
+      </div>
+
+      <div class="cheat card">
+        <div class="card-head">
+          <b>3대장 역할 치트시트</b>
+          <small>누구에게 무엇을</small>
+        </div>
+        <div id="cheat"></div>
+      </div>
+
+      <div class="filter-row">
+        <div class="chips" id="prompt-filter" role="group" aria-label="프롬프트 단계">
+          <button type="button" class="chip on" data-step="all">전체</button>
+          <button type="button" class="chip" data-step="1">① 조사</button>
+          <button type="button" class="chip" data-step="2">② 초안</button>
+          <button type="button" class="chip" data-step="3">③ 검수</button>
+          <button type="button" class="chip" data-step="4">④ 최종</button>
+        </div>
+      </div>
+
+      <div id="prompt-list" class="prompt-list"></div>
+
+      <div class="card batons">
+        <div class="card-head">
+          <b>바통 터치 복붙 문장 3개</b>
+          <small>이 3줄만 메모장에 저장해 두면 어떤 업무든 3대장 팀플레이</small>
+        </div>
+        <div id="baton-list"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════ 4. 작업 기록 ═══════════════════════════ -->
+    <section class="view" id="view-history" data-view="history" hidden>
+      <div class="page-head">
+        <div class="hero-kicker">04 · 작업 기록</div>
+        <h2>실행한 드림팀</h2>
+        <p>결과를 저장해 두고 다시 보거나 파일로 내보낼 수 있습니다.</p>
+      </div>
+      <div class="history-tools" id="history-tools"></div>
+      <div id="history-list" class="history-list"></div>
+    </section>
+
+  </main>
+
+  <nav class="tabbar" id="tabbar" role="tablist" aria-label="주요 화면">
+    <button type="button" data-tab="run" class="on" role="tab" aria-selected="true"><span aria-hidden="true">🚀</span><b>드림팀 실행</b></button>
+    <button type="button" data-tab="mode" role="tab" aria-selected="false"><span aria-hidden="true">⚖️</span><b>무료/유료</b></button>
+    <button type="button" data-tab="prompts" role="tab" aria-selected="false"><span aria-hidden="true">📋</span><b>프롬프트 10</b></button>
+    <button type="button" data-tab="history" role="tab" aria-selected="false"><span aria-hidden="true">📜</span><b>작업 기록</b></button>
+  </nav>
+
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-backdrop" data-close="1"></div>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <b id="sheet-title"></b>
+      <button type="button" class="icon-btn" id="sheet-close" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-body" id="sheet-body"></div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="demo.js"></script>
+<script src="md.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

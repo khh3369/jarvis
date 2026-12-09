@@ -15,3 +15,5 @@ android/captures/
 # 빌드 산출물
 *.apk
 !jarvis-debug.apk
+!ai-talk-debug.apk
+!dreamteam-debug.apk
