@@ -357,7 +357,8 @@
 
   J.demoText = function (opts) {
     var kind = opts.kind || 'jarvis';
-    var topic = J.clip(J.plain(topicOf(opts)).replace(/^\[[^\]]*\]\s*/g, ''), 80);
+    var topic = opts.topic ? J.clip(J.plain(opts.topic).replace(/^\[[^\]]*\]\s*/g, ''), 80)
+      : J.clip(J.plain(topicOf(opts)).replace(/^\[[^\]]*\]\s*/g, ''), 80);
     var who = opts.who || '자비스';
     if (kind === 'jarvis') {
       var hasImg = (opts.messages || []).some(function (m) { return Array.isArray(m.content) && m.content.some(function (p) { return p.type === 'image_url'; }); });

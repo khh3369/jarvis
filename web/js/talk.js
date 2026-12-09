@@ -313,13 +313,26 @@
     }).filter(Boolean).join('\n\n');
   }
 
+  function demoKind(m) {
+    if (m.role === '설계') return 'code-design';
+    if (m.role === '검증') return 'code-review';
+    if (m.role === '다듬기') return 'polish';
+    if (m.role === '할 일 정리') return 'todo';
+    if (m.role === '번역') return 'translate';
+    if (m.stage === 1) return 'proposal';
+    if (m.stage === 2) return 'critique';
+    if (m.stage === 3) return 'synthesis';
+    return 'jarvis';
+  }
+
   async function askInto(r, m, system, userText, target, tokens) {
     var ctrl = new AbortController();
     T.abort = ctrl;
     var last = 0;
     try {
       var text = await J.ai.ask({
-        kind: 'talk',
+        kind: demoKind(m),
+        topic: r.topic,
         messages: [{ role: 'system', content: system }, { role: 'user', content: userText }],
         target: target,
         signal: ctrl.signal,

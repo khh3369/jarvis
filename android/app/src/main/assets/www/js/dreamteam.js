@@ -147,7 +147,7 @@
   /* ------------------------------------------------ 실행 */
   function promptFor(i) {
     var st = stageAt(i);
-    var lines = [st.sys, '', '---'];
+    var lines = [];
     if (D.intent) {
       lines.push('[사용자의 진짜 의도]\n· 목적: ' + D.intent.goal + '\n· 대상: ' + D.intent.audience + '\n· 결과물: ' + D.intent.output);
     }
@@ -177,6 +177,7 @@
     try {
       var text = await J.ai.ask({
         kind: 'stage' + (i + 1),
+        topic: D.topic,
         messages: [
           { role: 'system', content: st.sys },
           { role: 'user', content: promptFor(i) }
