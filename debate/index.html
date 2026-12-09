@@ -16,7 +16,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.3.2">
+<link rel="stylesheet" href="app.css?v=1.3.3">
 </head>
 <body>
 
@@ -50,7 +50,7 @@
       </div>
     </div>
     <div class="appbar-actions">
-      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.3.2)">v1.3.2</button>
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.3.3)">v1.3.3</button>
       <button class="icon-btn fs-btn" id="btn-font" type="button" aria-label="글자 크기: 보통 16px" title="글자 크기 바꾸기"><span aria-hidden="true">가</span></button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
@@ -378,7 +378,7 @@
           </div>
 
           <div class="free-map" id="free-map" hidden></div>
-          <p class="free-note">무료 설정 버튼을 누르면 <b>🔌 실제 AI</b>로 바뀌면서 주소·모델이 자동으로 채워집니다. 무료 티어는 분당·하루 요청 한도가 있어, 무료 주소도 <b>OpenRouter 3건·Gemini 2건까지 병렬</b>로 보내고 한도(HTTP 429)에 걸린 모델만 0.4초 뒤 다른 무료 모델로 바꿔 다시 시도합니다.</p>
+          <p class="free-note">무료 설정 버튼을 누르면 <b>🔌 실제 AI</b>로 바뀌면서 주소·모델이 자동으로 채워집니다. 무료 티어는 분당·하루 요청 한도가 있어, 무료 주소도 <b>OpenRouter 1건(3.2초 간격)·Gemini 2건</b>으로 보내고 한도(HTTP 429)에 걸리면 계정을 잠시 쉬게 하면서 다른 무료 모델로 1~2번만 다시 시도합니다. 아래 <b>보조 Gemini 무료 키</b>를 넣어 두면 OpenRouter가 한도에 걸렸을 때 자동으로 Gemini로 넘어가 대화를 이어 갑니다.</p>
         </section>
 
         <div id="real-fields" hidden>
@@ -398,6 +398,37 @@
             <span class="label">기본 모델 <small>선택</small></span>
             <input id="f-model" type="text" autocomplete="off" spellcheck="false" placeholder="예: gpt-4.1-mini, gemini-2.5-flash">
           </label>
+          <!-- v1.3.3 — OpenRouter 무료 한도(429) 시 자동 우회에 쓸 보조 Gemini 무료 키 -->
+          <label class="field v133-gemini-fallback" for="f-gemini-fallback">
+            <span class="label">보조 Gemini 무료 키 <small>선택</small></span>
+            <div class="with-btn">
+              <input id="f-gemini-fallback" type="password" autocomplete="off" spellcheck="false" placeholder="OpenRouter 한도 시 자동 사용할 보조 Gemini 무료 API 키(선택)">
+              <button type="button" class="tiny-btn" id="btn-show-fallback-key">보기</button>
+            </div>
+            <span class="v133-fb-hint">OpenRouter 무료 한도(HTTP 429)가 나면 이 키로 Google Gemini(<code>gemini-2.5-flash</code>)에 자동으로 물어봐 대화를 이어 갑니다. 비워 두면 쓰지 않습니다.</span>
+          </label>
+
+          <!-- v1.3.3 — 🔑 API 키 보관함: 서비스별로 여러 키를 저장하고 눌러서 바꿔 씀 -->
+          <section class="keyvault" id="keyvault" aria-label="API 키 보관함">
+            <header class="kv-head">
+              <b>🔑 API 키 보관함 <span class="kv-count" id="kv-count">0</span></b>
+              <span class="kv-sub">서비스별로 여러 키를 넣어 두면 연결을 바꿔도 키가 사라지지 않고, 한도(429)가 나면 같은 서비스의 다음 키로 자동 전환합니다.</span>
+            </header>
+            <div class="kv-list" id="kv-list"></div>
+            <div class="kv-add">
+              <select id="kv-service" aria-label="키 서비스">
+                <option value="openrouter">OpenRouter</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="openai">OpenAI</option>
+                <option value="mistral">Mistral</option>
+                <option value="custom">직접 입력</option>
+              </select>
+              <input id="kv-label" type="text" autocomplete="off" placeholder="라벨(선택) 예: OpenRouter #2">
+              <input id="kv-key" type="password" autocomplete="off" spellcheck="false" placeholder="API 키 붙여넣기">
+              <button type="button" class="btn primary sm" id="kv-add-btn">추가</button>
+            </div>
+            <p class="kv-hint">추가한 키는 이 기기(localStorage)에만 저장됩니다. 「사용 중」이 지금 연결에 쓰이는 키입니다. 429가 나면 같은 서비스의 다음 키 → Gemini 무료 키 순서로 자동 전환합니다.</p>
+          </section>
           <p class="endpoint-hint" id="endpoint-hint"></p>
           <div class="test-row">
             <button class="btn ghost sm" id="btn-test" type="button">연결 테스트</button>
@@ -422,7 +453,7 @@
           </span>
         </label>
 
-        <p class="hint">API 키는 이 브라우저(localStorage)에만 저장되고, 입력한 주소로만 전송됩니다. 공용 기기에서는 저장에 주의하세요. 요청은 3개씩 병렬로 보내고, 무료 주소도 <b>OpenRouter 3건·Gemini 2건까지 동시에</b> 보냅니다. 429가 난 모델만 자동으로 바꿔 재시도합니다.</p>
+        <p class="hint">API 키는 이 브라우저(localStorage)에만 저장되고, 입력한 주소로만 전송됩니다. 공용 기기에서는 저장에 주의하세요. 무료 주소는 <b>OpenRouter 동시 1건·3.2초 간격, Gemini 동시 2건</b>으로 보내 429를 줄이고, 한도가 나면 계정 단위로 잠시 쉬었다 다시 시도합니다.</p>
       </section>
     </section>
 
@@ -554,7 +585,7 @@
           <h3>앱 버전 · 업데이트</h3>
         </header>
         <div class="version-line">
-          <b>AI TALK <span class="ver-mono">v1.3.2</span></b>
+          <b>AI TALK <span class="ver-mono">v1.3.3</span></b>
           <span id="ver-channel">웹앱</span>
         </div>
         <div class="tool-actions">
@@ -1056,7 +1087,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.3.2"></script>
-<script src="app.js?v=1.3.2"></script>
+<script src="demo.js?v=1.3.3"></script>
+<script src="app.js?v=1.3.3"></script>
 </body>
 </html>

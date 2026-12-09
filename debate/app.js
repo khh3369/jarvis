@@ -14,8 +14,8 @@
   const LS_REMINDERS = 'ai_talk_reminders_v1';
   const MAX_HISTORY = 15;
   const BATCH = 3;
-  const APP_VERSION = '1.3.2';
-  const APP_VERSION_CODE = 14;
+  const APP_VERSION = '1.3.3';
+  const APP_VERSION_CODE = 15;
   /* v1.2.9 — 🔍 역설계 도구(안드로이드 패키지 이름) */
   const TOOL_APPS = {
     appmanager: { pkg: 'io.github.muntashirakon.AppManager', label: 'AppManager' },
@@ -178,6 +178,28 @@
     custom: { label: '직접 입력', base: '', key: '', hint: '' }
   };
 
+  /* v1.3.3 — 🔑 키 보관함이 다루는 서비스. base 주소로 서비스를 알아냅니다. */
+  const KEY_SERVICES = {
+    openrouter: { label: 'OpenRouter', base: 'https://openrouter.ai/api/v1', keyPage: 'https://openrouter.ai/settings/keys' },
+    gemini: { label: 'Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', keyPage: 'https://aistudio.google.com/apikey' },
+    openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', keyPage: 'https://platform.openai.com/api-keys' },
+    mistral: { label: 'Mistral', base: 'https://api.mistral.ai/v1', keyPage: 'https://console.mistral.ai/api-keys' },
+    magpie: { label: 'Magpie', base: 'http://127.0.0.1:3425/v1', keyPage: '' },
+    custom: { label: '직접 입력', base: '', keyPage: '' }
+  };
+  const KEY_SERVICE_ORDER = ['openrouter', 'gemini', 'openai', 'mistral', 'custom', 'magpie'];
+
+  function serviceOfBase(base) {
+    const b = String(base || '').trim().toLowerCase();
+    if (!b) return '';
+    if (b.indexOf('openrouter.ai') !== -1) return 'openrouter';
+    if (b.indexOf('generativelanguage.googleapis.com') !== -1) return 'gemini';
+    if (b.indexOf('api.openai.com') !== -1) return 'openai';
+    if (b.indexOf('api.mistral.ai') !== -1) return 'mistral';
+    if (b.indexOf('127.0.0.1:3425') !== -1 || b.indexOf('localhost:3425') !== -1) return 'magpie';
+    return 'custom';
+  }
+
   /* ---------------------------------------- 무료 모델 (결제 없이)
      OpenRouter https://openrouter.ai/api/v1/models 를 2026-12-09에 조회해
      실제로 존재하는 비중국계 ':free' 모델만 골랐습니다.
@@ -237,8 +259,15 @@
     'inclusionai', 'ant-group', '01-ai', 'internlm', 'sensenova', 'sophnet', 'ernie', 'hunyuan', 'doubao',
     'glm', 'chatglm', 'modelbest', 'openbmb', 'thudm', 'skywork', 'sensetime', 'iflytek', 'meituan', 'mimo'];
   const FALLBACK_BLOCKED = /(deepseek|qwen|moonshot|kimi|glm|chatglm|zhipu|minimax|baichuan|internlm|hunyuan|doubao|ernie|stepfun|sensetime|baidu|tencent|bytedance|xiaomi|inclusionai|01-ai|ant-?group|yi-|skywork|modelbest|openbmb)/i;
-  const FALLBACK_MAX_SWITCH = 4;
+  /* v1.3.3 — 같은 OpenRouter 계정을 통째로 두드리면 분당·하루 한도를 순식간에 넘기므로
+     모델 전환은 1~2회로 줄입니다(예전 4회). 한도(429)가 나면 계정 단위 쿨다운을 두어
+     다른 참가자 요청까지 잠시 숨을 고른 뒤 나갑니다. */
+  const FALLBACK_MAX_SWITCH = 2;
   let fallbackSwitchDelay = 400;
+
+  /* v1.3.3 — 보조 Gemini 무료 키 자동 우회 안내에 쓰는 이름(카드 배지: "우회: Gemini 무료") */
+  const GEMINI_FALLBACK_LABEL = 'Gemini 무료';
+  const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash';
 
   function isChineseModel(model) {
     const id = String(model || '').trim().toLowerCase();
@@ -269,8 +298,10 @@
   /* v1.2.3 — 느린 직렬화 해제: 무료 주소도 병렬로 보냅니다.
      OpenRouter는 동시 3건(간격 없음), Gemini는 동시 2건(간격 0.5초).
      429가 실제로 났을 때만 짧게 기다리거나 다른 무료 모델로 0.4초 만에 갈아탑니다. */
+  /* v1.3.3 — OpenRouter 무료 한도(분당 20회·하루 50회)를 넘지 않게 동시 1건·3.2초 간격으로 보냅니다.
+     Gemini 무료는 동시 2건·0.5초 간격 그대로입니다. */
   const FREE_GUARDS = {
-    openrouter: { id: 'openrouter', label: 'OpenRouter 무료', concurrency: 3, gap: 0, retries: 3 },
+    openrouter: { id: 'openrouter', label: 'OpenRouter 무료', concurrency: 1, gap: 3200, retries: 2 },
     gemini: { id: 'gemini', label: 'Gemini 무료', concurrency: 2, gap: 500, retries: 3 }
   };
   function freeGuardFor(base) {
@@ -280,6 +311,69 @@
     return null;
   }
   function activeFreeGuard() { return freeGuardFor(S.connection.baseUrl); }
+
+  /* v1.3.3 — 계정 단위 429 쿨다운. 같은 서비스라도 키가 다르면 다른 계정이므로
+     키 지문(fingerprint)까지 붙여 따로 잡습니다. 키로 로테이션하면 새 키는 기다리지 않습니다. */
+  const ACCOUNT_COOLDOWN_MS = { openrouter: 7000, gemini: 7000 };
+  const accountCooldownUntil = {};
+
+  /* 키 자체를 기억하지 않고 지문만 씁니다(로그·오류 메시지에 키가 드러나지 않게). */
+  function keyFingerprint(key) {
+    const s = String(key == null ? '' : key);
+    if (!s) return 'nokey';
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) & 0x7fffffff;
+    return 'k' + h.toString(36) + '-' + s.length;
+  }
+  function accountIdFor(base, key) {
+    const g = freeGuardFor(base);
+    if (!g) return '';
+    return g.id + '|' + keyFingerprint(key);
+  }
+  function cooldownLeft(base, key) {
+    const id = accountIdFor(base, key);
+    if (!id) return 0;
+    return Math.max(0, (accountCooldownUntil[id] || 0) - Date.now());
+  }
+  function startAccountCooldown(base, err, key) {
+    const id = accountIdFor(base, key);
+    if (!id) return 0;
+    const svc = freeGuardFor(base).id;
+    const baseMs = (ACCOUNT_COOLDOWN_MS[svc] != null) ? ACCOUNT_COOLDOWN_MS[svc] : 6000;
+    const retryAfter = Number(err && err.retryAfter) || 0;
+    const ms = Math.max(baseMs, Math.min(retryAfter, 60000));
+    accountCooldownUntil[id] = Math.max(accountCooldownUntil[id] || 0, Date.now() + ms);
+    return ms;
+  }
+  function resetAccountCooldown() {
+    Object.keys(accountCooldownUntil).forEach(function (k) { accountCooldownUntil[k] = 0; });
+  }
+
+  /* v1.3.3 — 🔑 보조 Gemini 무료 키: 보관함의 Gemini 키들을 먼저 쓰고, 예전 단일 필드도 받아 줍니다. */
+  function geminiFallbackKeys() {
+    const out = [];
+    const push = function (k) {
+      const v = String(k || '').trim();
+      if (v && out.indexOf(v) === -1) out.push(v);
+    };
+    if (typeof vaultKeysFor === 'function') vaultKeysFor('gemini').forEach(function (e) { push(e.key); });
+    if (S && S.connection) push(S.connection.geminiFallbackKey);
+    return out;
+  }
+  function geminiFallbackKey() {
+    const list = geminiFallbackKeys();
+    return list.length ? list[0] : '';
+  }
+  function geminiFallbackInfo() {
+    const key = geminiFallbackKey();
+    if (!key) return null;
+    return { base: FREE_GEMINI.base, key: key, model: GEMINI_FALLBACK_MODEL, label: GEMINI_FALLBACK_LABEL };
+  }
+  function isLimitStatus(status, detail) {
+    if (status === 429) return true;
+    if (status !== 402 && status !== 403) return false;
+    return /quota|rate\s*limit|limit exceeded/i.test(String(detail || ''));
+  }
 
   const JUDGE_PROMPT = '당신은 여러 AI의 제안과 비평을 종합하는 공정한 심사자입니다. 특정 AI를 편들지 않고 제안의 내용만으로 평가합니다. 비교표와 통합 결과물을 한국어로 작성하며, 통합 결과물은 각 안의 장점을 실제로 합치고 단점·위험을 없애는 하나의 실행안으로 만듭니다. 맨 앞에는 전문 지식이 없는 사람도 바로 이해하는 아주 쉬운 설명을 둡니다.';
 
@@ -409,7 +503,14 @@
       fontScale: 'normal',
       /* v1.3.2 — 🧹 이모티콘 빼기 */
       stripEmoji: false,
-      connection: { preset: 'magpie', baseUrl: 'http://127.0.0.1:3425/v1', apiKey: 'magpie', model: '' },
+      connection: {
+        preset: 'magpie', baseUrl: 'http://127.0.0.1:3425/v1', apiKey: 'magpie', model: '',
+        /* v1.3.3 — OpenRouter 무료 한도(429) 때 자동으로 넘어갈 보조 Gemini 무료 키(선택) */
+        geminiFallbackKey: '',
+        /* v1.3.3 — 🔑 서비스별 API 키 보관함(여러 키를 저장해 두고 바꿔 씀) */
+        keyVault: [],
+        vaultMigratedV133: false
+      },
       ais: defaultAIs(),
       custom: [],
       groups: [],
@@ -582,6 +683,174 @@
       try { localStorage.setItem(LS_SETTINGS, JSON.stringify(S)); } catch (e) { /* ignore */ }
     }, 220);
   }
+
+  /* ================================================================
+     v1.3.3 — 🔑 API 키 보관함
+     서비스(OpenRouter·Gemini·OpenAI…)별로 여러 키를 라벨과 함께 저장해 두고,
+     연결을 바꿀 때 맞는 서비스의 키를 자동으로 채우고, 누르면 그 키로 바꿉니다.
+     ================================================================ */
+  function vaultList() {
+    if (!Array.isArray(S.connection.keyVault)) S.connection.keyVault = [];
+    S.connection.keyVault = S.connection.keyVault.filter(function (e) {
+      return e && e.id && e.key && KEY_SERVICES[e.service || 'custom'];
+    });
+    return S.connection.keyVault;
+  }
+  function vaultKeysFor(service) {
+    return vaultList().filter(function (e) { return e.service === service; });
+  }
+  function autoKeyLabel(service, list) {
+    const meta = KEY_SERVICES[service] || KEY_SERVICES.custom;
+    const n = (list || vaultList()).filter(function (e) { return e.service === service; }).length + 1;
+    return meta.label + ' #' + n;
+  }
+  function upsertVaultKey(service, key, label, makeActive) {
+    const v = String(key || '').trim();
+    if (!v) return null;
+    const svc = KEY_SERVICES[service] ? service : 'custom';
+    const list = vaultList();
+    let e = list.find(function (x) { return x.service === svc && x.key === v; });
+    const isNew = !e;
+    if (isNew) {
+      e = {
+        id: 'kv' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        service: svc, label: '', key: v, addedAt: Date.now()
+      };
+    }
+    const lbl = String(label || '').trim();
+    if (lbl) e.label = lbl.slice(0, 24);
+    else if (!e.label) e.label = autoKeyLabel(svc, list.filter(function (x) { return x !== e; }));
+    if (isNew) list.push(e);
+    if (makeActive) {
+      list.forEach(function (x) { if (x.service === svc) x.active = (x.id === e.id); });
+      e.lastUsedAt = Date.now();
+    }
+    saveSettings();
+    renderKeyVault();
+    return e;
+  }
+  function removeVaultKey(id) {
+    const list = vaultList();
+    const i = list.findIndex(function (e) { return e.id === id; });
+    if (i === -1) return false;
+    const wasActive = list[i].active;
+    const svc = list[i].service;
+    list.splice(i, 1);
+    if (wasActive) {
+      const next = list.filter(function (e) { return e.service === svc; })[0];
+      if (next) next.active = true;
+    }
+    saveSettings();
+    renderKeyVault();
+    return true;
+  }
+  function activeVaultEntry(service) {
+    const list = vaultKeysFor(service);
+    return list.find(function (e) { return e.active; }) || list[0] || null;
+  }
+  function keyForService(service) {
+    const e = activeVaultEntry(service);
+    return e ? e.key : '';
+  }
+  /* 보관함의 키를 한 번에 주 키로 선택 — 주소(서비스)까지 함께 맞춥니다. */
+  function setActiveVaultKey(id) {
+    const list = vaultList();
+    const e = list.find(function (x) { return x.id === id; });
+    if (!e) return null;
+    const meta = KEY_SERVICES[e.service] || KEY_SERVICES.custom;
+    list.forEach(function (x) { if (x.service === e.service) x.active = (x.id === e.id); });
+    e.lastUsedAt = Date.now();
+    S.demo = false;
+    if (meta.base) {
+      S.connection.baseUrl = meta.base;
+      S.connection.preset = e.service;
+    }
+    S.connection.apiKey = e.key;
+    saveSettings();
+    if (typeof document !== 'undefined') {
+      renderConnection();
+      renderSummary();
+    }
+    return e;
+  }
+  function keyBadgeLabel(entry) {
+    if (!entry) return '';
+    let label = String(entry.label || '').trim();
+    if (!label) {
+      const rows = vaultKeysFor(entry.service);
+      const idx = rows.findIndex(function (x) { return x.id === entry.id; });
+      label = ((KEY_SERVICES[entry.service] || {}).label || 'API') + ' #' + (idx >= 0 ? idx + 1 : 1);
+    }
+    /* 'OpenRouter #2' → 'OpenRouter 키 #2' */
+    return label.replace(/\s*#\s*(\d+)\s*$/, ' 키 #$1');
+  }
+  /* v1.3.3 — 429가 난 지금 서비스에서, 아직 안 써 본 다음 키를 골라 줍니다. */
+  function nextVaultKeyFor(base, currentKey, triedFp) {
+    const svc = serviceOfBase(base);
+    if (!svc) return null;
+    const cur = String(currentKey || '');
+    const rows = vaultKeysFor(svc).filter(function (e) { return e.key && e.key !== cur; });
+    for (let i = 0; i < rows.length; i++) {
+      if (!triedFp[keyFingerprint(rows[i].key)]) return rows[i];
+    }
+    return null;
+  }
+  function maskKey(key) {
+    const s = String(key || '');
+    if (s.length <= 8) return s ? '••••' + s.slice(-2) : '';
+    return s.slice(0, 4) + '••••' + s.slice(-4);
+  }
+  function renderKeyVault() {
+    if (typeof document === 'undefined') return;
+    const box = $('#kv-list');
+    if (!box) return;
+    const list = vaultList();
+    const count = $('#kv-count');
+    if (count) count.textContent = String(list.length);
+    if (!list.length) {
+      box.innerHTML = '<p class="kv-empty">아직 저장한 키가 없습니다. 아래에서 서비스를 고르고 키를 넣어 두면, 연결을 바꿔도 키가 사라지지 않습니다.</p>';
+      return;
+    }
+    const curSvc = serviceOfBase(S.connection.baseUrl);
+    let html = '';
+    KEY_SERVICE_ORDER.forEach(function (svc) {
+      const rows = list.filter(function (e) { return e.service === svc; });
+      if (!rows.length) return;
+      html += '<p class="kv-group">' + esc((KEY_SERVICES[svc] || {}).label || svc) + '</p>';
+      rows.forEach(function (e) {
+        const inUse = (S.connection.apiKey === e.key && curSvc === e.service) || e.active;
+        html += '<div class="kv-item' + (inUse ? ' on' : '') + '">' +
+          '<button type="button" class="kv-main" data-kv-use="' + esc(e.id) + '" aria-label="' + esc(e.label) + ' 키 사용">' +
+            '<span class="kv-label">' + esc(e.label) + '</span>' +
+            '<span class="kv-key">' + esc(maskKey(e.key)) + '</span>' +
+          '</button>' +
+          (inUse ? '<span class="kv-on">사용 중</span>' : '<span class="kv-tap">눌러서 사용</span>') +
+          '<button type="button" class="kv-del" data-kv-del="' + esc(e.id) + '" aria-label="' + esc(e.label) + ' 삭제">✕</button>' +
+        '</div>';
+      });
+    });
+    box.innerHTML = html;
+  }
+  /* v1.3.3 — 예전 단일 키(apiKey)·보조 Gemini 키를 잃지 않게 보관함으로 옮깁니다. */
+  function migrateVaultToV133() {
+    const c = S.connection;
+    if (!Array.isArray(c.keyVault)) c.keyVault = [];
+    if (c.vaultMigratedV133) return false;
+    let added = 0;
+    const svc = serviceOfBase(c.baseUrl) || 'custom';
+    if (String(c.apiKey || '').trim() && svc !== 'magpie') {
+      upsertVaultKey(svc, c.apiKey, '', true);
+      added++;
+    }
+    if (String(c.geminiFallbackKey || '').trim()) {
+      upsertVaultKey('gemini', c.geminiFallbackKey, '', false);
+      added++;
+    }
+    c.vaultMigratedV133 = true;
+    if (added) saveSettings();
+    return added > 0;
+  }
+
 
   function allAIs() {
     return S.ais.concat(S.custom.map(function (c) {
@@ -924,6 +1193,8 @@
     $('#f-base').value = S.connection.baseUrl || '';
     $('#f-key').value = S.connection.apiKey || '';
     $('#f-model').value = S.connection.model || '';
+    /* v1.3.3 — 보조 Gemini 무료 키 */
+    if ($('#f-gemini-fallback')) $('#f-gemini-fallback').value = S.connection.geminiFallbackKey || '';
 
     $('#preset-chips').innerHTML = Object.keys(CONN_PRESETS).map(function (k) {
       const c = CONN_PRESETS[k];
@@ -932,6 +1203,12 @@
 
     updateEndpointHint();
     renderFreeMap();
+    renderKeyVault();
+    const kvSel = $('#kv-service');
+    if (kvSel) {
+      const svc = serviceOfBase(S.connection.baseUrl);
+      if (svc && KEY_SERVICES[svc] && svc !== 'magpie') kvSel.value = svc;
+    }
   }
 
   /* 무료 설정: 참여 AI에 배정된 모델을 보여 줍니다 */
@@ -946,7 +1223,16 @@
       return '<span>' + esc(a.name || p.name) + ' → ' + esc(m) + '</span>';
     }).join('');
     box.hidden = false;
-    box.innerHTML = '<b>' + esc(g.label) + ' · 요청 간 ' + (g.gap / 1000).toFixed(1) + '초 간격으로 하나씩 보냅니다</b>' + rows;
+    box.innerHTML = '<b>' + esc(g.label) + ' · 요청 간 ' + (g.gap / 1000).toFixed(1) + '초 간격으로 하나씩 보냅니다</b>' + rows +
+      (geminiFlashNoteHTML());
+  }
+
+  /* v1.3.3 — 보조 Gemini 무료 키가 있으면 무료 설정 안내에 한 줄 덧붙입니다. */
+  function geminiFlashNoteHTML() {
+    if (accountIdFor(S.connection.baseUrl) !== 'openrouter') return '';
+    return '<span>' + (geminiFallbackKey()
+      ? '🚑 OpenRouter 한도(429)가 나면 보조 ' + esc(GEMINI_FALLBACK_LABEL) + '(' + esc(GEMINI_FALLBACK_MODEL) + ')로 자동 우회'
+      : '🚑 OpenRouter 한도(429)가 날 때 쓸 보조 Gemini 무료 키를 아래 칸에 넣어 두면 자동으로 우회합니다') + '</span>';
   }
 
   function clearAIModels() {
@@ -961,6 +1247,9 @@
     S.connection.preset = 'openrouter';
     S.connection.baseUrl = FREE_OPENROUTER.base;
     S.connection.model = '';
+    /* v1.3.3 — 보관함의 OpenRouter 키를 자동으로 채움(없으면 비워 둠) */
+    S.connection.apiKey = keyForService('openrouter') || '';
+    if (S.connection.apiKey) vaultKeysFor('openrouter').forEach(function (e) { e.active = (e.key === S.connection.apiKey); });
     S.ais.forEach(function (a) { a.baseUrl = ''; });
     Object.keys(FREE_MODEL_MAP).forEach(function (id) {
       const a = S.ais.find(function (x) { return x.id === id; });
@@ -985,6 +1274,9 @@
     S.connection.preset = 'gemini';
     S.connection.baseUrl = FREE_GEMINI.base;
     S.connection.model = FREE_GEMINI.model;
+    /* v1.3.3 — 보관함의 Gemini 키를 자동으로 채움 */
+    S.connection.apiKey = keyForService('gemini') || '';
+    if (S.connection.apiKey) vaultKeysFor('gemini').forEach(function (e) { e.active = (e.key === S.connection.apiKey); });
     clearAIModels();
     renderAIList();
     renderConnection();
@@ -1016,7 +1308,7 @@
     } else {
       $('#sum-sub').textContent = S.demo
         ? 'API 키 없이 바로 체험할 수 있습니다'
-        : (g ? g.label + ' · ' + g.concurrency + '개 병렬 · 429 시 자동 우회'
+        : (g ? g.label + ' · ' + g.concurrency + '개 병렬 · 429 시 자동 우회' + (g.id === 'openrouter' && geminiFallbackKey() ? '(Gemini)' : '')
           : (n > 4 ? '3개씩 병렬 요청 · 중간에 멈출 수 있습니다' : '요청은 3개씩 병렬로 보냅니다'));
     }
     updateAICount();
@@ -2306,14 +2598,28 @@
     const st = gateStateFor(g);
     if (st.running >= g.concurrency) return;
     if (!st.queue.length) return;
-    const wait = Math.max(0, (g.gap || 0) - (Date.now() - st.lastStart));
+    /* v1.3.3 — 429 쿨다운 중인 키의 요청은 건너뛰고, 쿨다운이 끝난 다른 키의 요청을 먼저 보냅니다. */
+    const now = Date.now();
+    let idx = -1, soonest = Infinity;
+    for (let i = 0; i < st.queue.length; i++) {
+      const left = cooldownLeft(st.queue[i].base, st.queue[i].key);
+      if (left <= 0) { idx = i; break; }
+      if (left < soonest) soonest = left;
+    }
+    if (idx === -1) {
+      if (!st.timer) {
+        st.timer = setTimeout(function () { st.timer = null; pumpGate(g); }, Math.max(200, Math.min(soonest, 60000)));
+      }
+      return;
+    }
+    const wait = Math.max(0, (g.gap || 0) - (now - st.lastStart));
     if (wait > 0) {
       if (!st.timer) {
         st.timer = setTimeout(function () { st.timer = null; pumpGate(g); }, wait);
       }
       return;
     }
-    const job = st.queue.shift();
+    const job = st.queue.splice(idx, 1)[0];
     if (!job) return;
     if (job.signal && job.signal.aborted) {
       job.reject(abortErr());
@@ -2333,12 +2639,12 @@
     pumpGate(g);
   }
 
-  function runInGate(base, signal, fn) {
+  function runInGate(base, signal, fn, key) {
     const g = freeGuardFor(base);
     if (!g) return fn();
     return new Promise(function (resolve, reject) {
       const st = gateStateFor(g);
-      st.queue.push({ signal: signal, fn: fn, resolve: resolve, reject: reject });
+      st.queue.push({ signal: signal, fn: fn, resolve: resolve, reject: reject, base: base, key: key || '' });
       pumpGate(g);
     });
   }
@@ -2373,6 +2679,11 @@
     let switchedAny = false;
     let nonStreamTried = useNonStream;
     let bestPartial = '';
+    /* v1.3.3 — OpenRouter 한도(429)로 보조 Gemini 무료 키로 넘어갔는지 / 어느 키로 바꿨는지 */
+    let viaGemini = false;
+    let rotatedTo = '';
+    const keyTried = {};
+    keyTried[keyFingerprint(active.key)] = true;
 
     function keepPartial(e) {
       const p = (e && e.partialText) || '';
@@ -2383,14 +2694,64 @@
       try {
         const text = await runInGate(active.base, opts.signal, function () {
           return useNonStream ? chatOnce(active) : streamOnce(active);
-        });
-        if (model && originalModel && model !== originalModel && opts.onFallback) opts.onFallback(model, originalModel);
+        }, active.key);
+        /* v1.3.3 — 보조 Gemini로 우회해 받았으면 카드 배지에 "우회: Gemini 무료"가 뜽니다.
+           키만 바꿔 받았으면 "우회: OpenRouter 키 #2"처럼 어느 키로 받았는지 보입니다. */
+        if (viaGemini) {
+          if (opts.onFallback) opts.onFallback(GEMINI_FALLBACK_LABEL, originalModel);
+        } else if (rotatedTo) {
+          if (opts.onFallback) opts.onFallback(rotatedTo, originalModel);
+        } else if (model && originalModel && model !== originalModel && opts.onFallback) {
+          opts.onFallback(model, originalModel);
+        }
         return text;
       } catch (e) {
         if (isAbort(e) || (opts.signal && opts.signal.aborted)) throw abortErr();
         const st = e && e.status;
         const isNet = !!(e && e.kind === 'network');
         keepPartial(e);
+
+        /* v1.3.3 — 한도(429)면 순서대로 넘어갑니다:
+           ① 보관함의 같은 서비스 다음 키 → ② OpenRouter면 보조 Gemini 무료 키.
+           둘 다 없으면 기존처럼 다른 무료 모델로 1~2번만 다시 시도합니다. */
+        if (isLimitStatus(st, e && e.detail)) {
+          const svc = serviceOfBase(active.base);
+          const rot = nextVaultKeyFor(active.base, active.key, keyTried);
+          if (rot) {
+            keyTried[keyFingerprint(active.key)] = true;
+            keyTried[keyFingerprint(rot.key)] = true;
+            rotatedTo = keyBadgeLabel(rot);
+            if (opts.onNotice) opts.onNotice(((KEY_SERVICES[svc] || {}).label || 'API') + ' 한도(429) · ' + rotatedTo + '로 전환 중...');
+            if (opts.onReset) opts.onReset();
+            bestPartial = '';
+            active = Object.assign({}, active, { key: rot.key });
+            attempt = 0;
+            netAttempt = 0;
+            if (fallbackSwitchDelay > 0) await sleep(Math.min(fallbackSwitchDelay, 250), opts.signal);
+            if (opts.signal && opts.signal.aborted) throw abortErr();
+            continue;
+          }
+          /* ② OpenRouter 한도면 보관함의 Gemini 무료 키로 넘기기 */
+          if (!viaGemini && svc === 'openrouter') {
+            const fb = geminiFallbackInfo();
+            if (fb) {
+              if (opts.onNotice) opts.onNotice('OpenRouter 무료 한도(429) · ' + fb.label + '로 우회 중...');
+              if (opts.onReset) opts.onReset();
+              bestPartial = '';
+              model = fb.model;
+              active = Object.assign({}, opts, { base: fb.base, key: fb.key, model: fb.model });
+              viaGemini = true;
+              switchedAny = true;
+              /* Gemini 보조 경로는 단발(비스트리밍) 호출로 받아 끊김·호환 문제를 피합니다. */
+              useNonStream = true;
+              attempt = 0;
+              netAttempt = 0;
+              if (fallbackSwitchDelay > 0) await sleep(Math.min(fallbackSwitchDelay, 250), opts.signal);
+              if (opts.signal && opts.signal.aborted) throw abortErr();
+              continue;
+            }
+          }
+        }
 
         /* ① 이미 쓸 만한 글을 받은 뒤 끊겼으면: 한 번 더 이어 받고,
            그것도 끊기면 받은 글자를 결과로 돌려줍니다(에러로 덮지 않음). */
@@ -2463,10 +2824,21 @@
           continue;
         }
 
+        /* v1.3.3 — 보조 Gemini 키 자체가 거절된 경우에는 이유를 분명히 알려 줍니다. */
+        if (viaGemini && (st === 400 || st === 401 || st === 403 || st === 404)) {
+          throw ApiError('http', '보조 Gemini 무료 키로도 연결하지 못했습니다(HTTP ' + st + '). 🔌 연결 탭의 보조 Gemini 무료 키를 확인해 주세요.', e.detail, st);
+        }
+
         if (st === 429) {
-          const err = ApiError('http', '무료 요청 한도(HTTP 429)를 넘었습니다. ' +
-            (switchedAny ? '다른 무료 모델로도 받지 못했습니다. ' : '') +
-            '1~2분 뒤 다시 시도하거나, OpenRouter에서 크레딧을 한 번 충전하면 하루 한도가 크게 늘어납니다.', e.detail, 429);
+          const head = viaGemini
+            ? '보조 Gemini 무료 키도 한도(HTTP 429)에 걸렸습니다. '
+            : '무료 요청 한도(HTTP 429)를 넘었습니다. ';
+          const mid = (switchedAny && !viaGemini) ? '다른 무료 모델로도 받지 못했습니다. ' : '';
+          const tail = viaGemini
+            ? '1~2분 뒤 다시 시도해 주세요.'
+            : (geminiFallbackInfo() ? '보조 Gemini 무료 키로도 받지 못했습니다. ' : '') +
+              '1~2분 뒤 다시 시도하거나, OpenRouter에서 크레딧을 한 번 충전하면 하루 한도가 크게 늘어납니다.';
+          const err = ApiError('http', head + mid + tail, e.detail, 429);
           err.retryAfter = e.retryAfter;
           throw err;
         }
@@ -2510,6 +2882,8 @@
       }
       const err = httpError(res.status, detail);
       err.retryAfter = retryAfter ? retryAfter * 1000 : 0;
+      /* v1.3.3 — 429(한도)면 이 키(계정)의 다른 요청도 잠시 쉬게 합니다. */
+      if (isLimitStatus(res.status, detail)) startAccountCooldown(base, err, key);
       throw err;
     }
 
@@ -2559,6 +2933,27 @@
         try { await sleep(i === 0 ? 900 : 1400, opts.signal); } catch (e) { throw abortErr(); }
       }
     }
+    /* v1.3.3 — OpenRouter 쪽이 모두 막혔으면 보조 Gemini 무료 키로 마지막 한 번 더 시도합니다. */
+    const fb = geminiFallbackInfo();
+    if (fb && String(opts.base || '').toLowerCase().indexOf('openrouter.ai') !== -1) {
+      if (opts.signal && opts.signal.aborted) throw abortErr();
+      try {
+        if (opts.onNotice) opts.onNotice(GEMINI_FALLBACK_LABEL + '로 우회 중...');
+        const t = await chatOnce({
+          base: fb.base, key: fb.key, model: fb.model,
+          messages: opts.messages, signal: opts.signal, temperature: opts.temperature,
+          maxTokens: opts.maxTokens
+        });
+        if (t && t.trim()) {
+          if (opts.onFallback) opts.onFallback(GEMINI_FALLBACK_LABEL, String(opts.model || '').trim());
+          return t;
+        }
+        lastErr = ApiError('http', '빈 응답을 받았습니다.', '', 0);
+      } catch (e) {
+        if (isAbort(e)) throw e;
+        lastErr = e;
+      }
+    }
     throw lastErr || ApiError('network', '모든 무료 모델에서 응답을 받지 못했습니다.', '');
   }
 
@@ -2593,6 +2988,8 @@
       }
       const err = httpError(res.status, detail);
       err.retryAfter = retryAfter ? retryAfter * 1000 : 0;
+      /* v1.3.3 — 429(한도)면 이 키(계정)의 다른 요청도 잠시 쉬게 합니다. */
+      if (isLimitStatus(res.status, detail)) startAccountCooldown(base, err, key);
       throw err;
     }
 
@@ -3712,7 +4109,8 @@
         const t = await chatOnceChain({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: synthesisMessages(), signal: D.abort.signal, temperature: 0.3,
-          onNotice: function (msg) { updateRunStatus('3단계 · 최종 정리', msg); }
+          onNotice: function (msg) { updateRunStatus('3단계 · 최종 정리', msg); },
+          onFallback: function (used) { updateRunStatus('3단계 · 최종 정리', '우회: ' + used); }
         });
         full = t;
         if (body) body.textContent = t;
@@ -5085,7 +5483,8 @@
           const t = await chatOnceChain({
             base: cfg.base, key: cfg.key, model: cfg.model,
             messages: refineMessages(), signal: D.abort.signal, temperature: 0.3,
-            onNotice: function (msg) { updateRunStatus('3단계 · 의견 반영', msg); }
+            onNotice: function (msg) { updateRunStatus('3단계 · 의견 반영', msg); },
+            onFallback: function (used) { updateRunStatus('3단계 · 의견 반영', '우회: ' + used); }
           });
           finalizeResult(t, { refine: true });
           if (hadCode) scheduleCodeRefresh();
@@ -7229,7 +7628,9 @@
     if (!badge) return;
     badge.hidden = false;
     badge.textContent = '우회: ' + model;
-    badge.title = '무료 한도로 다른 모델로 전환해 응답: ' + model;
+    badge.title = String(model) === GEMINI_FALLBACK_LABEL
+      ? 'OpenRouter 무료 한도(429)로 보조 Gemini 무료 키로 우회해 응답했습니다.'
+      : '무료 한도로 다른 모델로 전환해 응답: ' + model;
   }
 
   function showCardError(el, err, onRetry) {
@@ -10458,10 +10859,13 @@
       if (!p) return;
       S.connection.preset = key;
       S.connection.baseUrl = p.base;
-      S.connection.apiKey = p.key;
+      /* v1.3.3 — 보관함에 그 서비스의 키가 있으면 자동으로 채워, 주소와 키가 어긋나지 않게 합니다. */
+      const savedKey = keyForService(key);
+      S.connection.apiKey = savedKey || p.key;
+      if (savedKey) vaultKeysFor(key).forEach(function (e) { e.active = (e.key === savedKey); });
       renderConnection();
       saveSettings();
-      if (p.hint) toast(p.hint);
+      if (p.hint) toast(savedKey ? p.hint + ' 보관함의 ' + ((KEY_SERVICES[key] || {}).label || '') + ' 키를 채웠습니다.' : p.hint);
     });
 
     $('#f-base').addEventListener('input', function () {
@@ -10475,10 +10879,78 @@
       S.connection.apiKey = this.value;
       saveSettings();
     });
+    /* v1.3.3 — 키를 직접 넣으면 보관함에도 저장해 두어, 다른 서비스로 바꿔도 잃지 않습니다. */
+    $('#f-key').addEventListener('change', function () {
+      const v = String(this.value || '').trim();
+      if (!v) return;
+      const svc = serviceOfBase(S.connection.baseUrl) || 'custom';
+      if (svc === 'magpie') return;
+      upsertVaultKey(svc, v, '', true);
+      renderConnection();
+    });
     $('#f-model').addEventListener('input', function () {
       S.connection.model = this.value;
       saveSettings();
     });
+    /* v1.3.3 — 보조 Gemini 무료 키(OpenRouter 한도 시 자동 사용) */
+    if ($('#f-gemini-fallback')) {
+      $('#f-gemini-fallback').addEventListener('input', function () {
+        S.connection.geminiFallbackKey = this.value.trim();
+        saveSettings();
+        renderFreeMap();
+        renderSummary();
+      });
+    }
+    if ($('#btn-show-fallback-key')) {
+      $('#btn-show-fallback-key').addEventListener('click', function () {
+        const input = $('#f-gemini-fallback');
+        if (!input) return;
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        this.textContent = show ? '숨기기' : '보기';
+      });
+    }
+
+    /* v1.3.3 — 🔑 API 키 보관함: 추가 · 사용(전환) · 삭제 */
+    if ($('#kv-add-btn')) {
+      $('#kv-add-btn').addEventListener('click', function () {
+        const svc = ($('#kv-service') && $('#kv-service').value) || 'openrouter';
+        const key = String(($('#kv-key') && $('#kv-key').value) || '').trim();
+        const label = String(($('#kv-label') && $('#kv-label').value) || '').trim();
+        if (!key) {
+          toast('보관함에 넣을 API 키를 붙여넣어 주세요');
+          if ($('#kv-key')) $('#kv-key').focus();
+          return;
+        }
+        const ent = upsertVaultKey(svc, key, label, true);
+        if ($('#kv-key')) $('#kv-key').value = '';
+        if ($('#kv-label')) $('#kv-label').value = '';
+        if (ent && serviceOfBase(S.connection.baseUrl) === svc) S.connection.apiKey = key;
+        S.demo = false;
+        renderConnection();
+        renderSummary();
+        saveSettings();
+        toast(((KEY_SERVICES[svc] || {}).label || 'API') + ' 키를 보관함에 저장했습니다 · ' + (ent ? ent.label : ''));
+      });
+    }
+    if ($('#kv-list')) {
+      $('#kv-list').addEventListener('click', function (e) {
+        const use = e.target.closest('[data-kv-use]');
+        if (use) {
+          const ent = setActiveVaultKey(use.dataset.kvUse);
+          if (ent) toast(keyBadgeLabel(ent) + ' 키로 연결을 바꿨습니다');
+          return;
+        }
+        const del = e.target.closest('[data-kv-del]');
+        if (del) {
+          e.stopPropagation();
+          if (removeVaultKey(del.dataset.kvDel)) {
+            renderConnection();
+            toast('보관함에서 키를 지웠습니다');
+          }
+        }
+      });
+    }
     $('#btn-show-key').addEventListener('click', function () {
       const input = $('#f-key');
       const show = input.type === 'password';
@@ -11141,6 +11613,8 @@
   function init() {
     applyTheme();
     applyFontScale();
+    /* v1.3.3 — 예전 단일 API 키·보조 Gemini 키를 키 보관함으로 옮깁니다(잃지 않게). */
+    try { migrateVaultToV133(); } catch (e) { /* ignore */ }
     renderExamples();
     refreshSetup();
     setupVersionUI();
@@ -11216,6 +11690,39 @@
       PARTIAL_KEEP: PARTIAL_KEEP,
       stripOuterFence: stripOuterFence,
       FREE_GUARDS: FREE_GUARDS,
+      /* v1.3.3 — 429 완화 · 보조 Gemini 무료 키 우회 */
+      FALLBACK_MAX_SWITCH: FALLBACK_MAX_SWITCH,
+      GEMINI_FALLBACK_LABEL: GEMINI_FALLBACK_LABEL,
+      GEMINI_FALLBACK_MODEL: GEMINI_FALLBACK_MODEL,
+      geminiFallbackKey: geminiFallbackKey,
+      geminiFallbackInfo: geminiFallbackInfo,
+      isLimitStatus: isLimitStatus,
+      accountCooldownLeft: function (base, key) { return cooldownLeft(base, key); },
+      __setGeminiFallbackKey: function (k) { S.connection.geminiFallbackKey = String(k || ''); },
+      __setAccountCooldownMs: function (ms) {
+        const v = Math.max(0, Number(ms) || 0);
+        Object.keys(ACCOUNT_COOLDOWN_MS).forEach(function (k) { ACCOUNT_COOLDOWN_MS[k] = v; });
+      },
+      __resetAccountCooldown: resetAccountCooldown,
+      __startAccountCooldown: startAccountCooldown,
+      __markFallback: markFallback,
+      /* v1.3.3 — 🔑 API 키 보관함 */
+      KEY_SERVICES: KEY_SERVICES,
+      KEY_SERVICE_ORDER: KEY_SERVICE_ORDER,
+      serviceOfBase: serviceOfBase,
+      keyFingerprint: keyFingerprint,
+      vaultList: vaultList,
+      vaultKeysFor: vaultKeysFor,
+      upsertVaultKey: upsertVaultKey,
+      removeVaultKey: removeVaultKey,
+      setActiveVaultKey: setActiveVaultKey,
+      keyForService: keyForService,
+      keyBadgeLabel: keyBadgeLabel,
+      nextVaultKeyFor: nextVaultKeyFor,
+      migrateVaultToV133: migrateVaultToV133,
+      __settings: function () { return S; },
+      __setConnection: function (patch) { Object.assign(S.connection, patch || {}); },
+      __resetVault: function () { S.connection.keyVault = []; S.connection.vaultMigratedV133 = false; },
       __setFallbackSwitchDelay: function (ms) { fallbackSwitchDelay = ms; },
       __setDebate: function (d) { D = d; },
       synthesisMessages: synthesisMessages,

@@ -4195,3 +4195,81 @@ body { font-size: 15.5px; line-height: 1.62; }
 .app { z-index: auto; }
 /* v1.3.2 — hidden 속성이 flex 규칙에 밀리지 않게 */
 .refine-cards[hidden], .quick-row[hidden] { display: none; }
+
+/* ---------- v1.3.3 — 🚑 보조 Gemini 무료 키(OpenRouter 한도 429 시 자동 우회) ---------- */
+.field.v133-gemini-fallback { margin-top: 12px; }
+.v133-fb-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 10.5px; line-height: 1.55; color: var(--faint);
+  letter-spacing: -.01em;
+  overflow-wrap: anywhere;
+}
+.v133-fb-hint code { font-family: var(--mono); font-size: 9.5px; }
+
+/* ---------- v1.3.3 — 🔑 API 키 보관함 ---------- */
+.keyvault {
+  margin-top: 14px;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--surface) 92%, var(--accent-soft));
+}
+.kv-head { display: block; }
+.kv-head b { display: block; font-size: 12px; letter-spacing: -.01em; }
+.kv-count {
+  display: inline-block;
+  min-width: 17px; padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-ink);
+  font-size: 10px; font-weight: 800; text-align: center;
+  vertical-align: 1px;
+}
+.kv-sub { display: block; margin-top: 4px; font-size: 10.5px; line-height: 1.5; color: var(--muted); }
+.kv-empty { margin: 9px 0 0; font-size: 10.5px; line-height: 1.55; color: var(--faint); }
+.kv-group {
+  margin: 10px 0 4px; font-size: 9.5px; font-weight: 800;
+  letter-spacing: .04em; text-transform: uppercase; color: var(--faint);
+}
+.kv-item {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 7px; margin-top: 5px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface);
+}
+.kv-item.on { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); background: var(--accent-soft); }
+.kv-main {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  background: none; border: 0; padding: 0; text-align: left; cursor: pointer;
+  font: inherit; color: inherit;
+}
+.kv-label { font-size: 11.5px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kv-key { font-family: var(--mono); font-size: 9.5px; color: var(--faint); }
+.kv-on {
+  flex: none; font-size: 8.5px; font-weight: 800;
+  padding: 2px 6px; border-radius: 999px;
+  color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  white-space: nowrap;
+}
+.kv-tap { flex: none; font-size: 8.5px; color: var(--faint); white-space: nowrap; }
+.kv-del {
+  flex: none; width: 22px; height: 22px; line-height: 1;
+  border-radius: 7px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--faint);
+  font-size: 11px; cursor: pointer;
+}
+.kv-del:hover { border-color: #ef4444; color: #ef4444; }
+.kv-add { display: grid; gap: 7px; margin-top: 10px; }
+.kv-add select, .kv-add input {
+  width: 100%; font: inherit; font-size: 12px;
+  padding: 8px 10px; border-radius: 9px;
+  border: 1px solid var(--line); background: var(--surface); color: inherit;
+}
+.kv-add .btn { width: 100%; }
+.kv-hint { margin: 8px 0 0; font-size: 10px; line-height: 1.5; color: var(--faint); }
+@media (min-width: 560px) {
+  .kv-add { grid-template-columns: 132px 1fr 1fr auto; align-items: center; }
+  .kv-add .btn { width: auto; }
+}
