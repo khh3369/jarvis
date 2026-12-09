@@ -4141,13 +4141,13 @@ body { font-size: 15.5px; line-height: 1.62; }
 }
 .quick-chip:active { transform: scale(.98); }
 
-.tb-todo .tb-split {
+.tb-split {
   width: 100%; min-height: 40px; margin: 2px 0 8px;
   border: 1px dashed var(--line-2); border-radius: 12px;
   background: var(--surface-2); color: var(--text-2);
   font: inherit; font-size: 12.5px; font-weight: 800;
 }
-.tb-todo .tb-split:active { transform: scale(.99); }
+.tb-split:active { transform: scale(.99); }
 .todo-list { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
 .todo-item {
   display: flex; align-items: flex-start; gap: 8px;
@@ -4192,3 +4192,5 @@ body { font-size: 15.5px; line-height: 1.62; }
 
 /* v1.3.2 — 상단 탭 바가 시트 오버레이 위에서 눌리도록 앱의 스태킹 컨텍스트를 풉니다 */
 .app { z-index: auto; }
+/* v1.3.2 — hidden 속성이 flex 규칙에 밀리지 않게 */
+.refine-cards[hidden], .quick-row[hidden] { display: none; }
