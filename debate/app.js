@@ -1037,7 +1037,7 @@
      v1.2.5 — ① 카테고리 가로 탭 (토론 · 참여 AI · 연결 · 도구 · 기록)
      ========================================================= */
   const TAB_ORDER = ['debate', 'ais', 'conn', 'tools', 'history'];
-  const TAB_LABEL = { debate: '토론', ais: '참여 AI', conn: '연결', tools: '도구', history: '지난 토론' };
+  const TAB_LABEL = { debate: '대화방', ais: '참여 AI', conn: '연결', tools: '도구', history: '지난 대화' };
 
   function switchTab(name, opts) {
     opts = opts || {};
@@ -2951,7 +2951,7 @@
       topic = ($('#topic').value || '').trim();
       if (!topic) {
         shakeField('#topic');
-        toast('토론 주제를 입력하거나 예시를 골라 주세요');
+        toast('대화 주제를 입력하거나 예시를 골라 주세요');
         return;
       }
     }
@@ -3046,6 +3046,7 @@
     updateProgress();
     refreshRunStatus();
     renderActions();
+    renderRoomBar();
 
     /* v1.2.9 — 💬 카톡 스타일 단톡방으로 먼저 세팅 */
     applyChatStyle();
@@ -3063,6 +3064,10 @@
     D.status = 'running';
     D.stopped = false;
     renderActions();
+    /* v1.3.0 — 📡 진행 현황 팝업 */
+    LIVE.reconnects = 0; LIVE.reconnecting = ''; LIVE.events = [];
+    liveShow();
+    liveEvent('▶ 대화를 시작했습니다', 'info');
     try {
       await runProposals();
       if (D.stopped) return;
@@ -3233,9 +3238,10 @@
       }
       p.error = e.message || String(e);
       /* v1.2.9 — ⚡ 원스톱: 429·연결 끊김은 한 번 더 자동으로 시도하고 계속 달립니다. */
-      if (D.oneStop && !D.stopped && (p.autoTries = (p.autoTries || 0) + 1) <= 1) {
-        setCardStatus(el, '연결이 끊겨 자동으로 다시 시도합니다…');
-        setTimeout(function () { if (D && !D.stopped) retryProposal(i); }, 1500);
+      if (!D.stopped && isDropError(e) && (p.autoTries = (p.autoTries || 0) + 1) <= RECONNECT_TRIES) {
+        setCardStatus(el, '연결이 끊겨 자동으로 다시 연결합니다…');
+        liveReconnect('제안 · ' + (p.name || 'AI') + ' 재연결 중');
+        setTimeout(function () { if (D && !D.stopped) retryProposal(i); }, RECONNECT_DELAY_MS);
         return;
       }
       showCardError(el, e, function () { retryProposal(i); });
@@ -3703,7 +3709,8 @@
 
     renderActions();
     saveHistory();
-    toast(opts.refine ? '내 의견을 반영해 결론을 다시 다듬었습니다' : '토론이 끝났습니다 · 기록에 저장했습니다');
+    toast(opts.refine ? '내 의견을 반영해 결론을 다시 다듬었습니다' : '대화가 끝났습니다 · 기록에 저장했습니다');
+    if (liveActive()) { liveEvent('✅ 결론이 나왔습니다', 'done'); liveHideSoon(5000); }
 
     /* 진행 중에 보탠 의견이 있으면 결론이 나온 즉시 자동으로 다시 고칩니다. */
     if (D.pendingRefine && !opts.refine) {
@@ -4426,7 +4433,7 @@
   }
 
   function addUserNote(text, atts) {
-    if (!D) { toast('토론을 먼저 시작해 주세요'); return null; }
+    if (!D) { toast('대화를 먼저 시작해 주세요'); return null; }
     const t = String(text || '').trim();
     const list = (atts || []).filter(Boolean);
     if (!t && !list.length) { toast('의견을 적어 주세요'); return null; }
@@ -4457,10 +4464,271 @@
   /* =========================================================
      v1.2.9 — 💬 단톡방 입력창: 의견은 바로, 결론 뒤엔 대화로
      ========================================================= */
+  /* =========================================================
+     v1.3.0 — 💬 대화방 (주제별로 방을 나눠 오가기) · 입력창 자동 높이
+     ========================================================= */
+
+  /* 입력한 만큼 높아지고, 최대 높이를 넘으면 스크롤 (글자가 잘리지 않게) */
+  function autoGrowTA(el, max) {
+    if (!el || !el.style) return;
+    const cap = max || 180;
+    try {
+      el.style.height = 'auto';
+      const h = Math.max(el.scrollHeight || 0, 0);
+      el.style.height = Math.min(cap, Math.max(h, 0)) + 'px';
+      el.style.overflowY = h > cap ? 'auto' : 'hidden';
+    } catch (e) { /* ignore */ }
+  }
+
+  function wireAutoGrow() {
+    if (!hasDom()) return;
+    [['#opinion-input', 190], ['#chat-input', 190], ['#opinion-modal-input', 240],
+      ['#cmd-input', 160], ['#topic', 150], ['#room-topic', 170]].forEach(function (pair) {
+      const el = $(pair[0]);
+      if (!el || el.dataset.growWired === '1') return;
+      el.dataset.growWired = '1';
+      el.addEventListener('input', function () { autoGrowTA(el, pair[1]); });
+      autoGrowTA(el, pair[1]);
+    });
+  }
+
+  /* 대화방 목록: 지금 열려 있는 방 + 기록에 남은 지난 방 */
+  function roomList() {
+    const out = [];
+    const alive = !!(D && (D.proposals.some(function (p) { return p.text; }) || D.result || (D.chat || []).length));
+    if (alive) {
+      out.push({
+        id: D.id, topic: D.topic || '이름 없는 대화방', createdAt: D.createdAt,
+        current: true, demo: D.demo, code: !!(D.code && D.code.final && D.code.final.html),
+        chat: (D.chat || []).length, status: D.status
+      });
+    }
+    getHistory().forEach(function (r) {
+      if (D && r.id === D.id) return;
+      out.push({
+        id: r.id, topic: r.topic || '이름 없는 대화방', createdAt: r.createdAt,
+        current: false, demo: r.demo, code: !!(r.code && r.code.final && r.code.final.html),
+        chat: (r.chat || []).length, status: 'done'
+      });
+    });
+    return out.slice(0, 12);
+  }
+
+  function roomBarHTML() {
+    const rooms = roomList();
+    if (!rooms.length) return '';
+    return '<div class="room-bar" id="room-bar">' +
+      '<span class="room-bar-label">💬 대화방</span>' +
+      '<div class="room-chips" role="tablist" aria-label="대화방 전환">' +
+        rooms.map(function (r) {
+          return '<button type="button" class="room-chip' + (r.current ? ' on' : '') + '" role="tab"' +
+            ' aria-selected="' + (r.current ? 'true' : 'false') + '"' +
+            ' data-room="' + esc(r.id) + '" title="' + esc(r.topic) + '">' +
+            (r.code ? '⚙️ ' : (r.chat ? '💬 ' : '')) + esc(clip(r.topic, 18)) + '</button>';
+        }).join('') +
+        '<button type="button" class="room-chip new" data-newroom="">🆕 새 대화방으로 옮기기</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderRoomBar() {
+    if (!hasDom()) return;
+    const slot = $('#room-bar-slot');
+    if (!slot) return;
+    slot.innerHTML = roomBarHTML();
+  }
+
+  /* 이전 방에서 새 방으로 가져갈 맥락 한 줄 */
+  function carrySummary() {
+    if (!D) return '';
+    const bits = [];
+    const raw = String((D.result && D.result.raw) || '');
+    const pick = raw.match(/선정\s*[:：]\s*\**\s*([^\n]{2,60})/);
+    if (pick) bits.push('결론 · ' + pick[1].replace(/\*\*/g, '').trim());
+    const notes = (D.notes || []).filter(function (n) { return n.text; }).slice(-2).map(function (n) { return clip(n.text, 60); });
+    if (notes.length) bits.push('내 의견 · ' + notes.join(' / '));
+    if ((D.chat || []).some(function (m) { return m.role === 'ai' && m.text; })) {
+      bits.push('이어서 나눈 대화 ' + D.chat.filter(function (m) { return m.role !== 'sys'; }).length + '개');
+    }
+    return clip(bits.join(' · '), 220) || ('이전 대화방 「' + clip(String(D.topic || ''), 40) + '」');
+  }
+
+  function openNewRoomModal(prefill) {
+    if (!hasDom()) return;
+    const m = $('#modal-room');
+    if (!m) return;
+    const t = $('#room-topic');
+    if (t) { t.value = String(prefill || '').trim(); }
+    const carry = $('#room-carry');
+    if (carry) carry.checked = true;
+    m.hidden = false;
+    m.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { if (t) { try { t.focus(); } catch (e) { } autoGrowTA(t, 170); } }, 60);
+  }
+
+  function closeNewRoomModal() {
+    if (!hasDom()) return;
+    const m = $('#modal-room');
+    if (!m) return;
+    m.hidden = true;
+    m.setAttribute('aria-hidden', 'true');
+    if (!$('#modal-preview') || $('#modal-preview').hidden) document.body.style.overflow = '';
+  }
+
+  /* 새 주제로 새 방을 열고, 필요하면 지금 방의 결론·의견을 옮겨 담습니다 */
+  function beginNewRoom(topic, carry) {
+    const t = String(topic || '').trim();
+    if (!t) { toast('새 대화방 주제를 적어 주세요'); return false; }
+    const carryText = carry ? carrySummary() : '';
+    /* 지금 방은 기록에 그대로 보존 */
+    if (D) { try { saveHistory(); } catch (e) { } }
+    closeNewRoomModal();
+    if (S.debateMode === 'reverse') {
+      S.debateMode = 'normal';
+      if ($('#debate-mode-seg')) {
+        $$('#debate-mode-seg .mode-btn').forEach(function (b) {
+          const on = b.dataset.dmode === 'normal';
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      }
+    }
+    S.topic = t;
+    if ($('#topic')) $('#topic').value = t;
+    saveSettings();
+    renderSummary();
+    startDebate();
+    if (carryText && D) {
+      const n = addUserNote('↪ 이전 대화방에서 이어옴 · ' + carryText, []);
+      if (n) {
+        n.stage = 'carry';
+        toast('🆕 새 대화방을 열었습니다 · 이전 방의 결론·의견을 함께 옮겼어요');
+        saveHistory();
+      }
+    } else {
+      toast('🆕 새 대화방을 열었습니다');
+    }
+    setTimeout(function () { renderRoomBar(); }, 40);
+    return true;
+  }
+
+  /* 지난 방을 지금 화면으로 다시 불러오기 */
+  function activateRoom(id) {
+    const rid = String(id || '');
+    if (!rid) return;
+    if (D && D.id === rid) { toast('지금 열려 있는 대화방입니다'); return; }
+    const rec = getHistory().find(function (r) { return r.id === rid; });
+    if (!rec) { toast('그 대화방을 찾지 못했습니다 · 기록에서 열어 주세요'); return; }
+    try { if (D) saveHistory(); } catch (e) { }
+    restoreRoom(rec);
+  }
+
+  function restoreRoom(rec) {
+    if (!rec) return;
+    const ais = (rec.ais || []).map(function (a, i) {
+      return {
+        id: a.presetId || a.id || ('r' + i), presetId: a.presetId || a.id || ('r' + i),
+        name: a.name || 'AI', emoji: a.emoji || '🤖', color: a.color || '#6a5bff',
+        role: a.role || '', vendor: a.vendor || '', enabled: true, prompt: a.prompt || '', model: a.model || ''
+      };
+    });
+    D = {
+      id: rec.id, createdAt: rec.createdAt, topic: rec.topic, mode: rec.mode || 'normal', target: rec.target || null,
+      rounds: rec.rounds || 0, demo: !!rec.demo, codeAuto: !!S.codeAuto, oneStop: !!S.oneStop,
+      chatStyle: S.chatStyle === 'card' ? 'card' : 'bubble',
+      ais: ais, conn: Object.assign({}, S.connection),
+      judge: rec.judge ? Object.assign({ presetId: (ais[0] || {}).id || 'chatgpt', emoji: '⚖️' }, rec.judge) : null,
+      proposals: (rec.proposals || []).map(function (p) {
+        return Object.assign({}, p, { counted: false, error: null, agents: p.agents || [] });
+      }),
+      critiques: (rec.critiques || []).map(function (c) { return Object.assign({}, c); }),
+      votes: rec.votes || {}, result: rec.result ? { raw: rec.result } : null,
+      notes: (rec.notes || []).map(function (n) { return Object.assign({}, n); }),
+      chat: (rec.chat || []).map(function (m) { return Object.assign({}, m); }),
+      code: rec.code ? {
+        status: rec.code.final ? 'done' : 'idle',
+        designs: (rec.code.designs || []).map(function (d) { return Object.assign({}, d); }),
+        reviews: (rec.code.reviews || []).map(function (r) { return Object.assign({}, r); }),
+        final: rec.code.final ? { html: rec.code.final.html || '', text: rec.code.final.text || '', via: rec.code.final.via || '' } : null,
+        sim: rec.code.sim ? { pass: !!rec.code.sim.pass, attempts: rec.code.sim.attempts || 0, summary: rec.code.sim.summary || '', events: rec.code.sim.events || [], status: rec.code.sim.pass ? 'pass' : 'fail' } : null,
+        error: '', stale: false
+      } : null,
+      stage: 3, status: 'done', stopped: false, chatBusy: false, notesAppliedAt: rec.notesAppliedAt || 0,
+      pendingRefine: false, abort: new AbortController()
+    };
+    enterDebateView();
+    /* 1·2단계 */
+    const props = $('#proposals');
+    if (props) props.innerHTML = D.proposals.map(function (p, i) { return proposalCardHTML(p, { id: 'prop-' + i }); }).join('');
+    const crits = $('#critiques');
+    if (crits) {
+      let html = '';
+      for (let r = 1; r <= (D.rounds || 0); r++) {
+        const list = D.critiques.filter(function (c) { return c.round === r; });
+        if (!list.length) continue;
+        html += '<div class="round-divider"><span>' + r + '라운드 · 상호 비평</span></div>';
+        html += list.map(function (c) { return critiqueCardHTML(c, {}); }).join('');
+      }
+      crits.innerHTML = html;
+    }
+    $('#stage-1').hidden = false;
+    $('#stage-2').hidden = !D.critiques.length;
+    $('#stage-3').hidden = !D.result;
+    /* 3단계 */
+    if (D.result && $('#result-slot')) {
+      $('#result-slot').innerHTML = buildResultCard(D.result.raw, D.votes, {
+        count: D.proposals.filter(function (p) { return p.text; }).length,
+        rounds: D.rounds, demo: D.demo, judge: D.judge,
+        code: !!(D.code && D.code.final && D.code.final.html), appliedAt: D.notesAppliedAt || 0
+      });
+      el_resultHooks();
+    }
+    /* 4단계 */
+    if (D.code && (D.code.designs.length || D.code.final)) {
+      $('#stage-4').hidden = false;
+      $('#code-slot').innerHTML = codeRecordHTML(D.code);
+      $('#code-status').hidden = true;
+    }
+    renderNoteTimeline();
+    /* 이어서 대화 */
+    if ((D.chat || []).length) {
+      $('#stage-chat').hidden = false;
+      renderChatThread();
+    }
+    updateProgress();
+    renderActions();
+    renderRoomBar();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    toast('💬 「' + clip(String(D.topic || ''), 24) + '」 대화방을 열었습니다');
+  }
+
+  /* 이어서 대화에서 새 주제가 보이면 방을 옮길지 제안 */
+  const ROOM_NEW_CUES = /(새\s*주제|다른\s*주제|다른\s*얘기|딴\s*얘기|주제를?\s*바꿔|화제를?\s*바꿔|이제부터|새로\s*시작|별개로)/;
+  function detectNewTopic(text) {
+    const t = String(text || '').trim();
+    if (t.length < 4) return '';
+    if (!ROOM_NEW_CUES.test(t)) return '';
+    const cleaned = t.replace(ROOM_NEW_CUES, ' ').replace(/^[\s,.:;·\-–—]+/, '').replace(/\s+/g, ' ').trim();
+    return clip(cleaned || t, 80);
+  }
+
+  function maybeSuggestNewRoom(text) {
+    if (!D || !D.chat) return;
+    const cand = detectNewTopic(text);
+    if (!cand) return;
+    if (D.chat.some(function (m) { return m && m.role === 'sys' && m.roomSuggest; })) return;
+    D.chat.push({
+      role: 'sys', emoji: '🆕', roomSuggest: true, newTopic: cand, ts: Date.now(),
+      text: '다른 주제로 보여요 · 새 대화방을 열고 지금까지의 결론·의견을 옮겨 갈까요?'
+    });
+    if (hasDom()) { try { renderChatThread(); } catch (e) { } }
+  }
+
   function talkSend(text) {
     const t = String(text == null ? '' : text).trim();
     if (!t && !pendingAtt.length) { focusOpinion(); return; }
-    if (!D) { toast('먼저 토론을 시작해 주세요'); return; }
+    if (!D) { toast('먼저 대화를 시작해 주세요'); return; }
     if (D.chatBusy) { toast('앞선 답변을 마저 쓰고 있어요'); return; }
     const atts = consumePendingAttachments();
     const el = $('#opinion-input');
@@ -4581,10 +4849,10 @@
   /* 🔄 새로고침 (의견 반영 수정) — 입력창 글까지 모아 결론·설계·코드를 다시 만듭니다. */
   function refreshWithNotes() {
     if (openSheetId === '#sheet-detail') {
-      toast('저장된 기록은 그대로 둡니다 · ‘이 주제로 다시’를 눌러 새 토론에서 반영해 주세요');
+      toast('저장된 기록은 그대로 둡니다 · ‘이 주제로 다시’를 눌러 새 대화방에서 반영해 주세요');
       return;
     }
-    if (!D) { toast('토론을 먼저 시작해 주세요'); focusOpinion(); return; }
+    if (!D) { toast('대화를 먼저 시작해 주세요'); focusOpinion(); return; }
     const pending = pullPendingOpinion();
     const plan = opinionRefreshPlan(D, !!(pending && pending.text));
 
@@ -4623,7 +4891,7 @@
 
   /* 4단계 카드의 🔄 — 결론은 그대로 두고 코드만 내 의견 반영해 다시 만듭니다. */
   function refreshCodeOnly() {
-    if (!D) { toast('토론을 먼저 시작해 주세요'); return; }
+    if (!D) { toast('대화를 먼저 시작해 주세요'); return; }
     if (!D.result) { toast('먼저 3단계 결론이 필요합니다'); return; }
     pullPendingOpinion();
     if (!D.notes.some(function (n) { return n.text; })) {
@@ -4899,6 +5167,18 @@
     if (state) card.classList.add(state);
     const st = card.querySelector('.cc-status');
     if (st && label != null) st.textContent = label;
+    /* v1.3.0 — 실패한 카드에 🔄 재연결 */
+    const body = card.querySelector('.cc-body');
+    const old = card.querySelector('.cc-recon');
+    if (old) old.remove();
+    if (state === 'error' && body) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cc-recon';
+      b.setAttribute('data-recon', kind + ':' + i);
+      b.textContent = '🔄 재연결';
+      body.appendChild(b);
+    }
   }
 
   function codeDesignMessages(ai, which) {
@@ -4957,6 +5237,248 @@
       userNotesBlock() +
       '\n\n위 지적을 모두 반영한 완성 HTML을 만드세요. 검증이 비어 있으면 초안과 내 의견을 기준으로 완성하세요.';
     return [{ role: 'system', content: sys }, { role: 'user', content: user }];
+  }
+
+  /* =========================================================
+     v1.3.0 — 🔄 진행 중 끊김 자동 재연결 · 📡 실시간 진행 팝업
+     ========================================================= */
+  const RECONNECT_DELAY_MS = 1500;
+  const RECONNECT_TRIES = 2;
+  const LIVE = { events: [], reconnects: 0, reconnecting: '', collapsed: false, timer: null, hideTimer: null, lastPaint: 0 };
+  let lastResumeAt = 0;
+
+  /* 끊김·한도·타임아웃처럼 "다시 연결하면 이어질" 오류인지 */
+  function isDropError(e) {
+    if (!e) return false;
+    if (e.kind === 'network') return true;
+    if (e.status === 429 || e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504) return true;
+    return /failed to fetch|network|timeout|끊|한도|429/i.test(String(e.message || ''));
+  }
+
+  function liveEvent(text, kind) {
+    LIVE.events.unshift({ text: String(text || ''), kind: kind || 'info', at: Date.now() });
+    if (LIVE.events.length > 6) LIVE.events.pop();
+    paintLiveStatus();
+  }
+
+  function liveReconnect(label) {
+    LIVE.reconnects++;
+    LIVE.reconnecting = String(label || '재연결 중');
+    liveEvent('🔄 ' + LIVE.reconnecting, 'reconnect');
+    liveShow();
+  }
+
+  function liveShow() {
+    if (!hasDom()) return;
+    const el = $('#live-status-popup');
+    if (!el) return;
+    clearTimeout(LIVE.hideTimer);
+    el.hidden = false;
+    paintLiveStatus();
+    liveStart();
+  }
+
+  function liveHideSoon(ms) {
+    if (!hasDom()) return;
+    const el = $('#live-status-popup');
+    if (!el) return;
+    clearTimeout(LIVE.hideTimer);
+    LIVE.hideTimer = setTimeout(function () { if (el) el.hidden = true; liveStop(); }, ms || 6500);
+  }
+
+  function liveActive() {
+    if (!D) return false;
+    if (D.status === 'running' || D.status === 'synthesizing') return true;
+    if (D.code && D.code.status === 'running') return true;
+    if (D.code && D.code.sim && D.code.sim.status === 'running') return true;
+    return false;
+  }
+
+  function liveStart() {
+    if (LIVE.timer) return;
+    LIVE.timer = setInterval(function () {
+      paintLiveStatus();
+      if (!liveActive()) {
+        const el = $('#live-status-popup');
+        if (el && !el.hidden) liveHideSoon(0);
+        liveStop();
+      }
+    }, 1000);
+  }
+
+  function liveStop() {
+    if (LIVE.timer) { clearInterval(LIVE.timer); LIVE.timer = null; }
+  }
+
+  function liveStepRow(icon, label, detail, state) {
+    return '<li class="lsp-step ' + (state || 'wait') + '">' +
+      '<span class="lsp-ico">' + icon + '</span>' +
+      '<span class="lsp-tx"><b>' + esc(label) + '</b><i>' + esc(detail || '') + '</i></span>' +
+    '</li>';
+  }
+
+  function liveSteps() {
+    const rows = [];
+    if (!D) return rows;
+    const pros = D.proposals || [];
+    const pDone = pros.filter(function (p) { return p && p.text && !p.error; }).length;
+    const pErr = pros.filter(function (p) { return p && p.error && !p.text; }).length;
+    const pState = !pros.length ? 'wait' : (pDone + pErr >= pros.length ? (pErr ? 'err' : 'done') : 'run');
+    rows.push(liveStepRow('1️⃣', '독립 제안', pDone + '/' + pros.length + (pErr ? ' · 끊김 ' + pErr : ''), pState));
+
+    const crits = D.critiques || [];
+    const totalC = (D.ais || []).length * Math.max(1, D.rounds || 1);
+    const cDone = crits.filter(function (c) { return c && c.text && !c.error; }).length;
+    const cErr = crits.filter(function (c) { return c && c.error && !c.text; }).length;
+    if (totalC) {
+      const cState = cDone + cErr >= totalC ? (cErr ? 'err' : 'done') : (cDone ? 'run' : 'wait');
+      rows.push(liveStepRow('2️⃣', '상호 비평', cDone + '/' + totalC + (cErr ? ' · 끊김 ' + cErr : ''), cState));
+    }
+
+    const resState = D.result ? 'done' : (D.status === 'synthesizing' ? 'run' : 'wait');
+    rows.push(liveStepRow('3️⃣', '통합 결론', D.result ? '정리 완료' : (D.status === 'synthesizing' ? '작성 중…' : '대기'), resState));
+
+    const c = D.code;
+    if (c) {
+      const dDone = (c.designs || []).filter(function (x) { return x && x.html; }).length;
+      const rDone = (c.reviews || []).filter(function (x) { return x && x.status === 'done'; }).length;
+      const rTotal = (D.ais || []).length;
+      const codeDetail = (dDone ? '설계 ' + dDone + '/2 · ' : '') +
+        (rDone ? '검증 ' + rDone + '/' + rTotal : '') +
+        (c.final ? ' · 완성 코드' : '');
+      const codeState = c.status === 'error' ? 'err' : (c.final ? 'done' : (c.status === 'running' ? 'run' : 'wait'));
+      rows.push(liveStepRow('4️⃣', '프로그램 제작', codeDetail || '대기', codeState));
+
+      if (c.sim && (c.sim.events || []).length) {
+        const runs = c.sim.events.filter(function (e) { return e.kind === 'run'; });
+        const fixes = c.sim.events.filter(function (e) { return e.kind === 'fix'; });
+        const last = runs[runs.length - 1];
+        const simState = c.sim.status === 'pass' ? 'done' : (c.sim.status === 'running' ? 'run' : 'err');
+        rows.push(liveStepRow('🧪', '시뮬레이션 · 자동 수정',
+          (last ? last.run.n + '차 ' + (last.run.report.pass ? '통과' : '문제 ' + ((last.run.report.errors || []).length) + '건') : '대기') +
+          (fixes.length ? ' · 수정 ' + fixes.length + '회' : ''),
+          simState));
+      }
+    }
+    return rows;
+  }
+
+  function liveHeadline() {
+    if (!D) return { title: '대기 중', sub: '' };
+    const c = D.code;
+    if (c && c.sim && c.sim.status === 'running') return { title: '🧪 시뮬레이션 · 자동 수정 중', sub: '문제를 찾고 고쳐 다시 돌립니다' };
+    if (c && c.status === 'running') return { title: '⚙️ 프로그램 제작 중', sub: '4-1 설계 → 4-2 검증 → 4-3 완성' };
+    if (D.status === 'synthesizing') return { title: '⚖️ 결론을 정리하고 있어요', sub: '비교표와 통합안을 쓰는 중' };
+    if (D.status === 'running') {
+      const stage = D.stage === 2 ? '2단계 · 상호 비평' : (D.stage === 3 ? '3단계 · 통합' : '1단계 · 독립 제안');
+      return { title: '💬 ' + stage, sub: (D.ais || []).length + '명이 참여하고 있어요' };
+    }
+    if (c && c.sim && c.sim.status === 'pass') return { title: '✅ 완성 · 시뮬레이션 통과', sub: '오류 0건으로 확인했어요' };
+    if (c && c.final) return { title: '✅ 프로그램 완성', sub: '완성 코드를 바로 실행해 보세요' };
+    if (D.result) return { title: '✅ 대화 정리 완료', sub: '이어서 대화할 수 있어요' };
+    return { title: '대기 중', sub: '' };
+  }
+
+  function paintLiveStatus() {
+    if (!hasDom()) return;
+    const el = $('#live-status-popup');
+    if (!el || el.hidden) return;
+    const head = liveHeadline();
+    const tEl = $('#lsp-title'); if (tEl) tEl.textContent = head.title;
+    const sEl = $('#lsp-sub'); if (sEl) sEl.textContent = head.sub || '';
+    const dEl = $('#lsp-dot');
+    if (dEl) dEl.className = 'lsp-dot' + (liveActive() ? ' live' : (LIVE.reconnecting ? ' warn' : ''));
+    const badge = $('#lsp-badge');
+    if (badge) {
+      badge.hidden = !LIVE.reconnects;
+      badge.textContent = '🔄 재연결 ' + LIVE.reconnects + '회';
+    }
+    const body = $('#lsp-body');
+    if (body) {
+      body.hidden = !!LIVE.collapsed;
+      body.innerHTML = '<ul class="lsp-steps">' + liveSteps().join('') + '</ul>' +
+        (LIVE.events.length
+          ? '<div class="lsp-events">' + LIVE.events.slice(0, 3).map(function (e) {
+            return '<span class="lsp-ev ' + esc(e.kind) + '">' + esc(e.text) + '</span>';
+          }).join('') + '</div>'
+          : '');
+    }
+    const tog = $('#lsp-toggle');
+    if (tog) tog.setAttribute('aria-expanded', LIVE.collapsed ? 'false' : 'true');
+    const caret = $('#lsp-caret');
+    if (caret) caret.textContent = LIVE.collapsed ? '▴' : '▾';
+  }
+
+  function toggleLiveStatus() {
+    LIVE.collapsed = !LIVE.collapsed;
+    paintLiveStatus();
+  }
+
+  /* 끊긴 채 남은 카드들을 찾아 이어서 다시 요청합니다 */
+  function droppedUnits() {
+    if (!D) return [];
+    const out = [];
+    (D.proposals || []).forEach(function (p, i) {
+      if (p && p.error && !p.text) out.push({ key: 'p' + i, label: '제안 ' + (p.name || 'AI'), run: function () { retryProposal(i); } });
+    });
+    (D.critiques || []).forEach(function (c, k) {
+      if (c && c.error && !c.text) {
+        const ai = (D.ais || []).findIndex(function (a) { return a.id === c.aiId; });
+        out.push({ key: 'c' + k, label: '비평 ' + (c.name || 'AI'), run: function () { retryCritique(c.round, ai < 0 ? 0 : ai); } });
+      }
+    });
+    const code = D.code;
+    if (code) {
+      (code.designs || []).forEach(function (d, i) {
+        if (d && d.status === 'error') {
+          const designers = codeDesigners();
+          out.push({ key: 'd' + i, label: '4-1 설계 ' + (d.name || ''), run: function () { runCodeDesign(i, designers[i] || D.ais[0], codeRunSeq); } });
+        }
+      });
+      (code.reviews || []).forEach(function (r, i) {
+        if (r && r.status === 'error') {
+          out.push({ key: 'r' + i, label: '4-2 검증 ' + (r.name || ''), run: function () { runCodeReview(i, D.ais[i], codeRunSeq); } });
+        }
+      });
+      if (code.status === 'error') out.push({ key: 'cf', label: '4-3 완성', run: function () { retryCodeFinal(); } });
+      if (code.sim && code.sim.status === 'fail') out.push({ key: 'sim', label: '시뮬레이션', run: function () { rerunSimulation(); } });
+    }
+    return out;
+  }
+
+  /* 폰에서 다른 앱을 봤다 돌아오거나, 네트워크가 다시 붙었을 때 */
+  function resumeDropped(why) {
+    if (!D || D.stopped) return;
+    if (Date.now() - lastResumeAt < 8000) return;
+    const units = droppedUnits();
+    if (!units.length) return;
+    lastResumeAt = Date.now();
+    LIVE.reconnecting = why || '다시 연결';
+    liveShow();
+    liveEvent('📶 ' + (why || '다시 연결') + ' · 끊긴 ' + units.length + '곳을 이어서 받습니다', 'resume');
+    toast('📶 ' + (why || '다시 연결') + ' · 끊긴 ' + units.length + '곳을 이어서 다시 연결합니다');
+    units.slice(0, 4).forEach(function (u, k) {
+      setTimeout(function () {
+        if (D && !D.stopped) {
+          LIVE.reconnecting = u.label + ' 재연결 중';
+          try { u.run(); } catch (e) { }
+        }
+      }, 700 + k * 450);
+    });
+  }
+
+  function wireLiveStatus() {
+    if (!hasDom()) return;
+    if ($('#lsp-toggle')) $('#lsp-toggle').addEventListener('click', toggleLiveStatus);
+    if ($('#lsp-close')) $('#lsp-close').addEventListener('click', function () {
+      const el = $('#live-status-popup');
+      if (el) el.hidden = true;
+      liveStop();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) resumeDropped('화면으로 돌아옴');
+    });
+    window.addEventListener('online', function () { resumeDropped('네트워크 복구'); });
   }
 
   /* =========================================================
@@ -5546,6 +6068,9 @@
         return await simulateGeneratedApp(h);
       },
       onRun: function (report, n) {
+        liveEvent(report.pass
+          ? '✅ ' + n + '차 시뮬레이션 통과 · 오류 0건'
+          : '⚠️ ' + n + '차 시뮬레이션 · 문제 ' + ((report.errors || []).length) + '건 발견', 'sim');
         c.sim.events.push({ kind: 'run', run: { n: n, report: report, at: Date.now() } });
         c.sim.attempts = n;
         c.sim.pass = !!report.pass;
@@ -5562,6 +6087,7 @@
         }
       },
       onFix: function (fixed, n, report) {
+        liveEvent('🔧 원인 재분석 · 수정 ' + n + '회차 반영', 'fix');
         c.sim.events.push({ kind: 'fix', fix: { after: n, text: String(fixed.text || ''), via: String(fixed.via || '') } });
         paint();
       },
@@ -5630,6 +6156,8 @@
       c.sim.summary = '✅ 통과 · 오류 0건 · ' + out.attempts + '차 · ' +
         simSummary((out.runs[out.runs.length - 1] || {}).report).replace(/^✅ 통과 · 오류 0건 · /, '');
       setCodeBadge('✅ 시뮬레이션 통과');
+      liveEvent('🎉 최종 완성 · 시뮬레이션 통과', 'done');
+      liveHideSoon(6500);
       pushSimChat('최종 완성 — ' + out.attempts + '차 시뮬레이션 통과 · 오류 0건', '✅');
       toast('✅ 시뮬레이션 통과 · 완성 앱이 준비됐습니다');
     } else {
@@ -5661,7 +6189,7 @@
     if (!D) return;
     if (D.code && D.code.status === 'running') { toast('4단계가 진행 중입니다'); return; }
     if (!String(D.result ? D.result.raw : '').trim()) {
-      toast('먼저 3단계 결론을 만들어야 코드로 만들 수 있습니다');
+      toast('먼저 결론을 만들어야 프로그램으로 만들 수 있습니다');
       return;
     }
     const myRun = ++codeRunSeq;
@@ -5677,6 +6205,8 @@
     D.abort = new AbortController();
     buildCodeSkeleton();
     setCodeBadge(opts.reason === 'notes' ? '🔄 의견 반영 · 4-1 설계 중' : '4-1 설계 중');
+    liveShow();
+    liveEvent('⚙️ 프로그램 제작을 시작했습니다', 'info');
     scrollToStage('#stage-4');
     renderActions();
     if (opts.reason === 'notes') toast('내 의견을 반영해 4-1 설계부터 다시 만듭니다');
@@ -5816,6 +6346,16 @@
       }
     } catch (e) {
       if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) { setCodeCard(i, 'design', 'error', '중지됨'); return; }
+      /* v1.3.0 — 끊김·429는 한 번 더 자동 재연결 */
+      const dd = c.designs[i] || {};
+      if (isDropError(e) && (dd.autoTries = (dd.autoTries || 0) + 1) <= RECONNECT_TRIES) {
+        setCodeCard(i, 'design', 'running', '🔄 재연결 중…');
+        liveReconnect('4-1 설계 · ' + (ai.name || 'AI') + ' 재연결 중');
+        setTimeout(function () {
+          if (D && !D.stopped && (!myRun || myRun === codeRunSeq)) runCodeDesign(i, ai, myRun);
+        }, RECONNECT_DELAY_MS);
+        return;
+      }
       c.designs[i].status = 'error';
       setCodeCard(i, 'design', 'error', '실패');
       if (card) card.setAttribute('title', e.message || String(e));
@@ -5901,6 +6441,15 @@
       setCodeCard(i, 'review', 'done', '검증 완료');
     } catch (e) {
       if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) { setCodeCard(i, 'review', 'error', '중지됨'); return; }
+      /* v1.3.0 — 끊김·429는 다른 무료 모델로 한 번 더 자동 재연결 */
+      if (isDropError(e) && (c.reviews[i].autoTries = (c.reviews[i].autoTries || 0) + 1) <= RECONNECT_TRIES) {
+        setCodeCard(i, 'review', 'running', '🔄 재연결 중…');
+        liveReconnect('4-2 검증 · ' + (ai.name || 'AI') + ' 재연결 중');
+        setTimeout(function () {
+          if (D && !D.stopped && (!myRun || myRun === codeRunSeq)) runCodeReview(i, ai, myRun);
+        }, RECONNECT_DELAY_MS);
+        return;
+      }
       /* 4-2가 실패해도 4-3은 계속 진행합니다. 검증 카드에 이유만 남깁니다. */
       c.reviews[i].status = 'error';
       c.reviews[i].text = '';
@@ -6383,11 +6932,13 @@
     const isNet = err && err.kind === 'network';
     const box = document.createElement('div');
     box.className = 'speech-error';
-    box.innerHTML = '<b>응답을 받지 못했습니다</b>' +
-      '<p>' + esc(err.message || String(err)) + (isNet ? '\n\n주소가 맞는지, 서버가 실행 중인지, CORS를 허용하는지 확인해 주세요.' : '') + '</p>' +
+    const drop = isNet || (err && err.status === 429);
+    box.innerHTML = '<b>' + (drop ? '연결이 끊겼습니다' : '응답을 받지 못했습니다') + '</b>' +
+      '<p>' + esc(err.message || String(err)) + (drop ? '\n\n잠시 뒤 자동으로 다시 연결합니다 · 다른 무료 모델로 우회해 이어서 받습니다.' : '') + '</p>' +
+      '<p class="hint">이어서 하려면 아래 <b>🔄 재연결</b>을 눌러도 됩니다.</p>' +
       (err.detail ? '<details><summary>자세히 보기</summary><pre>' + esc(err.detail) + '</pre></details>' : '') +
       '<div class="speech-error-actions">' +
-        '<button type="button" class="btn ghost" data-retry>다시 시도</button>' +
+        '<button type="button" class="btn ghost" data-retry>' + (drop ? '🔄 재연결' : '다시 시도') + '</button>' +
         '<button type="button" class="btn ghost" data-skip>건너뛰기</button>' +
       '</div>';
     el.appendChild(box);
@@ -6454,7 +7005,7 @@
     if (D.status === 'done') {
       bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
         '<button type="button" class="btn refresh-btn" data-act="refresh">🔄 새로고침</button>' +
-        '<button type="button" class="btn primary" data-act="setup">새 토론</button>';
+        '<button type="button" class="btn primary" data-act="setup">새 대화방</button>';
       return;
     }
     bar.innerHTML = '';
@@ -6595,6 +7146,7 @@
       } catch (e2) { /* ignore */ }
     }
     updateHistoryDot();
+    try { renderRoomBar(); } catch (e) { }
   }
 
   function updateHistoryDot() {
@@ -6611,7 +7163,7 @@
     const cnt = $('#hist-count');
     if (cnt) cnt.textContent = list.length + '개';
     if (!list.length) {
-      box.innerHTML = '<div class="hist-empty"><b>아직 기록이 없습니다</b>첫 토론을 시작하면 여기에 자동으로 저장됩니다.</div>';
+      box.innerHTML = '<div class="hist-empty"><b>아직 기록이 없습니다</b>첫 대화를 시작하면 여기에 자동으로 저장됩니다.</div>';
       return;
     }
     box.innerHTML = list.map(function (r) {
@@ -7082,9 +7634,9 @@
         '<input id="mem-add-input" type="text" maxlength="160" autocomplete="off" placeholder="예: 다음 주에 견적 다시 비교하기">' +
         '<button type="button" class="btn primary sm" data-rem="add">📌 저장</button>' +
       '</div>' +
-      '<p class="mem-guide">토론·이어서 대화에서 나온 미결 안건은 <b>자동으로</b> 담기고, 직접 적어도 됩니다. 새 대화를 열거나 앱을 다시 켜면 알람처럼 다시 꺼내 드려요.</p>' +
+      '<p class="mem-guide">대화·이어서 나눈 이야기에서 나온 미결 안건은 <b>자동으로</b> 담기고, 직접 적어도 됩니다. 새 대화를 열거나 앱을 다시 켜면 알람처럼 다시 꺼내 드려요.</p>' +
       '<div class="mem-list">' +
-        (openNow.length ? openNow.map(memoryItemHTML).join('') : '<div class="mem-empty"><b>아직 챙길 안건이 없습니다</b>토론이 끝나면 “나중에 ~” 같은 한 줄을 자동으로 담아 둡니다.</div>') +
+        (openNow.length ? openNow.map(memoryItemHTML).join('') : '<div class="mem-empty"><b>아직 챙길 안건이 없습니다</b>대화가 끝나면 “나중에 ~” 같은 한 줄을 자동으로 담아 둡니다.</div>') +
       '</div>' +
       (snoozed.length ? '<div class="mem-sec">⏰ 나중에 다시 알릴 안건 ' + snoozed.length + '</div><div class="mem-list">' + snoozed.map(memoryItemHTML).join('') + '</div>' : '') +
       (done.length ? '<div class="mem-sec">✅ 완료한 안건 ' + done.length + '</div><div class="mem-list">' + done.slice(0, 8).map(memoryItemHTML).join('') + '</div>' : '');
@@ -7540,6 +8092,9 @@
       return '<div class="chat-msg sys"' + idx + '>' +
         '<div class="cm-sys"><span class="cm-sys-ico" aria-hidden="true">' + esc(m.emoji || '🧪') + '</span>' +
           '<span class="cm-sys-tx">' + mdToHtml(m.text || '') + '</span>' +
+          (m.roomSuggest
+            ? '<button type="button" class="room-go" data-newroom="' + esc(m.newTopic || '') + '">🆕 새 대화방으로 옮기기</button>'
+            : '') +
           '<span class="cm-sys-time">' + esc(fmtTime(m.ts)) + '</span></div>' +
       '</div>';
     }
@@ -7636,8 +8191,8 @@
     const text = typed.trim();
     const list = (atts || []).filter(Boolean);
     if (!text && !list.length) { focusChatInput(); return; }
-    if (!D.result) { toast('먼저 토론 결론을 만들어 주세요'); return; }
-    if (D.status === 'running' || D.status === 'synthesizing') { toast('토론이 끝난 뒤에 이어서 대화할 수 있어요'); return; }
+    if (!D.result) { toast('먼저 대화 결론을 만들어 주세요'); return; }
+    if (D.status === 'running' || D.status === 'synthesizing') { toast('대화가 끝난 뒤에 이어서 이야기할 수 있어요'); return; }
     if (D.chatBusy) { toast('앞선 답변을 마저 쓰고 있어요'); return; }
 
     const history = (D.chat || []).slice(-12);
@@ -7648,6 +8203,8 @@
       attachments: sanitizeAttachments(list), unreadId: unreadId
     });
     if (input) input.value = '';
+    /* v1.3.0 — 다른 주제가 나오면 새 대화방으로 옮길지 제안 */
+    try { maybeSuggestNewRoom(text); } catch (e) { }
     const partner = chatPartner();
     const msg = {
       role: 'ai', text: '', ts: Date.now(), name: partner.name, emoji: partner.emoji,
@@ -8965,7 +9522,7 @@
     $('#btn-stop-top').addEventListener('click', stopDebate);
     $('#btn-back').addEventListener('click', function () {
       if (D && (D.status === 'running' || D.status === 'synthesizing')) {
-        if (!confirm('토론을 중지하고 설정으로 돌아갈까요? 지금까지의 내용은 기록에 저장됩니다.')) return;
+        if (!confirm('대화를 중지하고 설정으로 돌아갈까요? 지금까지의 내용은 기록에 저장됩니다.')) return;
       }
       backToSetup();
     });
@@ -9052,6 +9609,59 @@
       if (b.dataset.res === 'coderun') openCodeRun((D && D.code && D.code.final && D.code.final.html) || '');
       if (b.dataset.res === 'codecopy') copyCodeFor(null);
     });
+
+    /* v1.3.0 — 🔄 4단계 카드 재연결 · 4-3/시뮬레이션 다시 */
+    document.addEventListener('click', function (e) {
+      const b = e.target.closest ? e.target.closest('[data-recon]') : null;
+      if (!b || !D) return;
+      const parts = String(b.getAttribute('data-recon') || '').split(':');
+      const kind = parts[0], idx = Number(parts[1] || 0);
+      const designers = codeDesigners();
+      if (kind === 'design') {
+        liveReconnect('4-1 설계 재연결');
+        runCodeDesign(idx, designers[idx] || D.ais[0], codeRunSeq);
+      } else if (kind === 'review') {
+        liveReconnect('4-2 검증 재연결');
+        runCodeReview(idx, D.ais[idx], codeRunSeq);
+      } else if (kind === 'final') {
+        liveReconnect('4-3 완성 재연결');
+        retryCodeFinal();
+      }
+    });
+
+    /* v1.3.0 — 💬 대화방 전환 · 새 대화방으로 옮기기 */
+    const roomHit = function (e) {
+      const nr = e.target.closest('[data-newroom]');
+      if (nr) { openNewRoomModal(nr.getAttribute('data-newroom') || ''); return true; }
+      const rm = e.target.closest('[data-room]');
+      if (rm) { activateRoom(rm.getAttribute('data-room')); return true; }
+      return false;
+    };
+    ['#view-debate', '#room-bar-slot', '#chat-thread'].forEach(function (sel) {
+      const el = $(sel);
+      if (el) el.addEventListener('click', function (e) { roomHit(e); });
+    });
+    if ($('#modal-room')) {
+      $('#modal-room').addEventListener('click', function (e) {
+        if (e.target === $('#modal-room')) closeNewRoomModal();
+      });
+    }
+    if ($('#modal-room-close')) $('#modal-room-close').addEventListener('click', closeNewRoomModal);
+    if ($('#modal-room-cancel')) $('#modal-room-cancel').addEventListener('click', closeNewRoomModal);
+    if ($('#modal-room-start')) $('#modal-room-start').addEventListener('click', function () {
+      const t = $('#room-topic');
+      const c = $('#room-carry');
+      beginNewRoom(t ? t.value : '', !c || c.checked);
+    });
+    if ($('#room-topic')) {
+      $('#room-topic').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          const c = $('#room-carry');
+          beginNewRoom(this.value, !c || c.checked);
+        }
+      });
+    }
 
     // 내 의견 보태기 (v1.2.4) · v1.2.6 입력 보강 · v1.2.7 즉시 반영/새로고침
     $('#btn-opinion').addEventListener('click', submitOpinion);
@@ -9240,6 +9850,8 @@
     refreshSetup();
     setupVersionUI();
     bindEvents();
+    wireAutoGrow();
+    wireLiveStatus();
     switchTab(S.tab || 'debate', { keepScroll: true });
     paintSwitchStates();
     applyChatStyle();
@@ -9349,6 +9961,31 @@
       runCodeSim: runCodeSim,
       rerunSimulation: rerunSimulation,
       codeRecordHTML: codeRecordHTML,
+      /* v1.3.0 — 💬 대화방 · 🔄 재연결 · 📡 진행 팝업 */
+      roomList: roomList,
+      roomBarHTML: roomBarHTML,
+      renderRoomBar: renderRoomBar,
+      carrySummary: carrySummary,
+      detectNewTopic: detectNewTopic,
+      maybeSuggestNewRoom: maybeSuggestNewRoom,
+      beginNewRoom: beginNewRoom,
+      activateRoom: activateRoom,
+      restoreRoom: restoreRoom,
+      openNewRoomModal: openNewRoomModal,
+      closeNewRoomModal: closeNewRoomModal,
+      autoGrowTA: autoGrowTA,
+      isDropError: isDropError,
+      liveReconnect: liveReconnect,
+      liveEvent: liveEvent,
+      liveSteps: liveSteps,
+      liveHeadline: liveHeadline,
+      paintLiveStatus: paintLiveStatus,
+      droppedUnits: droppedUnits,
+      resumeDropped: resumeDropped,
+      toggleLiveStatus: toggleLiveStatus,
+      LIVE: LIVE,
+      RECONNECT_DELAY_MS: RECONNECT_DELAY_MS,
+      RECONNECT_TRIES: RECONNECT_TRIES,
       buildCodeSkeleton: buildCodeSkeleton,
       currentEntry: currentEntry,
       /* v1.2.7 — 내 의견 즉시 설계·코드 수정 · 새로고침 · 4-2/4-3 복구 */

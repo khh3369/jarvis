@@ -3569,3 +3569,191 @@ body { font-size: 15.5px; line-height: 1.62; }
 .chat-msg.sys .cm-sys-ico { font-size: 11px; }
 .chat-msg.sys .cm-sys-time { font-size: 9px; color: var(--faint); font-weight: 650; }
 [data-theme="dark"] .chat-msg.sys .cm-sys { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.14); }
+
+/* =========================================================
+   v1.3.0 — 겹침 없이 · 대화방 전환 바 · 입력창 자동 높이
+   ========================================================= */
+
+/* 1) 카드·말풍선 헤더: 이름·라운드 배지·우회 배지가 절대 겹치지 않게 */
+.prop-head,
+.speech-head,
+.cm-who,
+.code-card-head,
+.code-final-card .cf-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  row-gap: 4px;
+}
+.speech-id,
+.prop-head .speech-id {
+  min-width: 0;
+  flex: 1 1 120px;
+}
+.speech-name {
+  min-width: 0;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.fallback-badge {
+  flex: 0 1 auto;
+  max-width: min(100%, 210px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  vertical-align: middle;
+}
+.prop-head .fold-btn,
+.speech-head .fold-btn { margin-left: auto; flex: none; }
+.cm-who { max-width: 100%; }
+.cm-who b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.cm-who .ack-badge,
+.cm-who .cm-time { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 430px) {
+  .fallback-badge { max-width: 100%; font-size: 8.5px; }
+  .speech-sub .mdl { max-width: 108px; }
+}
+
+/* 2) 의견·대화 입력창: 3줄 높이를 확보하고 글자가 잘리지 않게 */
+#opinion-input,
+#chat-input {
+  min-height: 78px;
+  line-height: 1.5;
+  padding: 12px;
+  font-size: 15px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+#opinion-input::placeholder,
+#chat-input::placeholder { line-height: 1.5; opacity: 1; }
+.opinion-row, .chat-input-row { align-items: flex-start; }
+#btn-opinion, #btn-chat-send { min-height: 46px; }
+
+/* 3) 대화방 전환 바 */
+.room-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 2px;
+  min-width: 0;
+}
+.room-bar-label {
+  flex: none;
+  font-size: 10px; font-weight: 850; letter-spacing: .02em;
+  color: var(--muted);
+}
+.room-chips {
+  display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; overflow-y: hidden;
+  padding: 2px 2px 4px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  min-width: 0;
+  flex: 1;
+}
+.room-chip {
+  flex: none;
+  max-width: 190px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: inherit; font-size: 11px; font-weight: 750;
+  color: var(--text-2);
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 999px; padding: 6px 11px;
+}
+.room-chip.on {
+  color: #fff; border-color: transparent;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 72%, #000));
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.room-chip.new { color: var(--accent-ink); border-style: dashed; border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); background: var(--accent-soft); }
+.room-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.chat-msg.sys .cm-sys .room-go {
+  font: inherit; font-size: 10.5px; font-weight: 850;
+  color: #fff; background: var(--accent); border: 0;
+  border-radius: 999px; padding: 4px 10px; margin-left: 4px;
+}
+.room-carry-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 11px; font-size: 12.5px; color: var(--text-2);
+}
+.room-carry-row input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+
+/* =========================================================
+   v1.3.0 — 📡 실시간 진행 현황 팝업 · 🔄 재연결 배지/버튼
+   ========================================================= */
+.lsp {
+  position: fixed;
+  left: 10px; right: 10px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  max-width: 520px;
+  margin: 0 auto;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  box-shadow: 0 12px 34px rgba(18, 22, 40, .18);
+  backdrop-filter: blur(12px);
+  overflow: hidden;
+  animation: speechIn .24s cubic-bezier(.2,.8,.2,1) both;
+}
+.lsp[hidden] { display: none; }
+.lsp-head { display: flex; align-items: center; gap: 8px; padding: 9px 10px 9px 12px; }
+.lsp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+.lsp-dot.live { background: #12b981; box-shadow: 0 0 0 4px rgba(18,185,129,.16); animation: lspPulse 1.4s ease-in-out infinite; }
+.lsp-dot.warn { background: #f59e0b; box-shadow: 0 0 0 4px rgba(245,158,11,.18); }
+@keyframes lspPulse { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
+.lsp-main {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap;
+  background: none; border: 0; padding: 0; text-align: left; font: inherit; color: var(--text);
+}
+.lsp-main b { font-size: 12.5px; font-weight: 850; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.lsp-main span { font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.lsp-caret { font-style: normal; font-size: 10px; color: var(--muted); margin-left: auto; }
+.lsp-badge {
+  flex: none; font-size: 9px; font-weight: 850;
+  color: #8a4b00; background: #fff4e2; border: 1px solid #f6d7a5;
+  border-radius: 999px; padding: 3px 7px; white-space: nowrap;
+}
+[data-theme="dark"] .lsp-badge { background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.32); color: #f7c785; }
+.lsp-badge[hidden] { display: none; }
+.lsp-x {
+  flex: none; width: 26px; height: 26px; border-radius: 9px; border: 0;
+  background: var(--surface-2); color: var(--muted); font-size: 12px;
+}
+.lsp-body { padding: 0 12px 11px; }
+.lsp-body[hidden] { display: none; }
+.lsp-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lsp-step { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-2); min-width: 0; }
+.lsp-step .lsp-ico { flex: none; width: 16px; text-align: center; font-size: 11px; }
+.lsp-step .lsp-tx { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.lsp-step .lsp-tx b { font-size: 11px; font-weight: 800; }
+.lsp-step .lsp-tx i { font-style: normal; font-size: 9.5px; color: var(--muted); }
+.lsp-step.done { color: var(--ok); }
+.lsp-step.done .lsp-tx b { color: var(--ok); }
+.lsp-step.run .lsp-tx b { color: var(--accent-ink); }
+.lsp-step.err .lsp-tx b { color: #b3231a; }
+.lsp-step.wait { opacity: .55; }
+.lsp-events { display: flex; flex-direction: column; gap: 3px; margin-top: 7px; padding-top: 7px; border-top: 1px dashed var(--line); }
+.lsp-ev { font-size: 9.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lsp-ev.reconnect { color: #8a4b00; font-weight: 800; }
+.lsp-ev.resume { color: var(--accent-ink); font-weight: 800; }
+
+.cc-recon {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-top: 7px; font: inherit; font-size: 10.5px; font-weight: 850;
+  color: var(--accent-ink); background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  border-radius: 999px; padding: 5px 10px;
+}
+#view-debate .speech-error .btn[data-retry] { font-weight: 850; }

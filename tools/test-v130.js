@@ -254,7 +254,96 @@ const FIXTURE_HANDLER = '<!DOCTYPE html><html><head><meta name="viewport" conten
   const flowPath = app.oneStopPlan({ oneStop: true }, {});
   ok(!!flowPath, '원스톱 단계 계획 유지');
 
+
+  console.log('\n[12] UI 겹침 수정 — 이름·라운드·우회 배지 / 의견 입력창');
+  has(css, 'flex-wrap: wrap', '헤더 줄바꿈(flex-wrap)');
+  has(css, '.fallback-badge {', '우회 배지 규칙');
+  has(css, 'text-overflow: ellipsis', '우회 배지 말줄임');
+  has(css, 'max-width: min(100%, 210px)', '우회 배지 최대 폭');
+  has(css, '#opinion-input,\n#chat-input {', '의견·대화 입력창 공통 규칙');
+  has(css, 'min-height: 78px', '입력창 최소 높이 78px');
+  has(appJs, 'function autoGrowTA', '입력창 자동 높이 확장');
+  has(appJs, 'function wireAutoGrow', '자동 높이 배선');
+  has(indexHtml, 'id="opinion-input" rows="3"', '의견 입력창 rows=3');
+  const ph = (indexHtml.match(/id="opinion-input"[\s\S]*?placeholder="([^"]*)"/) || [])[1] || '';
+  ok(ph.length > 0 && ph.length <= 30, '의견 placeholder 2줄 이내', 'len=' + ph.length);
+  has(appJs, "['#opinion-input', 190]", '의견 입력창 자동 높이 상한');
+
+  console.log('\n[13] 명칭 — 토론 → 대화방/대화');
+  has(indexHtml, '💬</span>대화방</button>', '탭 이름 대화방');
+  has(indexHtml, '대화 시작', '시작 버튼 대화 시작');
+  has(indexHtml, '대화 주제', '대화 주제');
+  has(indexHtml, '지난 대화', '지난 대화');
+  lacks(indexHtml, '토론', 'index.html에 토론 없음');
+  has(appJs, "debate: '대화방'", '탭 라벨 대화방');
+  has(appJs, '새 대화방', '새 대화방 버튼');
+
+  console.log('\n[14] 대화방 — 목록·전환·새 방으로 옮기기');
+  has(appJs, 'function roomList', 'roomList 구현');
+  has(appJs, 'function roomBarHTML', '대화방 전환 바');
+  has(appJs, 'function activateRoom', '방 전환 구현');
+  has(appJs, 'function restoreRoom', '지난 방 복원 구현');
+  has(appJs, 'function beginNewRoom', '새 대화방 개설 구현');
+  has(appJs, 'function carrySummary', '이전 방 맥락 요약');
+  has(appJs, 'function detectNewTopic', '새 주제 감지');
+  has(appJs, 'function maybeSuggestNewRoom', '새 주제면 방 옮기기 제안');
+  has(indexHtml, 'id="modal-room"', '새 대화방 모달');
+  has(indexHtml, 'id="room-topic"', '새 주제 입력');
+  has(indexHtml, 'id="room-carry"', '이전 방 맥락 가져오기 체크');
+  has(indexHtml, 'id="room-bar-slot"', '대화방 전환 바 자리');
+  has(appJs, 'data-newroom', '새 대화방 버튼');
+  has(appJs, 'data-room=', '방 전환 버튼');
+  has(css, '.room-chip', '방 칩 스타일');
+  const probeRec = {
+    id: 'r1', createdAt: Date.now() - 1000, topic: '캠핑 준비', rounds: 1, demo: true,
+    ais: [{ name: 'ChatGPT', emoji: '🤖', color: '#10a37f', role: '균형 기획', presetId: 'chatgpt' }],
+    proposals: [], critiques: [], votes: {}, result: '선정: A안', notes: [], chat: []
+  };
+  has(appJs, "role: 'sys'", '시스템 안내 말풍선');
+  has(appJs, 'roomSuggest', '방 옮기기 제안 표시');
+  ok(app.detectNewTopic('다른 주제인데 여수 숙소 고르는 걸 도와줘').indexOf('여수') !== -1, '새 주제 문장에서 주제 추출');
+  eq(app.detectNewTopic('예산을 30만원으로 줄이면?'), '', '일반 질문은 새 주제 아님');
+
+  console.log('\n[15] 끊김 자동 재연결');
+  ok(app.isDropError({ kind: 'network', message: 'Failed to fetch' }), '네트워크 끊김 판정');
+  ok(app.isDropError({ status: 429, message: '한도' }), '429 판정');
+  ok(!app.isDropError({ status: 400, message: '잘못된 요청' }), '일반 오류는 재연결 아님');
+  eq(app.RECONNECT_DELAY_MS, 1500, '재연결 대기 1.5초');
+  eq(app.RECONNECT_TRIES, 2, '자동 재연결 2회');
+  has(appJs, '연결이 끊겨 자동으로 다시 연결합니다', '카드 상태 문구');
+  has(appJs, 'data-retry>', '재연결 버튼');
+  has(appJs, "'🔄 재연결'", '재연결 라벨');
+  has(appJs, 'function droppedUnits', '끊긴 카드 탐색');
+  has(appJs, 'function resumeDropped', '돌아왔을 때 이어서 재시도');
+  has(appJs, "document.addEventListener('visibilitychange'", '화면 복귀 감지');
+  has(appJs, "window.addEventListener('online'", '네트워크 복구 감지');
+  has(appJs, 'data-recon', '4단계 카드 재연결 버튼');
+  has(appJs, "b.textContent = '🔄 재연결'", '카드 재연결 버튼 생성');
+
+  console.log('\n[16] 실시간 진행 현황 팝업');
+  has(indexHtml, 'id="live-status-popup"', '팝업 요소');
+  has(indexHtml, 'id="lsp-toggle"', '접기/펼치기 버튼');
+  has(indexHtml, 'id="lsp-body"', '팝업 본문');
+  has(appJs, 'function liveSteps', '단계별 현황 계산');
+  has(appJs, 'function liveHeadline', '현재 단계 제목');
+  has(appJs, 'function paintLiveStatus', '실시간 갱신');
+  has(appJs, 'function toggleLiveStatus', '접기/펼치기');
+  has(appJs, 'function liveShow', '실행 시 팝업 표시');
+  has(appJs, 'function liveHideSoon', '완료 뒤 자동 닫힘');
+  has(appJs, "liveReconnect(", '재연결 시 팝업 알림');
+  has(css, '.lsp {', '팝업 스타일');
+  has(css, '.lsp-step.done', '단계 상태 스타일');
+  app.liveEvent('테스트 이벤트', 'info');
+  eq(app.LIVE.events[0].text, '테스트 이벤트', '이벤트 기록');
+  ok(Array.isArray(app.liveSteps()), '단계 목록 계산(대화 없음)');
+
+  console.log('\n[17] v1.2.9 기능 회귀 없음(재확인)');
+  has(appJs, 'function runCodeSim', '시뮬레이션 유지');
+  has(appJs, 'function runCodeStage', '4단계 유지');
+  has(appJs, 'function startOneShot', '원스톱 유지');
+
   console.log('\n' + (failures ? '실패 ' + failures + '건' : '모든 테스트 통과'));
+
   process.exit(failures ? 1 : 0);
 })().catch(function (e) {
   console.error(e);

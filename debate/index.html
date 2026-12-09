@@ -57,7 +57,7 @@
         <svg viewBox="0 0 24 24" class="ico-moon" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
         <svg viewBox="0 0 24 24" class="ico-auto" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12.5" rx="2.5"/><path d="M8.5 20.5h7M12 17v3.5"/><path d="M8 12.2l2.4-4 2.3 3.2 1.6-2 1.7 2.8z" class="fill"/></svg>
       </button>
-      <button class="icon-btn" id="btn-history" type="button" aria-label="지난 토론 기록" title="지난 토론 기록">
+      <button class="icon-btn" id="btn-history" type="button" aria-label="지난 대화 기록" title="지난 대화 기록">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 12a8.4 8.4 0 1 0 2.6-6.1"/><path d="M3.4 4.6v4.2h4.2"/><path d="M12 8.1V12l2.8 1.8"/></svg>
         <span class="dot" id="history-dot" hidden></span>
       </button>
@@ -66,7 +66,7 @@
 
   <!-- ================= 카테고리 가로 탭 ================= -->
   <nav class="tabbar" id="tabbar" role="tablist" aria-label="카테고리">
-    <button type="button" class="tabbtn on" role="tab" data-tab="debate" aria-selected="true"><span class="tb-ico" aria-hidden="true">💬</span>토론</button>
+    <button type="button" class="tabbtn on" role="tab" data-tab="debate" aria-selected="true"><span class="tb-ico" aria-hidden="true">💬</span>대화방</button>
     <button type="button" class="tabbtn" role="tab" data-tab="ais" aria-selected="false"><span class="tb-ico" aria-hidden="true">🤖</span>참여 AI<span class="tb-badge" id="tab-ai-count">4</span></button>
     <button type="button" class="tabbtn" role="tab" data-tab="conn" aria-selected="false"><span class="tb-ico" aria-hidden="true">🔌</span>연결</button>
     <button type="button" class="tabbtn" role="tab" data-tab="tools" aria-selected="false"><span class="tb-ico" aria-hidden="true">🛠️</span>도구</button>
@@ -77,8 +77,8 @@
   <!-- ================= 설정 화면 (5개 탭) ================= -->
   <main class="view" id="view-setup">
 
-    <!-- ---------- 탭 1 · 토론 ---------- -->
-    <section class="tab-pane" id="pane-debate" role="tabpanel" aria-label="토론">
+    <!-- ---------- 탭 1 · 대화방 ---------- -->
+    <section class="tab-pane" id="pane-debate" role="tabpanel" aria-label="대화방">
 
       <!-- 🔔 v1.2.8 — 지난번에 챙길 안건 알람 배너 -->
       <section class="remind-banner" id="reminder-banner" role="status" aria-live="polite" hidden></section>
@@ -121,9 +121,9 @@
         </label>
       </section>
 
-      <div class="mode-switch" id="debate-mode-seg" role="group" aria-label="토론 모드">
+      <div class="mode-switch" id="debate-mode-seg" role="group" aria-label="대화 모드">
         <button type="button" class="mode-btn on" data-dmode="normal" aria-pressed="true">
-          <b>💬 일반 토론</b><span>주제 하나로 3단계</span>
+          <b>💬 일반 대화</b><span>주제 하나로 3단계</span>
         </button>
         <button type="button" class="mode-btn" data-dmode="reverse" aria-pressed="false">
           <b>🔍 역설계 · 벤치마킹 · 오마주</b><span>앱·코드 분석 → 내 것</span>
@@ -135,10 +135,10 @@
         <section class="card">
           <header class="card-head">
             <span class="card-ico" aria-hidden="true">📝</span>
-            <h3>토론 주제</h3>
+            <h3>대화 주제</h3>
             <span class="card-hint" id="topic-count">0 / 200</span>
           </header>
-          <label class="sr-only" for="topic">토론 주제</label>
+          <label class="sr-only" for="topic">대화 주제</label>
           <textarea id="topic" class="topic-input" rows="2" maxlength="200" enterkeyhint="done"
             placeholder="무엇을 결정할까요? 예: 지금 사내 AI 도입, 어디부터 시작해야 할까?"></textarea>
           <div class="chips" id="example-chips"></div>
@@ -272,7 +272,7 @@
 
       <p class="save-note">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-        설정과 토론 기록은 이 기기의 브라우저에만 저장됩니다.
+        설정과 대화 기록은 이 기기의 브라우저에만 저장됩니다.
       </p>
     </section>
 
@@ -337,7 +337,7 @@
           </div>
           <ol class="free-steps">
             <li><i>1</i><span>아래 버튼으로 구글·깃허브에 로그인하고 <b>무료 키를 복사</b>합니다.</span></li>
-            <li><i>2</i><span>아래에 생기는 <b>API 키</b> 칸에 붙여넣고 <b>연결 테스트</b>를 누르면 바로 토론을 시작할 수 있습니다.</span></li>
+            <li><i>2</i><span>아래에 생기는 <b>API 키</b> 칸에 붙여넣고 <b>연결 테스트</b>를 누르면 바로 대화를 시작할 수 있습니다.</span></li>
           </ol>
 
           <div class="free-card">
@@ -422,7 +422,7 @@
               </div>
               <span class="safe-badge">안전</span>
             </div>
-            <p>설치한 앱이 어떤 권한을 쓰고 어디로 통신하는지, 매니페스트와 코드 구조가 어떻게 생겼는지 한 화면에서 봅니다. 여기서 뽑은 권한 목록·매니페스트를 아래 토론에 붙여넣으면 AI가 바로 분석합니다.</p>
+            <p>설치한 앱이 어떤 권한을 쓰고 어디로 통신하는지, 매니페스트와 코드 구조가 어떻게 생겼는지 한 화면에서 봅니다. 여기서 뽑은 권한 목록·매니페스트를 아래 대화방에 붙여넣으면 AI가 바로 분석합니다.</p>
             <div class="tool-actions">
               <a class="btn ghost sm" href="https://github.com/MuntashirAkon/AppManager/releases/download/v4.1.1/AppManager_v4.1.1.apk" target="_blank" rel="noopener noreferrer">APK 내려받기 ↗</a>
               <a class="free-link" href="https://github.com/MuntashirAkon/AppManager" target="_blank" rel="noopener noreferrer">저장소</a>
@@ -454,7 +454,7 @@
               </div>
               <span class="safe-badge">안전</span>
             </div>
-            <p>APK의 dex를 읽어 자바 코드로 풀어 줍니다. 복원한 코드 일부를 복사해 토론에 붙이면 구조와 로직을 AI가 설명해 줍니다.</p>
+            <p>APK의 dex를 읽어 자바 코드로 풀어 줍니다. 복원한 코드 일부를 복사해 대화방에 붙이면 구조와 로직을 AI가 설명해 줍니다.</p>
             <div class="tool-actions">
               <a class="btn ghost sm" href="https://github.com/skylot/jadx" target="_blank" rel="noopener noreferrer">GitHub 열기 ↗</a>
             </div>
@@ -477,7 +477,7 @@
         </div>
 
         <div class="tool-tip">
-          💡 AppManager나 JADX에서 뽑은 코드 · 매니페스트 텍스트를 <b>💬 토론 → 역설계 · 벤치마킹 · 오마주</b>에 붙여넣거나 파일로 첨부하면 AI들이 바로 분석해 줍니다. <b>📦 APK 파일</b>을 넣으면 권한·액티비티·dex·통신 주소를 기기 안에서 자동으로 뽑아 붙입니다.
+          💡 AppManager나 JADX에서 뽑은 코드 · 매니페스트 텍스트를 <b>💬 대화방 → 역설계 · 벤치마킹 · 오마주</b>에 붙여넣거나 파일로 첨부하면 AI들이 바로 분석해 줍니다. <b>📦 APK 파일</b>을 넣으면 권한·액티비티·dex·통신 주소를 기기 안에서 자동으로 뽑아 붙입니다.
         </div>
       </section>
 
@@ -516,7 +516,7 @@
           <h3>글자 크기</h3>
           <span class="card-hint" id="font-hint">보통 16px</span>
         </header>
-        <p class="pane-desc">토론·설계·쉬운 설명·이어서 대화의 본문 글자를 한 번에 키웁니다. 기본값이 피클 채팅창과 비슷한 크기예요.</p>
+        <p class="pane-desc">대화·설계·쉬운 설명·이어서 대화의 본문 글자를 한 번에 키웁니다. 기본값이 피클 채팅창과 비슷한 크기예요.</p>
         <div class="seg" id="font-seg" role="group" aria-label="글자 크기">
           <button type="button" class="seg-btn on" data-fs="normal"><b>보통</b><span>16px · 기본</span></button>
           <button type="button" class="seg-btn" data-fs="large"><b>크게</b><span>17px · 더 크게</span></button>
@@ -549,14 +549,14 @@
           <h3>챙길 안건 기억함</h3>
           <span class="card-hint" id="memory-count">0개</span>
         </header>
-        <p class="pane-desc">토론이나 이어서 대화하다 나온 <b>미결 안건·다음 아이디어</b>를 자동으로 기억해 두고, 새 대화를 열 때 알람처럼 다시 꺼내 드립니다.</p>
+        <p class="pane-desc">대화나 이어서 대화하다 나온 <b>미결 안건·다음 아이디어</b>를 자동으로 기억해 두고, 새 대화를 열 때 알람처럼 다시 꺼내 드립니다.</p>
         <div class="mem-inline" id="memory-inline"></div>
         <button type="button" class="btn ghost sm" id="btn-open-memory">📌 기억함 열기 · 직접 추가하기</button>
       </section>
       <section class="card">
         <header class="card-head">
           <span class="card-ico" aria-hidden="true">📜</span>
-          <h3>지난 토론</h3>
+          <h3>지난 대화</h3>
           <span class="card-hint" id="hist-count">0개</span>
         </header>
         <p class="pane-desc">항목을 누르면 그때의 제안 · 비평 · 내 의견 · 최종 결론이 그대로 열리고, <b>🚀 바로 실행</b> · <b>🛠️ 설계안 복사</b> · <b>결과 복사</b>도 다시 할 수 있습니다.</p>
@@ -567,21 +567,24 @@
     <div class="spacer"></div>
   </main>
 
-  <!-- ================= 토론 화면 ================= -->
+  <!-- ================= 대화방 화면 ================= -->
   <main class="view" id="view-debate" hidden>
     <div class="debate-top">
       <button class="icon-btn" id="btn-back" type="button" aria-label="설정으로 돌아가기">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
       </button>
       <div class="debate-top-text">
-        <h2 id="d-topic">토론</h2>
+        <h2 id="d-topic">대화방</h2>
         <p id="d-meta">—</p>
       </div>
-      <button class="icon-btn" id="btn-stop-top" type="button" aria-label="토론 중지" title="토론 중지">
+      <button class="icon-btn" id="btn-stop-top" type="button" aria-label="대화 중지" title="대화 중지">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2.2"/></svg>
       </button>
     </div>
     <div class="progressbar" aria-hidden="true"><i id="d-progress"></i></div>
+
+    <!-- 💬 v1.3.0 — 대화방 전환 바 -->
+    <div id="room-bar-slot"></div>
 
     <div class="run-status" id="run-status">
       <span class="live-dot"></span>
@@ -615,9 +618,9 @@
       <div class="attach-preview" id="attach-preview" hidden></div>
       <div class="opinion-row">
         <button type="button" class="attach-plus" id="btn-talk-attach" aria-label="사진·영상·파일 첨부" title="사진·영상·파일">＋</button>
-        <textarea id="opinion-input" rows="2" maxlength="500" enterkeyhint="enter" inputmode="text"
+        <textarea id="opinion-input" rows="3" maxlength="500" enterkeyhint="enter" inputmode="text"
           aria-label="내 의견" autocomplete="off" autocapitalize="off" spellcheck="false"
-          placeholder="예: 예산은 50만 원 이하로, 주말에만 쓸 수 있게 해줘"></textarea>
+          placeholder="예: 예산은 50만 원 이하, 주말에만 쓸 수 있게"></textarea>
         <button type="button" class="btn primary" id="btn-opinion">반영하기</button>
       </div>
       <input type="file" id="talk-files" class="sr-only" multiple accept="image/*,video/*,*/*">
@@ -716,7 +719,7 @@
       <span id="sum-sub">API 키 없이 바로 체험할 수 있습니다</span>
     </div>
     <button class="btn primary" id="btn-start" type="button">
-      토론 시작
+      대화 시작
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6.5 18.5 12 13 17.5"/></svg>
     </button>
   </div>
@@ -727,7 +730,7 @@
 <!-- ================= 시트 / 토스트 ================= -->
 <div class="overlay" id="overlay" hidden></div>
 
-<aside class="sheet sheet-full" id="sheet-detail" aria-hidden="true" aria-label="토론 기록 보기">
+<aside class="sheet sheet-full" id="sheet-detail" aria-hidden="true" aria-label="대화 기록 보기">
   <header class="sheet-head detail-head">
     <button class="icon-btn small" id="sheet-detail-back" type="button" aria-label="목록으로">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>
@@ -781,7 +784,7 @@
       </label>
       <label class="field">
         <span class="label">시스템 프롬프트</span>
-        <textarea id="new-prompt" rows="4" placeholder="이 AI가 토론에서 어떤 관점으로 말할지 적어 주세요."></textarea>
+        <textarea id="new-prompt" rows="4" placeholder="이 AI가 대화에서 어떤 관점으로 말할지 적어 주세요."></textarea>
       </label>
       <label class="field">
         <span class="label">소속 계열사</span>
@@ -805,11 +808,55 @@
         <span class="label">전용 엔드포인트 <small>선택</small></span>
         <input id="new-base" placeholder="비우면 위 AI 연결 주소 사용" autocomplete="off" spellcheck="false">
       </label>
-      <p class="hint">추가한 AI는 이 기기에 저장되고, 기본 계열사 AI와 똑같이 1~3단계 토론에 참여합니다. 모델 ID를 비우면 기본 연결 모델에 이 AI의 역할 프롬프트가 적용됩니다.</p>
+      <p class="hint">추가한 AI는 이 기기에 저장되고, 기본 계열사 AI와 똑같이 1~3단계 대화에 참여합니다. 모델 ID를 비우면 기본 연결 모델에 이 AI의 역할 프롬프트가 적용됩니다.</p>
     </div>
     <footer class="modal-foot">
       <button type="button" class="btn ghost" id="modal-ai-cancel">취소</button>
       <button type="button" class="btn primary" id="modal-ai-save">저장</button>
+    </footer>
+  </div>
+</div>
+
+<!-- 📡 v1.3.0 — 실시간 진행 현황 팝업 (접기/펼치기) -->
+<aside class="lsp" id="live-status-popup" hidden aria-live="polite" aria-label="진행 현황">
+  <div class="lsp-head">
+    <span class="lsp-dot" id="lsp-dot" aria-hidden="true"></span>
+    <button type="button" class="lsp-main" id="lsp-toggle" aria-expanded="true" aria-controls="lsp-body">
+      <b id="lsp-title">진행 중</b>
+      <span id="lsp-sub"></span>
+      <i class="lsp-caret" id="lsp-caret" aria-hidden="true">▾</i>
+    </button>
+    <span class="lsp-badge" id="lsp-badge" hidden>🔄 재연결 0회</span>
+    <button type="button" class="lsp-x" id="lsp-close" aria-label="진행 현황 닫기">✕</button>
+  </div>
+  <div class="lsp-body" id="lsp-body"></div>
+</aside>
+
+<!-- 💬 v1.3.0 — 새 대화방으로 옮기기 -->
+<div class="modal" id="modal-room" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="modal-room-title">
+  <div class="modal-card">
+    <header class="modal-head">
+      <h2 id="modal-room-title">🆕 새 대화방으로 옮기기</h2>
+      <button type="button" class="icon-btn small" id="modal-room-close" aria-label="닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <p class="hint">지금 대화방은 기록에 그대로 남습니다. 새 주제로 방을 열고, 지금까지의 결론과 내 의견을 함께 옮겨 갑니다.</p>
+      <label class="field">
+        <span class="label">새 대화방 주제</span>
+        <textarea id="room-topic" rows="3" maxlength="200" inputmode="text"
+          aria-label="새 대화방 주제" autocomplete="off" autocapitalize="off" spellcheck="false"
+          placeholder="예: 여수 여행 숙소 고르기"></textarea>
+      </label>
+      <label class="room-carry-row" for="room-carry">
+        <input type="checkbox" id="room-carry" checked>
+        <span>이전 대화방의 결론·내 의견 가져오기</span>
+      </label>
+    </div>
+    <footer class="modal-foot">
+      <button type="button" class="btn ghost" id="modal-room-cancel">취소</button>
+      <button type="button" class="btn primary" id="modal-room-start">새 대화방 시작</button>
     </footer>
   </div>
 </div>
