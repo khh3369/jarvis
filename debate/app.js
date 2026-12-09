@@ -2799,7 +2799,8 @@
             if (fallbackSwitchDelay > 0) await sleep(fallbackSwitchDelay, opts.signal);
             if (opts.signal && opts.signal.aborted) throw abortErr();
             model = next;
-            active = Object.assign({}, opts, { model: model });
+            /* v1.3.3 — 키를 바꿔 둔 상태면 키는 그대로 두고 모델만 바꿉니다. */
+            active = Object.assign({}, opts, { model: model, base: active.base, key: active.key });
             switchedAny = true;
             attempt = 0;
             netAttempt = 0;
