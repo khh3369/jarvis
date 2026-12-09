@@ -626,6 +626,13 @@
     var modelText = step && step.model ? step.model : plan.model;
     var stepProv = step && D.PROVIDERS[step.provider] ? D.PROVIDERS[step.provider] : null;
     var providerText = stepProv ? stepProv.label : (step && step.demo ? '체험 데모' : D.PROVIDERS[plan.provider].label);
+    if (step && step.demo) {
+      providerText = '체험 데모';
+      modelText = '키를 넣으면 ' + plan.model;
+    } else if (step && step.provider === 'webchat') {
+      providerText = '웹 챗';
+      modelText = '붙여넣은 답변';
+    }
 
     var cls = 'stage';
     if (step) {
@@ -740,6 +747,7 @@
       '<div class="fc-kicker">4단계 완료 · 최종 완성본</div>',
       '<h3>드림팀 합본이 나왔습니다</h3>',
       '<div class="fc-title">' + esc(title) + '</div>',
+      finalStep.demo ? '<div class="fc-note">체험 데모 결과입니다. 🔑 키를 넣으면 같은 흐름이 실제 AI로 돌아갑니다.</div>' : '',
       '<div class="fc-actions">',
       '<button type="button" class="btn solid sm" data-act="copy-all">📋 전체 복사</button>',
       '<button type="button" class="btn sm" data-act="export-run">💾 .md로 저장</button>',

@@ -561,6 +561,15 @@ textarea { min-height: 44px; }
 .final-card .fc-kicker { font-size: 11px; color: #b9dcc6; font-weight: 700; letter-spacing: .04em; }
 .final-card h3 { margin: 5px 0 8px; font-size: 19px; letter-spacing: -.03em; }
 .final-card .fc-title { font-size: 13.5px; color: #e8f4ec; margin-bottom: 12px; line-height: 1.5; }
+.final-card .fc-note {
+  font-size: 11.5px;
+  color: #d9ecdf;
+  background: rgba(255, 255, 255, .12);
+  border: 1px solid rgba(255, 255, 255, .18);
+  border-radius: 9px;
+  padding: 7px 9px;
+  margin-bottom: 12px;
+}
 .final-card .fc-actions { display: flex; flex-wrap: wrap; gap: 7px; }
 .final-card .btn {
   background: rgba(255, 255, 255, .14);
