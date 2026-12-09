@@ -763,7 +763,7 @@
       b.classList.toggle('on', b.getAttribute('data-mode') === state.mode);
     });
     var chip = $('#mode-chip');
-    chip.textContent = state.mode === 'free' ? '무료 조합' : '유료 1개 · ' + D.AIS[state.paidRole].name;
+    chip.textContent = state.mode === 'free' ? '무료 조합' : '유료·' + D.AIS[state.paidRole].name;
 
     var paidCard = $('#paid-card');
     paidCard.hidden = state.mode !== 'paid';
@@ -1436,7 +1436,7 @@
     renderHistory();
     renderPrompts();
     switchView('run');
-    $('#mode-chip').textContent = state.mode === 'free' ? '무료 조합' : '유료 1개 · ' + D.AIS[state.paidRole].name;
+    $('#mode-chip').textContent = state.mode === 'free' ? '무료 조합' : '유료·' + D.AIS[state.paidRole].name;
 
     if (!hasAnyKey()) {
       var hint = $('#run-hint');
