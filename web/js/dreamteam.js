@@ -240,7 +240,20 @@
   function finish() {
     if (D.status[3] !== 'done') return;
     var title = J.clip(D.topic || '드림팀 결과', 50);
-    J.addRecord('dreamteam', { id: 'dt' + Date.now().toString(36), refId: 'dt' + Date.now().toString(36), title: title, summary: D.outputs[3], at: Date.now() });
+    var recId = 'dt' + Date.now().toString(36);
+    J.addRecord('dreamteam', { id: recId, refId: recId, title: title, summary: D.outputs[3], at: Date.now() });
+    /* 🧠 두뇌에 자동 연결 (v1.4.0) — 최종본 전체를 남겨 둡니다 */
+    try {
+      if (J.brain && J.brain.push) {
+        J.brain.push({
+          key: 'dt:' + recId, type: 'dreamteam', title: title,
+          body: '**주제** ' + (D.topic || '-') +
+            (D.outputs[1] ? '\n\n**초안**\n' + D.outputs[1] : '') +
+            (D.outputs[2] ? '\n\n**검수**\n' + D.outputs[2] : '') +
+            '\n\n**최종 완성본**\n' + D.outputs[3]
+        });
+      }
+    } catch (eHook) {}
     J.toast('4단계 완주 — 최종 완성본이 나왔습니다');
     J.haptic(16);
   }

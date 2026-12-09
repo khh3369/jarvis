@@ -431,6 +431,19 @@
 
       appendMsg(r, { type: 'sys', text: '완료 · 아래 버튼으로 다듬기·할 일·번역·앱 만들기를 이어갈 수 있습니다' });
       J.addRecord('talk', { id: r.id, refId: r.id, title: r.title, summary: jm.text, at: Date.now() });
+      /* 🧠 두뇌에 자동 연결 (v1.4.0) — 방 전체 대화를 결론으로 남깁니다 */
+      try {
+        if (J.brain && J.brain.push) {
+          var brBody = r.messages.map(function (m) {
+            if (m.type === 'sys') return '— ' + (m.text || '');
+            if (m.type === 'user') return '**나**: ' + (m.text || '');
+            if (m.type !== 'ai') return '';
+            var nm = (J.talkAI && m.who) ? J.talkAI(m.who).name : (m.who || 'AI');
+            return '**' + nm + '**' + (m.role ? ' (' + m.role + ')' : '') + ': ' + (m.text || '');
+          }).filter(Boolean).join('\n\n');
+          J.brain.push({ key: 'talk:' + r.id, type: 'talk', title: r.title, body: brBody, at: Date.now() });
+        }
+      } catch (eHook) {}
       // 이 대화에서 할 일이 보이면 기억 알람 후보
       T.lastSummary = jm.text;
     } catch (e) {

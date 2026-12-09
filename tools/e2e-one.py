@@ -159,6 +159,16 @@ def gh_handler(route, request):
         return route.fulfill(status=200, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body=json.dumps(gh_item(m.group(1), GH_REPOS[m.group(1)]), ensure_ascii=False))
     return route.fulfill(status=404, headers={"content-type": "application/json", "access-control-allow-origin": "*"}, body='{"message":"Not Found"}')
 
+def goto(page, tab):
+    """v1.4.0: 하단 탭에 없으면 '더보기' 시트로 이동"""
+    if page.locator(f'#tabbar [data-tab="{tab}"]').count():
+        page.click(f'#tabbar [data-tab="{tab}"]')
+    else:
+        page.click('#tab-more')
+        time.sleep(0.35)
+        page.click(f'#sheet-host [data-mtab="{tab}"]')
+    time.sleep(0.4)
+
 def overflow(page):
     return page.evaluate("() => ({ sw: document.documentElement.scrollWidth, vw: window.innerWidth, bw: document.body.scrollWidth })")
 
@@ -297,7 +307,7 @@ try:
         check_overflow(page, "앱 제작")
 
         print("\n[6] 기록 통합")
-        page.click('[data-tab="library"]')
+        goto(page, 'library')
         time.sleep(0.4)
         n = page.locator("#lib-list .rec").count()
         ok(n >= 3, f"자비스·드림팀·AI TALK 기록 {n}건")
@@ -313,7 +323,7 @@ try:
         check_overflow(page, "기록")
 
         print("\n[7] 설정 · 무료/유료 전환 · 키 종류 자동 감지")
-        page.click('[data-tab="settings"]')
+        goto(page, 'settings')
         time.sleep(0.4)
         page.click("#btn-paid")
         time.sleep(0.3)
@@ -345,7 +355,7 @@ try:
         page.screenshot(path=os.path.join(OUT, "jarvis-one-08-hub.png"))
 
         # 모듈 OFF → 탭에서 사라짐
-        page.click('[data-tab="settings"]'); time.sleep(0.3)
+        goto(page, 'settings'); time.sleep(0.3)
         page.click("#btn-modules"); time.sleep(0.4)
         ok(page.locator('#sheet-host [data-mod="hub"]').count() == 1, "모듈 관리 시트에 자동화 허브 스위치")
         page.click('#sheet-host [data-mod="hub"]'); time.sleep(0.4)
@@ -372,7 +382,7 @@ try:
         check_overflow(page, "모듈 추가 후")
 
         print("\n[9] 다크 모드 · 글자 크게")
-        page.click('[data-tab="settings"]')
+        goto(page, 'settings')
         time.sleep(0.4)
         page.click("#btn-theme")
         time.sleep(0.4)

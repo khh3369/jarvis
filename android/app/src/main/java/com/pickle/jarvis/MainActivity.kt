@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
@@ -34,8 +35,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.Locale
 
 /**
@@ -400,7 +403,7 @@ class MainActivity : AppCompatActivity() {
     /** 웹에서 부르는 네이티브 기능 */
     inner class Bridge {
         @JavascriptInterface
-        fun appVersion(): String = "1.2.0"
+        fun appVersion(): String = "1.4.0"
 
         @JavascriptInterface
         fun isApp(): Boolean = true
@@ -431,6 +434,84 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun saveFile(name: String, base64: String): Boolean = saveText(name, base64)
+
+        /* ---------- v1.4.0: 내 폰에 설치된 앱(플레이 스토어 포함) APK 읽기 ---------- */
+
+        /** 설치된 앱 목록(이름·패키지·버전·APK 크기·분할 여부)을 JSON으로 돌려줍니다. */
+        @JavascriptInterface
+        fun listInstalledApps(): String {
+            val out = JSONArray()
+            try {
+                val pm = packageManager
+                val apps = pm.getInstalledApplications(0)
+                for (ai in apps) {
+                    try {
+                        if (ai.packageName == packageName) continue
+                        val isSystem = (ai.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                        val launch = pm.getLaunchIntentForPackage(ai.packageName) != null
+                        if (isSystem && !launch) continue
+                        val src = ai.publicSourceDir ?: continue
+                        val f = File(src)
+                        if (!f.exists() || !f.canRead() || f.length() <= 0L) continue
+                        val pi = try { pm.getPackageInfo(ai.packageName, 0) } catch (e: Exception) { null }
+                        val splits = ai.splitPublicSourceDirs ?: emptyArray<String>()
+                        val o = JSONObject()
+                        o.put("name", pm.getApplicationLabel(ai).toString())
+                        o.put("pkg", ai.packageName)
+                        o.put("ver", pi?.versionName ?: "")
+                        o.put("size", f.length())
+                        o.put("split", splits.size > 1)
+                        o.put("launch", launch)
+                        out.put(o)
+                    } catch (e: Exception) { }
+                }
+            } catch (e: Exception) { }
+            return out.toString()
+        }
+
+        /** 설치된 앱의 APK 위치·크기·분할 APK 목록. */
+        @JavascriptInterface
+        fun getInstalledApkInfo(pkg: String): String {
+            val o = JSONObject()
+            try {
+                val pm = packageManager
+                val ai = pm.getApplicationInfo(pkg, 0)
+                val src = ai.publicSourceDir ?: ""
+                o.put("pkg", pkg)
+                o.put("path", src)
+                o.put("size", if (src.isNotEmpty()) File(src).length() else 0L)
+                o.put("name", pm.getApplicationLabel(ai).toString())
+                val pi = try { pm.getPackageInfo(pkg, 0) } catch (e: Exception) { null }
+                o.put("ver", pi?.versionName ?: "")
+                val arr = JSONArray()
+                (ai.splitPublicSourceDirs ?: emptyArray<String>()).forEach { if (it != src) arr.put(it) }
+                o.put("splits", arr)
+            } catch (e: Exception) {
+                o.put("error", e.message ?: "not found")
+                o.put("size", 0L)
+            }
+            return o.toString()
+        }
+
+        /** base.apk를 offset부터 length만큼 Base64로. 메모리 보호를 위해 2MB 단위로 나눠 읽습니다. */
+        @JavascriptInterface
+        fun readApkChunk(pkg: String, offset: Long, length: Int): String {
+            return try {
+                val ai = packageManager.getApplicationInfo(pkg, 0)
+                val src = ai.publicSourceDir ?: ""
+                if (src.isEmpty()) "" else RandomAccessFile(src, "r").use { raf ->
+                    if (offset < 0L || offset >= raf.length()) "" else {
+                        val len = minOf(length.toLong(), raf.length() - offset).toInt()
+                        if (len <= 0) "" else {
+                            raf.seek(offset)
+                            val buf = ByteArray(len)
+                            raf.readFully(buf)
+                            Base64.encodeToString(buf, Base64.NO_WRAP)
+                        }
+                    }
+                }
+            } catch (e: Exception) { "" }
+        }
 
         @JavascriptInterface
         fun getPendingShare(): String {
@@ -470,7 +551,7 @@ class MainActivity : AppCompatActivity() {
             o.put("platform", "android")
             o.put("sdk", Build.VERSION.SDK_INT)
             o.put("model", Build.MODEL)
-            o.put("version", "1.2.0")
+            o.put("version", "1.4.0")
             o.put("tts", ttsReady)
             return o.toString()
         }

@@ -1,11 +1,11 @@
 /* JARVIS ONE — 서비스 워커 (오프라인 껍데기 + 최신 자산 우선) */
 'use strict';
-var CACHE = 'jarvis-one-v1.3.0';
+var CACHE = 'jarvis-one-v1.4.0';
 var ASSETS = [
   './', './index.html', './css/app.css',
   './js/core.js', './js/engine.js', './js/data-dt.js', './js/data.js', './js/intent.js', './js/modules.js',
   './js/studio.js', './js/dreamteam.js', './js/talk.js', './js/hub.js', './js/inspector.js',
-  './js/library.js', './js/settings.js', './js/boot.js',
+  './js/library.js', './js/settings.js', './js/brain.js', './js/parts.js', './js/twin.js', './js/boot.js',
   './manifest.json', './icons/icon-192.png', './icons/favicon-64.png'
 ];
 

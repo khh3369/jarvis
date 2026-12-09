@@ -7,7 +7,10 @@
   var doc = root.document;
   function $(id) { return doc.getElementById(id); }
 
-  var TABS = ['studio', 'dreamteam', 'talk', 'hub', 'inspector', 'library', 'settings'];
+  var TABS = ['studio', 'brain', 'dreamteam', 'talk', 'hub', 'inspector', 'library', 'settings'];
+  /* 하단 탭 6개(390px) · 나머지는 '더보기' 시트 + 스튜디오 바로 가기 */
+  var BAR = ['talk', 'studio', 'brain', 'dreamteam', 'hub'];
+  var EXTRA = ['inspector', 'library', 'settings'];
   var app = J.app = { tab: 'studio' };
 
   app.refreshState = function () {
@@ -44,6 +47,7 @@
     app.paintTab(tab);
     if (tab === 'library' && J.library) J.library.render();
     if (tab === 'settings' && J.settings) J.settings.render();
+    if (tab === 'brain' && J.brain) J.brain.render();
     if (tab === 'talk' && J.talk && J.talk.view === 'list') J.talk.renderList();
     if (tab === 'studio' && J.studio) { J.studio.render(); app.renderCustomModules(); }
     if (!opts || !opts.keepScroll) root.scrollTo({ top: 0, behavior: 'instant' in root ? 'instant' : 'auto' });
@@ -55,6 +59,71 @@
       var on = b.dataset.tab === tab;
       b.classList.toggle('on', on);
       if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    var more = $('tab-more');
+    if (more) {
+      var onMore = EXTRA.indexOf(tab) !== -1;
+      more.classList.toggle('on', onMore);
+      if (onMore) more.setAttribute('aria-current', 'page'); else more.removeAttribute('aria-current');
+    }
+  };
+
+  /* ------------------------------------------------ 더보기 시트 */
+  app.moreSheet = function () {
+    var rows = [
+      { id: 'brain', emoji: '🧠', name: '두뇌', desc: '지식 그래프 · 노트 · 백링크' },
+      { id: 'inspector', emoji: '🔍', name: '앱 분해', desc: 'APK 구조·권한·코드 뜯어보기' },
+      { id: 'library', emoji: '🗂️', name: '기록', desc: '자비스·드림팀·AI TALK 기록' },
+      { id: 'settings', emoji: '⚙️', name: '설정', desc: '열쇠 · 화면 · 모듈 관리' }
+    ].filter(function (it) { return !J.modules || J.modules.isOn(it.id); });
+    var barRows = [
+      { id: 'talk', emoji: '💬', name: 'AI TALK', desc: '멀티 AI 단톡방 · 앱 제작' },
+      { id: 'studio', emoji: '✨', name: '스튜디오', desc: '한 줄 입력 → 자동 실행' },
+      { id: 'brain', emoji: '🧠', name: '두뇌', desc: '지식 그래프 · 노트 · 백링크' },
+      { id: 'dreamteam', emoji: '🚀', name: '드림팀', desc: '조사 → 초안 → 검수 → 완성' },
+      { id: 'hub', emoji: '🤖', name: '자동화 허브', desc: '레시피 · 도구 검증' }
+    ].filter(function (it) { return !J.modules || J.modules.isOn(it.id); });
+    function row(it) {
+      var count = '';
+      if (it.id === 'library' && J.ST && J.ST.history) count = '<span class="br-dim">' + J.ST.history.length + '건</span>';
+      return '<button class="set-row" style="width:100%;text-align:left" data-mtab="' + it.id + '">' +
+        '<div class="si">' + it.emoji + '</div>' +
+        '<div class="stx"><b>' + it.name + '</b><span>' + it.desc + '</span></div>' +
+        count + '<span class="go">›</span></button>';
+    }
+    J.sheet({
+      title: '⋯ 더보기',
+      body:
+        '<p class="xs muted" style="margin-bottom:8px">하단 탭에 없는 화면은 여기서 엽니다.</p>' +
+        '<div class="set-group" style="margin:0">' + rows.map(row).join('') + '</div>' +
+        '<div class="sec-head" style="padding:0;margin:18px 0 6px"><h3 style="font-size:var(--fs)">하단 탭</h3><span>빠른 이동</span></div>' +
+        '<div class="set-group" style="margin:0">' + barRows.map(row).join('') + '</div>' +
+        '<div class="row wrap mt12" style="gap:8px">' +
+        '<button class="btn soft sm grow" id="more-mods">🧩 모듈 관리</button>' +
+        '<button class="btn ghost sm grow" id="more-theme">🌓 화면 모드</button>' +
+        '</div>' +
+        '<p class="xs muted center mt12">JARVIS ONE v' + (J.VERSION || '1.4.0') + ' · 이 기기에만 저장</p>',
+      onMount: function (sheet) {
+        sheet.querySelectorAll('[data-mtab]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var id = b.dataset.mtab;
+            J.closeSheet();
+            app.go(id);
+          });
+        });
+        sheet.querySelector('#more-mods').addEventListener('click', function () {
+          J.closeSheet();
+          J.modules.sheet();
+        });
+        sheet.querySelector('#more-theme').addEventListener('click', function () {
+          var cur = doc.documentElement.getAttribute('data-theme');
+          J.ST.settings.theme = cur === 'dark' ? 'light' : 'dark';
+          J.saveSettings();
+          app.applyTheme();
+          if (J.settings) J.settings.render();
+          J.toast(cur === 'dark' ? '라이트 모드' : '다크 모드');
+        });
+      }
     });
   };
 
@@ -153,11 +222,15 @@
 
     doc.querySelectorAll('#tabbar .tabbtn').forEach(function (b) {
       b.addEventListener('click', function () {
+        if (b.dataset.nav === 'more') { app.moreSheet(); return; }
         if (b.dataset.tab === 'talk' && J.talk && J.talk.view === 'room' && app.tab === 'talk') {
           J.talk.closeRoom();
         }
         app.go(b.dataset.tab);
       });
+    });
+    doc.querySelectorAll('[data-goto]').forEach(function (b) {
+      b.addEventListener('click', function () { app.go(b.dataset.goto); });
     });
     $('btn-theme').addEventListener('click', function () {
       var cur = doc.documentElement.getAttribute('data-theme');
@@ -182,6 +255,8 @@
     J.talk.init();
     if (J.hub) J.hub.init();
     if (J.inspector) J.inspector.init();
+    if (J.brain) J.brain.init();
+    if (J.parts) J.parts.init();
     J.library.init();
     J.settings.init();
 
@@ -206,6 +281,7 @@
     root.__jvBack = function () {
       if (J._sheet) { J.closeSheet(); return 1; }
       if (J.talk && J.talk.view === 'room') { J.talk.closeRoom(); return 1; }
+      if (app.tab === 'brain' && J.brain && J.brain.view === 'note') { J.brain.showView('notes'); return 1; }
       if (app.tab !== 'studio') { app.go('studio'); return 1; }
       return 0;
     };

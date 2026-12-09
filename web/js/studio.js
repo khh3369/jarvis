@@ -94,6 +94,7 @@
       '<button class="mini-btn" data-ma="copy">복사</button>' +
       '<button class="mini-btn" data-ma="speak">읽기</button>' +
       '<button class="mini-btn" data-ma="save">저장</button>' +
+      '<button class="mini-btn" data-ma="brain">🧠 두뇌</button>' +
       '<button class="mini-btn" data-ma="remind">기억</button>' +
       '</div>';
   }
@@ -106,6 +107,9 @@
       if (act === 'copy') J.copy(m.text);
       if (act === 'speak') speak(m.text);
       if (act === 'save') J.download('jarvis-' + Date.now() + '.md', m.text, 'text/markdown');
+      if (act === 'brain') {
+        if (J.parts && J.parts.saveToBrain) J.parts.saveToBrain('studio', J.clip(J.plain(m.text), 40) || '자비스 답변', m.text);
+      }
       if (act === 'remind') {
         var t = J.clip(J.plain(m.text), 50);
         J.addReminder(t, 0);
@@ -305,7 +309,7 @@
       var text = await J.ai.ask({
         kind: 'jarvis',
         messages: messages,
-        target: J.defaultTarget('fast'),
+        target: (J.parts ? J.parts.target('studio') : J.defaultTarget('fast')),
         signal: ctrl.signal,
         maxTokens: 1600,
         onDelta: function () {

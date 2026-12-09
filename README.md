@@ -5,7 +5,7 @@
 
 - **웹(진입점)**: https://khh3369.github.io/jarvis/
 - **앱(APK)**: https://khh3369.github.io/jarvis/jarvis-one-debug.apk
-- **현재 버전**: v1.3.0 (versionCode 4) — 🔍 앱 분해(APK 정적 분석) 모듈 추가
+- **현재 버전**: v1.4.0 (versionCode 5) — 🧠 두뇌(지식 그래프) · 🧩 파트별 AI 배치 · 📱 설치 앱 분해 · 🧬 이란성 쌍둥이
 - 이전 앱은 그대로 남아 있습니다: `debate/`(AI TALK v1.3.4) · `dreamteam/`(1인 AI 드림팀 v1.0.0) · `legacy/jarvis/`(자비스 v1.0.0)
 
 ---
@@ -19,6 +19,8 @@
 | 💬 AI TALK | 카톡 스타일 단톡방(하늘색 배경 토글·안 읽은 숫자), 3단계(제안→비평→통합), 다듬기·할 일·번역, 산하 에이전트 보고, 역설계·벤치마킹 |
 | 🛠️ 앱 만들기 | 요구 정리 → 전원 교차 검증 → **GitHub 고스타 도구 검증** → 단일 HTML 코드 → **샌드박스 시뮬레이션·자가수정** → 미리보기·`.html` 저장·🚀 지금 실행 |
 | 🤖 자동화 허브 | 모바일 우선. 원터치 레시피(사진·공유·유튜브·아이디어) + GitHub에서 실시간 검증한 안드로이드/PC 자동화 도구 + 로컬 브리지(웹훅) 연결 |
+| 🧠 두뇌 | 옵시디언식 마크다운 노트·[[위키링크]]·#태그, Canvas 지식 그래프, 백링크·관련 자료, 내 볼트 RAG 질문, 내보내기 |
+| 🧩 파트별 AI | 스튜디오·두뇌·드림팀·AI TALK·자동화·앱 분해마다 다른 성격의 AI를 배치하고, 결과를 두뇌로 이어 붙임 |
 | 🗂️ 기록 | 자비스 대화·드림팀 결과·AI TALK 방을 한곳에서 검색·복원 + 기억 알람 |
 | ⚙️ 설정 | 열쇠 한 번만(제미나이·OpenRouter·OpenAI·Claude·내 서버), 무료/유료 1개 전환, 무료 모델 자동 세팅, 프롬프트 10종 |
 
@@ -33,12 +35,51 @@
 | 🚀 드림팀 | 4단계 파이프라인 | O |
 | 💬 AI TALK | 단톡방·앱 빌더 | O |
 | 🤖 자동화 허브 | 레시피·도구 검증·브리지 | O |
-| 🔍 앱 분해 | APK ZIP·매니페스트·권한·DEX·assets 코드 분석 | O (기본 ON) |
+| 🧠 두뇌 | 마크다운 노트·위키링크·Canvas 지식 그래프·백링크·RAG 질문 | O (기본 ON) |
+| 🔍 앱 분해 | APK ZIP·매니페스트·권한·DEX·assets 분석 + 📱 설치 앱 스캔 + 🧬 이란성 쌍둥이 기획 | O (기본 ON) |
 | 🗂️ 기록 | 통합 기록·기억 알람 | O |
 | ⚙️ 설정 | 열쇠·화면·모듈 관리 | 고정 |
 
 **확장 슬롯**: 자동화 허브의 도구 카드에서 `＋ 모듈`, 또는 `프롬프트 모듈 / 링크 모듈`로 직접 추가하면
 스튜디오 첫 화면에 내 모듈 버튼으로 나타납니다. 언제든 삭제할 수 있습니다.
+
+## 화면 구성 (390px)
+
+하단 탭 6개: **💬 AI TALK · ✨ 스튜디오 · 🧠 두뇌 · 🚀 드림팀 · 🤖 자동화 · ⋯ 더보기**.
+`🔍 앱 분해 · 🗂️ 기록 · ⚙️ 설정`은 **더보기** 시트(그리고 스튜디오의 빠른 가이드)에서 열립니다.
+탭을 8개로 늘리면 390px에서 라벨이 겹치기 때문에, 핵심 5개만 남기고 나머지를 한 단계 안에 두었습니다.
+
+## 🧠 두뇌 (v1.4.0)
+
+| 기능 | 내용 |
+| --- | --- |
+| 자료 자동 연결 | 스튜디오 대화·드림팀 결과·AI TALK 결론·APK 분석·자동화 레시피를 한 번에 노트로 (중복 없이 갱신) |
+| 노트 | 마크다운 + `[[위키링크]]` + `#태그`, 백링크·관련 자료, 관련 노트 자동 `[[링크]]` 연결 |
+| 파일 | `.md`/`.txt`/`.json` 여러 개 가져오기, 옵시디언 호환 `.md`·`.json` 내보내기 |
+| 그래프 | Canvas Force-Directed(직접 구현) — 드래그·두 손가락 확대·노드 탭, 유형 색, 검색·필터 |
+| 묻기 | 내 볼트에서 근거를 찾아 답변(RAG). 열쇠 없으면 기기 안 규칙 요약, 답변을 노트로 저장 후 AI TALK·드림팀으로 연결 |
+
+모든 노트는 기기(localStorage)에만 저장됩니다.
+
+## 🧩 파트별 AI 배치 (v1.4.0)
+
+| 파트 | 성격 | 기본 AI(대체 순서) | 결과물 |
+| --- | --- | --- | --- |
+| 💬 AI TALK | 진행자형 | 제미나이·챗GPT·클로드 3관점 + 진행자 | 제안 3 → 비평 3 → 최종 통합안(+앱) |
+| ✨ 스튜디오 | 조율형 비서 | Gemini → OpenRouter → OpenAI → Claude | 즉답 또는 알맞은 파트로 넘긴 작업 |
+| 🧠 두뇌 | 사서형 | Claude(strong) → Gemini → OpenAI → OpenRouter | 근거 붙은 답변 노트·연결 그래프 |
+| 🚀 드림팀 | 팀장형 | 제미나이(조사) → 클로드(초안) → 챗GPT(검수) → 클로드(완성) | 조사표 → 초안 → 검수 → 완성본 |
+| 🤖 자동화 | 설계자형 | Gemini → OpenRouter | 레시피·도구 카드 |
+| 🔍 앱 분해 | 분석가형 | Claude(strong) → Gemini | 구조·권한 보고서·쌍둥이 기획 |
+
+각 화면 상단의 접이식 **파트 배너**에서 "이 파트가 할 수 있는 일 · 배치된 AI · 나오는 결과물"을 보고,
+**🧠 두뇌 지식 연결**로 앞선 결과를 다음 작업의 맥락으로 불러옵니다.
+
+## 📱 내 폰 설치 앱 · 🧬 이란성 쌍둥이 (v1.4.0)
+
+- 안드로이드 앱에서 `QUERY_ALL_PACKAGES`로 설치된 앱(플레이 스토어 포함)을 스캔하고, `publicSourceDir`의 `base.apk`를 2MB 단위로 읽어 **폰 안에서** 분해합니다.
+- 브라우저에서는 안내 문구와 `APK 파일 고르기`를 제공합니다.
+- 분석 결과의 **🧬 이란성 쌍둥이 앱** 버튼: 원본의 목적·화면·권한·SDK를 다시 해석해 "살릴 것 / 뺄 것 / 새로 만들 것 / 화면 설계 / 데이터 모델" 기획을 만들고, 두뇌에 저장한 뒤 AI TALK·드림팀으로 제작에 연결합니다. 원본 코드·상표는 쓰지 않습니다.
 
 ## 자동화 허브 (모바일 우선)
 
@@ -109,6 +150,9 @@ web/                     통합 앱 (진입점)
   js/data-dt.js          드림팀 데이터(역할·4단계·프롬프트 10종·무료 모델)
   js/data.js             AI TALK 참여자·프롬프트
   js/intent.js           의도 파악 · GitHub 검증 · 실행 연결
+  js/brain.js            🧠 두뇌(노트·위키링크·Canvas 그래프·백링크·RAG·동기화·내보내기)
+  js/parts.js            🧩 파트별 AI 배치·배너·두뇌 지식 연결
+  js/twin.js             🧬 이란성 쌍둥이 기획(재해석·기획서·프롬프트)
   js/modules.js          모듈 레지스트리(붙였다 떼기) · 확장 슬롯
   js/hub.js              자동화 허브(모바일 레시피·도구 검증·브리지)
   js/inspector.js        🔍 앱 분해(APK ZIP·AXML·DEX·assets·AI 요약)
@@ -150,12 +194,17 @@ APK는 `https://appassets.androidplatform.net/assets/www/index.html` 로 엽니�
 ```bash
 # 단위 (라우터·열쇠·모델 사슬·의도·GitHub 검증·마크다운)
 PATH=/workspace/build-tools/node/bin:$PATH node tools/test-one-unit.js
+# 두뇌 · 파트 배치 · 이란성 쌍둥이
+PATH=/workspace/build-tools/node/bin:$PATH node tools/test-brain-unit.js
+PATH=/workspace/build-tools/node/bin:$PATH node tools/test-parts-unit.js
+PATH=/workspace/build-tools/node/bin:$PATH node tools/test-twin-unit.js
 
 # 실브라우저 E2E 390×844 (모킹 API 실제 호출 경로)
+LD_LIBRARY_PATH=/workspace/work/libs/extract/usr/lib/x86_64-linux-gnu python3 tools/browser-e2e-v140.py
 LD_LIBRARY_PATH=/workspace/work/libs/extract/usr/lib/x86_64-linux-gnu python3 tools/e2e-one.py
 ```
 
-E2E는 6개 화면 전환, 가로 넘침 0, 주요 버튼 44px, 콘솔/페이지 오류 0,
+E2E는 화면 전환, 가로 넘침 0, 주요 버튼 44px, 콘솔/페이지 오류 0,
 모듈 ON/OFF(탭에서 사라짐·복귀), 확장 슬롯 추가, 자동화 허브 도구 검증,
 자비스 즉답 · 드림팀 4단계 완주 · AI TALK 3단계 · GitHub 도구 검증 · 앱 제작 시뮬레이션 ·
 무료/유료 전환 · 키 종류 자동 감지 · 다크 모드/큰 글자를 확인합니다.

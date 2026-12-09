@@ -334,7 +334,7 @@
           { role: 'system', content: '당신은 자동화 기획자입니다. 사용자의 요청을 3단계 실행 계획으로 바꿉니다. 도구가 필요하면 무엇인지 한 줄로 적습니다. 200자 안.' },
           { role: 'user', content: recipe.prompt }
         ],
-        target: J.defaultTarget('fast'), maxTokens: 400
+        target: (J.parts ? J.parts.target('hub') : J.defaultTarget('fast')), maxTokens: 400
       });
       log.innerHTML = '<div class="tools-head"><span class="em">🧭</span><span>1. 계획</span></div><div class="bubble" style="display:block;margin-top:8px">' + J.md(plan) + '</div>';
 
@@ -355,7 +355,7 @@
           { role: 'system', content: '당신은 자동화 실행자입니다. 요청을 실제로 처리해 결과만 한국어로 정리합니다. 할 수 없는 일은 할 수 없다고 밝힙니다.' + (picked ? '\n참고 도구: ' + picked.name + ' (스타 ' + picked.stars + ', ' + (picked.license || '라이선스 없음') + ')' : '') },
           { role: 'user', content: recipe.prompt + '\n\n[계획]\n' + plan }
         ],
-        target: J.defaultTarget('fast'), maxTokens: 1600
+        target: (J.parts ? J.parts.target('hub') : J.defaultTarget('fast')), maxTokens: 1600
       });
       exec.innerHTML = '<div class="tools-head"><span class="em">⚡</span><span>3. 실행 결과</span></div><div class="bubble" style="display:block;margin-top:8px">' + J.md(result) + '</div>' +
         '<div class="row wrap mt12"><button class="btn primary sm" id="hr-copy">복사</button><button class="btn ghost sm" id="hr-save">.md 저장</button><button class="btn ghost sm" id="hr-again">다시 실행</button></div>';
@@ -364,7 +364,14 @@
       exec.querySelector('#hr-again').addEventListener('click', function () { run(recipe); });
 
       if (recipe.save !== false) {
-        J.addRecord('talk', { id: J.uid('hub'), refId: J.uid('hub'), title: '🧩 ' + J.clip(recipe.prompt, 40), summary: result, at: Date.now() });
+        var hubId = J.uid('hub');
+        J.addRecord('talk', { id: hubId, refId: hubId, title: '🧩 ' + J.clip(recipe.prompt, 40), summary: result, at: Date.now() });
+        /* 🧠 두뇌에도 자동 연결 (v1.4.0) */
+        try {
+          if (J.brain && J.brain.push) {
+            J.brain.push({ key: 'hub:' + hubId, type: 'recipe', title: '🧩 ' + J.clip(recipe.prompt, 40), body: '**할 일** ' + recipe.prompt + '\n\n**계획**\n' + plan + '\n\n**결과**\n' + result });
+          }
+        } catch (eHook) {}
       }
 
       if (recipe.webhook) {

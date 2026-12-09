@@ -1004,24 +1004,181 @@
     if (st && text) st.textContent = text;
   }
 
-  async function analyzeFile(file) {
+  /* ------------------------------------------------ 설치된 앱 브리지 (안드로이드 APK 전용) */
+  function bridge() {
+    return (root.AndroidBridge && typeof root.AndroidBridge.listInstalledApps === 'function') ? root.AndroidBridge : null;
+  }
+  I.hasBridge = function () { return !!bridge(); };
+
+  function b64ToBytes(b64) {
+    var bin = root.atob(String(b64 || ''));
+    var len = bin.length;
+    var out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function instRow(a) {
+    return '<button class="kb-row" data-inst="' + J.esc(a.pkg || '') + '">' +
+      '<span class="br-emoji sm" aria-hidden="true">📦</span>' +
+      '<span class="grow"><b>' + J.esc(a.name || a.pkg || '앱') + '</b>' +
+      '<span>' + J.esc(a.pkg || '') + (a.ver ? ' · v' + J.esc(a.ver) : '') + ' · ' + fmtBytes(a.size || 0) + '</span></span>' +
+      (a.split ? '<span class="kb-rec">분할</span>' : '') + '</button>';
+  }
+
+  /* 📱 내 폰 설치 앱 목록 */
+  function listInstalled() {
+    var br = bridge();
+    if (!br) {
+      J.sheet({
+        title: '📱 내 폰 설치 앱',
+        body: '<p class="small muted" style="line-height:1.7">폰에 설치된 앱(플레이 스토어에서 받은 앱 포함)의 APK를 바로 읽는 기능은 <b>JARVIS ONE 안드로이드 앱</b>에서만 됩니다. 브라우저는 다른 앱의 파일을 읽을 수 없습니다.</p>' +
+          '<div class="row wrap mt12" style="gap:8px">' +
+          '<a class="btn primary sm grow" href="' + J.APK_URL + '" target="_blank" rel="noopener">앱(APK) 받기 ↗</a>' +
+          '<button class="btn ghost sm grow" id="li-pick">APK 파일 고르기</button></div>' +
+          '<p class="xs muted mt12">지금도 폰에 있는 .apk 파일을 직접 골라 분석할 수 있습니다.</p>',
+        onMount: function (s) {
+          s.querySelector('#li-pick').addEventListener('click', function () {
+            J.closeSheet();
+            var f = $('insp-file'); if (f) f.click();
+          });
+        }
+      });
+      return;
+    }
+    var raw = '', list = [];
+    try { raw = br.listInstalledApps() || '[]'; } catch (e) { raw = '[]'; }
+    try { list = JSON.parse(raw) || []; } catch (e) { list = []; }
+    if (!list.length) {
+      J.sheet({
+        title: '📱 내 폰 설치 앱',
+        body: '<p class="small muted" style="line-height:1.7">설치된 앱 목록을 읽지 못했습니다. 폰 설정에서 이 앱의 “설치된 앱 확인”을 허용했는지 확인해 주세요.</p>' +
+          '<button class="btn ghost block mt12" id="li-pick2">APK 파일 고르기</button>',
+        onMount: function (s) {
+          s.querySelector('#li-pick2').addEventListener('click', function () { J.closeSheet(); var f = $('insp-file'); if (f) f.click(); });
+        }
+      });
+      return;
+    }
+    list.sort(function (a, b) { return (b.size || 0) - (a.size || 0); });
+    var byPkg = {};
+    list.forEach(function (a) { if (a && a.pkg) byPkg[a.pkg] = a; });
+    J.sheet({
+      title: '📱 내 폰 설치 앱 ' + list.length + '개',
+      body: '<p class="xs muted" style="margin-bottom:8px">고르면 저장 위치(publicSourceDir)에서 APK를 읽어 바로 분해합니다. 파일은 기기 밖으로 나가지 않습니다.</p>' +
+        '<div class="search" style="margin:0 0 8px"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
+        '<input type="search" id="li-q" placeholder="앱 이름 · 패키지 검색" enterkeyhint="search" aria-label="설치된 앱 검색"></div>' +
+        '<div class="kb-list" id="li-list">' + list.slice(0, 300).map(instRow).join('') + '</div>' +
+        (list.length > 300 ? '<p class="xs muted">300개까지만 표시합니다. 검색으로 찾아 주세요.</p>' : ''),
+      onMount: function (sheet) {
+        var q = sheet.querySelector('#li-q');
+        q.addEventListener('input', function () {
+          var v = this.value.trim().toLowerCase();
+          sheet.querySelectorAll('[data-inst]').forEach(function (b) {
+            b.hidden = !!v && b.innerText.toLowerCase().indexOf(v) === -1;
+          });
+        });
+        sheet.querySelectorAll('[data-inst]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var a = byPkg[b.dataset.inst];
+            if (!a) return;
+            J.closeSheet();
+            readInstalledApp(a);
+          });
+        });
+      }
+    });
+  }
+  I.listInstalled = listInstalled;
+
+  /* 선택한 설치 앱의 APK 읽기 → 분석 */
+  async function readInstalledApp(item) {
+    var br = bridge();
+    if (!br || I.busy || I.reading) return;
+    var info = {};
+    try { info = JSON.parse(br.getInstalledApkInfo(item.pkg) || '{}'); } catch (e) { info = {}; }
+    var size = Number(info.size || item.size || 0);
+    if (!size) { J.toast('APK 저장 위치를 읽지 못했습니다'); return; }
+    if (size > MAX_APK) { J.toast('파일이 너무 큽니다 (최대 ' + fmtBytes(MAX_APK) + ')'); return; }
+    var CHUNK = 2 * 1024 * 1024;
+    var all = new Uint8Array(size);
+    var got = 0;
+    I.reading = true;
+    setProgress(true, '📱 ' + (item.name || item.pkg) + ' APK를 여는 중…', 4);
+    try {
+      while (got < size) {
+        var want = Math.min(CHUNK, size - got);
+        var b64 = '';
+        try { b64 = br.readApkChunk(item.pkg, got, want) || ''; } catch (e) { b64 = ''; }
+        if (!b64) break;
+        var bytes = b64ToBytes(b64);
+        if (!bytes.length) break;
+        if (got + bytes.length > size) bytes = bytes.subarray(0, size - got);
+        all.set(bytes, got);
+        got += bytes.length;
+        setProgress(true, '📱 APK 읽는 중… ' + fmtBytes(got) + ' / ' + fmtBytes(size), Math.max(4, Math.round(got / size * 38)));
+        await J.sleep(0);
+      }
+      if (!got) {
+        setProgress(false);
+        J.sheet({
+          title: 'APK를 읽지 못했습니다',
+          body: '<p class="small muted" style="line-height:1.7">이 앱의 APK 파일에 접근할 수 없습니다(제조사 보호·앱 번들). 브라우저에서 .apk 파일을 직접 골라 분석해 보세요.</p>' +
+            '<button class="btn ghost block mt12" id="ri-pick">APK 파일 고르기</button>',
+          onMount: function (s) { s.querySelector('#ri-pick').addEventListener('click', function () { J.closeSheet(); var f = $('insp-file'); if (f) f.click(); }); }
+        });
+        return;
+      }
+      var buf = all.buffer.slice(0, got);
+      I.fromPhone = { pkg: item.pkg, name: item.name || item.pkg, splits: info.splits || [] };
+      await analyzeBuffer(buf, (item.name || item.pkg) + '.apk', item.pkg);
+      if ((info.splits || []).length) J.toast('App Bundle 앱 — base.apk로 분석하고 분할 리소스는 안내만 합니다');
+      else J.toast('📱 ' + (item.name || item.pkg) + ' 분석 완료');
+    } catch (e) {
+      setProgress(false);
+      J.toast('APK를 읽지 못했습니다: ' + J.aiFriendly(e));
+    } finally {
+      I.reading = false;
+    }
+  }
+  I.readInstalledApp = readInstalledApp;
+
+  /* ------------------------------------------------ APK 분석 (파일 · 설치 앱 공용) */
+  async function analyzeBuffer(buf, name, pkg) {
     if (I.busy) return;
-    if (!file) return;
-    if (file.size > MAX_APK) { J.toast('파일이 너무 큽니다 (최대 ' + fmtBytes(MAX_APK) + ')'); return; }
+    if (!buf) return;
+    if (buf.byteLength > MAX_APK) { J.toast('파일이 너무 큽니다 (최대 ' + fmtBytes(MAX_APK) + ')'); return; }
     I.busy = true;
     I.aiText = '';
-    setProgress(true, '① ZIP 구조를 읽는 중…', 12);
+    setProgress(true, '① ZIP 구조를 읽는 중…', 42);
     var t0 = Date.now();
     try {
-      var buf = await file.arrayBuffer();
-      setProgress(true, '② 매니페스트 · DEX · assets를 뜯는 중…', 45);
+      setProgress(true, '② 매니페스트 · DEX · assets를 뜯는 중…', 62);
       I._bytes = new Uint8Array(buf);
-      var result = await readApk(buf, file.name);
+      var result = await readApk(buf, name || 'app.apk');
       result.took = Date.now() - t0;
+      if (pkg) { result.installed = { pkg: pkg, source: 'phone' }; }
       I.result = result;
       I.tab = 'overview';
+      I.twinPlan = '';
       setProgress(false);
       renderResult();
+      /* 🧠 두뇌에 자동 연결 (v1.4.0) — 나중에 한 번에 동기화할 수 있게 쌓아 둡니다 */
+      try {
+        if (J.brain && J.brain.push) {
+          var mf = result.manifest || {};
+          var perm = (mf.permissions || []).map(function (p) { return p.name || p; }).slice(0, 12);
+          J.brain.push({
+            key: 'apk:' + (name || '') + ':' + (mf.package || '') + ':' + Math.round((result.file && result.file.size) || 0),
+            type: 'apk',
+            title: '🔍 ' + (name || 'APK') + ' 분석',
+            body: '**패키지** ' + (mf.package || '-') + ' ' + (mf.versionName || '') + '\n' +
+              '**파일** ' + (name || '-') + ' · ' + fmtBytes((result.file && result.file.size) || 0) + ' · 파일 ' + ((result.zip && result.zip.fileCount) || 0) + '개\n' +
+              '**권한** ' + (perm.length ? perm.join(', ') : '없음') + '\n' +
+              '**SDK** min ' + (mf.minSdk || '-') + ' / target ' + (mf.targetSdk || '-')
+          });
+        }
+      } catch (eHook) {}
       J.toast('분석 완료 · ' + result.manifest.package);
     } catch (e) {
       setProgress(false);
@@ -1036,6 +1193,17 @@
     } finally {
       I.busy = false;
     }
+  }
+  I.analyzeBuffer = analyzeBuffer;
+
+  async function analyzeFile(file) {
+    if (I.busy) return;
+    if (!file) return;
+    if (file.size > MAX_APK) { J.toast('파일이 너무 큽니다 (최대 ' + fmtBytes(MAX_APK) + ')'); return; }
+    I.fromPhone = null;
+    var buf;
+    try { buf = await file.arrayBuffer(); } catch (e) { J.toast('파일을 읽지 못했습니다'); return; }
+    await analyzeBuffer(buf, file.name);
   }
   I.analyzeFile = analyzeFile;
 
@@ -1250,6 +1418,7 @@
       '<button class="btn primary sm grow" id="insp-ai-go">🤖 AI 분석</button>' +
       '<button class="btn soft sm" id="insp-ai-build">🛠️ 이 구조로 앱 만들기</button>' +
       '<button class="btn ghost sm" id="insp-ai-talk">💬 오마주 토론</button>' +
+      '<button class="btn soft sm" id="insp-ai-twin">🧬 이란성 쌍둥이 앱</button>' +
       '</div>' +
       '<div class="insp-ai-out" id="insp-ai-out">' + (I.aiText ? J.md(I.aiText) : '') + '</div>' +
       '</div>';
@@ -1301,6 +1470,8 @@
     if (aiBuild) aiBuild.addEventListener('click', homageBuild);
     var aiTalk = host.querySelector('#insp-ai-talk');
     if (aiTalk) aiTalk.addEventListener('click', homageTalk);
+    var aiTwin = host.querySelector('#insp-ai-twin');
+    if (aiTwin) aiTwin.addEventListener('click', twinApp);
     var fwAi = host.querySelector('#insp-fw-ai');
     if (fwAi) fwAi.addEventListener('click', function () { setTab('overview'); aiSummary(); });
     var man = host.querySelector('#insp-manifest');
@@ -1465,7 +1636,7 @@
       var text = await J.ai.ask({
         kind: 'jarvis',
         messages: [{ role: 'system', content: sys }, { role: 'user', content: summary }],
-        target: J.defaultTarget('fast'),
+        target: (J.parts ? J.parts.target('inspector') : J.defaultTarget('fast')),
         signal: ctrl.signal,
         maxTokens: 900,
         onDelta: function (d) {
@@ -1493,6 +1664,71 @@
       '\nassets 코드: ' + r.assets.texts.slice(0, 5).map(function (a) { return a.name.replace('assets/', ''); }).join(', ') +
       '\n\n[내 요청] 같은 목적을 더 단순하게 하는 앱을 만들어줘. 원본의 화면 흐름은 참고하되 코드를 복사하지 말고, 내가 쓸 수 있는 단일 HTML 앱으로.';
   }
+
+  /* 🧬 이란성 쌍둥이: 원본을 재해석해 코드·디자인은 새로 만드는 기획 */
+  async function twinApp() {
+    var r = I.result;
+    if (!r) { J.toast('먼저 APK를 분석해 주세요'); return; }
+    if (!J.twin) { J.toast('쌍둥이 기획 도구를 불러오지 못했습니다'); return; }
+    var info = J.twin.info(r);
+    var plan = J.twin.brief(r);
+    var demo = (J.demoActive && J.demoActive()) || !J.hasAnyKey();
+    var out = $('insp-ai-out');
+    if (!demo) {
+      if (out) out.innerHTML = '<p class="small muted">🧬 원본을 다시 해석해 이란성 쌍둥이 기획을 쓰는 중…</p>';
+      try {
+        var text = await J.ai.ask({
+          kind: 'jarvis',
+          messages: [{ role: 'system', content: J.twin.prompt(r) }, { role: 'user', content: '위 분석 결과로 기획을 써줘.' }],
+          target: (J.parts ? J.parts.target('inspector') : J.defaultTarget('strong')),
+          maxTokens: 1300
+        });
+        if (text && String(text).trim().length > 80) plan = String(text);
+      } catch (e) {
+        plan = J.twin.brief(r) + '\n\n_AI에 연결하지 못해 기기 안 규칙으로 만들었습니다: ' + J.aiFriendly(e) + '_';
+      }
+    }
+    I.twinPlan = plan;
+    if (out) out.innerHTML = J.md(I.aiText || localSummary(r));
+    var saved = null;
+    try {
+      if (J.brain && J.brain.saveNote) {
+        saved = J.brain.saveNote({
+          title: '🧬 ' + info.appName + ' 이란성 쌍둥이 기획',
+          body: plan + '\n\n**분석 출처** ' + (info.pkg || '') + (I.fromPhone ? ' (폰 설치 앱)' : ''),
+          type: 'apk', tags: ['이란성쌍둥이', 'APK분석']
+        });
+      }
+    } catch (eSave) {}
+    J.sheet({
+      title: '🧬 이란성 쌍둥이 기획',
+      body: '<p class="xs muted" style="margin-bottom:8px">기능은 닮게, 코드·디자인·권한은 새로. 원본 코드·상표는 복사하지 않습니다.</p>' +
+        '<div class="br-answer-body">' + J.md(plan) + '</div>' +
+        (saved ? '<p class="xs" style="color:var(--brand);margin-top:10px">🧠 두뇌에 저장했습니다 — 다른 파트에서 이어 쓸 수 있습니다.</p>' : '') +
+        '<div class="row wrap mt12" style="gap:8px">' +
+        '<button class="btn primary sm grow" id="tw-talk">🛠️ AI TALK에서 앱 만들기</button>' +
+        '<button class="btn soft sm" id="tw-dt">🚀 드림팀 기획서</button>' +
+        '<button class="btn ghost sm" id="tw-copy">복사</button></div>',
+      onMount: function (sheet) {
+        sheet.querySelector('#tw-talk').addEventListener('click', function () {
+          if (J.modules && !J.modules.isOn('talk')) { J.toast('AI TALK 모듈이 꺼져 있습니다'); return; }
+          J.closeSheet();
+          J.app.go('talk');
+          J.talk.start(J.twin.buildTopic(r, plan), { build: true });
+        });
+        sheet.querySelector('#tw-dt').addEventListener('click', function () {
+          if (J.modules && !J.modules.isOn('dreamteam')) { J.toast('드림팀 모듈이 꺼져 있습니다'); return; }
+          J.closeSheet();
+          J.app.go('dreamteam');
+          var ta = $('dt-topic');
+          if (ta) ta.value = J.twin.dreamTopic(r, plan);
+          J.dreamteam.start(J.twin.dreamTopic(r, plan), {});
+        });
+        sheet.querySelector('#tw-copy').addEventListener('click', function () { J.copy(plan); });
+      }
+    });
+  }
+  I.twinApp = twinApp;
 
   function homageTalk() {
     var r = I.result;
@@ -1581,6 +1817,8 @@
         if (f) analyzeFile(f);
       });
     }
+    var inst = $('insp-installed');
+    if (inst) inst.addEventListener('click', function (e) { e.stopPropagation(); listInstalled(); });
     var sample = $('insp-sample');
     if (sample) sample.addEventListener('click', async function (e) {
       e.stopPropagation();
@@ -1618,7 +1856,7 @@
     fmtBytes: fmtBytes,
     permInfo: permInfo
   };
-  I.analyzeBuffer = readApk;
+  I.readApk = readApk;
   I.setBytes = function (b) { I._bytes = b; };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = I;

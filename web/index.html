@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
-<title>JARVIS ONE — 자비스 · 드림팀 · AI TALK</title>
-<meta name="description" content="한 줄만 쓰면 알아서 처리합니다. 자비스 즉답, 4단계 드림팀, 멀티 AI 단톡방, 앱 제작까지 하나의 앱에서.">
+<title>JARVIS ONE — 자비스 · 드림팀 · AI TALK · 두뇌</title>
+<meta name="description" content="한 줄만 쓰면 알아서 처리합니다. 자비스 즉답, 4단계 드림팀, 멀티 AI 단톡방, 앱 제작, 옵시디언식 지식 그래프 두뇌까지 하나의 앱에서.">
 <meta name="theme-color" content="#F7F7F5">
 <meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,7 +15,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.3.0">
+<link rel="stylesheet" href="css/app.css?v=1.4.0">
 </head>
 <body>
 
@@ -104,6 +104,18 @@
 
       <div class="chat" id="st-chat"></div>
       <div class="wrap" id="st-empty">
+        <div class="sec" id="st-quicknav">
+          <div class="sec-head"><h3>바로 가기</h3><span>한 번에 열기</span></div>
+          <div class="chips" style="padding-top:0">
+            <button class="chip" data-goto="brain"><span class="em">🧠</span>내 두뇌</button>
+            <button class="chip" data-goto="library"><span class="em">🗂️</span>기록</button>
+            <button class="chip" data-goto="inspector"><span class="em">🔍</span>앱 분해</button>
+            <button class="chip" data-goto="settings"><span class="em">⚙️</span>설정</button>
+          </div>
+          <div class="row" style="padding:10px 0 0">
+            <button class="btn ghost sm grow" id="st-parts">🧩 6개 파트 역할·AI 한눈에 보기</button>
+          </div>
+        </div>
         <div class="sec">
           <div class="sec-head"><h3>바로 해보기</h3><span>눌러서 시작</span></div>
         </div>
@@ -248,6 +260,12 @@
         <div class="sec-head" style="margin-top:16px"><h3>한 번 누르면 되는 자동화</h3><span>모바일</span></div>
         <div id="hub-recipes" class="wrap"></div>
 
+        <div class="card wrap" style="margin-top:14px;padding:14px">
+          <div class="card-title">🧩 파트별 AI 배치</div>
+          <div class="card-sub">스튜디오·두뇌·드림팀·AI TALK·자동화·앱 분해가 각자 어떤 AI로 무엇을 하는지 한눈에 보고, 결과를 두뇌로 이어 붙입니다.</div>
+          <button class="btn soft sm mt12" id="hub-parts">6개 파트 비교 보기</button>
+        </div>
+
         <div class="sec-head" style="margin-top:20px"><h3>검증된 안드로이드 도구</h3><span>GitHub 실시간 확인</span></div>
         <div class="wrap" id="hub-tools-mobile"><div class="tools-status">🔎 GitHub에서 확인하는 중…</div></div>
 
@@ -345,9 +363,11 @@
           <div class="card-title">APK 파일 선택</div>
           <div class="card-sub">탭해서 고르거나 끌어다 놓으세요 · .apk 최대 160MB · 분석은 기기 안에서만</div>
           <div class="row wrap mt12">
-            <button class="btn primary sm" id="insp-pick">파일 고르기</button>
-            <button class="btn ghost sm" id="insp-sample">내 앱(JARVIS ONE)으로 해보기</button>
+            <button class="btn primary sm" id="insp-installed">📱 내 폰 설치 앱</button>
+            <button class="btn soft sm" id="insp-pick">파일 고르기</button>
+            <button class="btn ghost sm" id="insp-sample">내 앱으로 해보기</button>
           </div>
+          <p class="xs muted" style="margin-top:8px;line-height:1.5">📱 내 폰 설치 앱은 JARVIS ONE 앱(APK)에서 플레이 스토어 앱까지 바로 읽습니다. 브라우저에서는 파일 고르기를 쓰세요.</p>
           <input type="file" id="insp-file" accept=".apk,application/vnd.android.package-archive,.zip" hidden>
         </div>
 
@@ -362,6 +382,93 @@
           <div class="card-title">🔒 이렇게 동작합니다</div>
           <div class="card-sub">파일을 서버로 보내지 않고, 폰 안에서 ZIP을 풀고 AndroidManifest(바이너리 XML)와 DEX 문자열을 직접 읽습니다. AI 요약을 누를 때만 추출한 요약문(파일 내용 아님)이 AI로 갑니다.</div>
         </div>
+      </div>
+    </section>
+
+    <!-- ============================ 3.9 두뇌 (지식 그래프 · 세컨드 브레인) -->
+    <section class="screen" id="screen-brain" data-module="brain" hidden>
+      <div class="screen-head">
+        <p class="kicker">SECOND BRAIN · KNOWLEDGE GRAPH</p>
+        <h2>🧠 두뇌</h2>
+        <p>내 앱의 기록·결과·노트를 옵시디언처럼 연결해 둡니다. 전부 이 기기 안에서만 동작합니다.</p>
+      </div>
+
+      <div class="chips" id="br-tabs">
+        <button class="chip sm on" data-brtab="graph">🕸️ 지식 그래프</button>
+        <button class="chip sm" data-brtab="notes">📝 노트</button>
+        <button class="chip sm" data-brtab="ask">🧠 묻기</button>
+        <button class="chip sm" data-brtab="sync">🔄 가져오기</button>
+      </div>
+
+      <div id="br-graph-view">
+        <div class="wrap">
+          <div class="br-stats" id="br-stats"></div>
+          <div class="search br-search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" id="br-q" placeholder="노드 검색: 제목 · 태그 · 내용" enterkeyhint="search" aria-label="지식 그래프 검색">
+          </div>
+          <div class="br-canvas-wrap" id="br-canvas-wrap">
+            <canvas id="br-canvas" aria-label="지식 그래프 (끌어서 이동 · 두 손가락 확대 · 노드 탭)"></canvas>
+            <div class="br-empty" id="br-empty" hidden>
+              <div class="big">🧠</div>
+              <b>아직 노트가 없습니다</b>
+              <p>내 앱의 기록·결과를 한 번에 가져오면 뇌처럼 연결됩니다.</p>
+              <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap">
+                <button class="btn primary sm" id="br-empty-sync">🔄 앱 자료 가져오기</button>
+                <button class="btn ghost sm" id="br-empty-new">＋ 새 노트</button>
+              </div>
+            </div>
+            <div class="br-canvas-tools">
+              <button class="br-tool" id="br-zoom-in" aria-label="확대하기" title="확대">＋</button>
+              <button class="br-tool" id="br-zoom-out" aria-label="축소하기" title="축소">－</button>
+              <button class="br-tool" id="br-relayout" aria-label="다시 배치" title="다시 배치">↻</button>
+            </div>
+            <div class="br-hint">끌어서 옮기기 · 두 손가락 확대 · 노드를 누르면 연결된 자료가 보입니다</div>
+          </div>
+          <div class="chips br-legend" id="br-legend"></div>
+          <p class="br-legend-note">색 = 파트 · 회색 점 = 태그 · ◌ = 아직 없는 노트 · 선 = [[링크]]·태그 연결</p>
+          <div id="br-node-preview"></div>
+        </div>
+      </div>
+
+      <div id="br-notes-view" hidden>
+        <div class="wrap">
+          <div class="row mt8" style="gap:8px">
+            <button class="btn primary grow" id="br-new">＋ 새 노트</button>
+            <button class="btn ghost" id="br-sync-quick">🔄 앱 자료 가져오기</button>
+          </div>
+          <div class="search mt12">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" id="br-nq" placeholder="노트 검색: 제목 · 내용 · 태그" enterkeyhint="search" aria-label="노트 검색">
+          </div>
+          <div class="chips" id="br-typefilter"></div>
+          <div class="br-list" id="br-list"></div>
+        </div>
+      </div>
+
+      <div id="br-ask-view" hidden>
+        <div class="wrap">
+          <div class="card br-askcard">
+            <div class="card-title">🧠 내 두뇌에 묻기</div>
+            <div class="card-sub">내 볼트에서 근거 노트를 찾아 답합니다. 근거 노트를 함께 보여 드립니다.</div>
+            <label class="sr-only" for="br-ask-in">질문</label>
+            <textarea id="br-ask-in" rows="3" placeholder="예: 내 보험은 뭘 보장하고 있지?" style="width:100%;margin-top:10px;border-radius:14px;border:1px solid var(--line-2);background:var(--surface-2);padding:12px;font-size:var(--fs);line-height:1.6;outline:0"></textarea>
+            <div class="row mt12" style="gap:8px">
+              <button class="btn primary grow" id="br-ask-go">🔎 답 찾기</button>
+              <button class="btn ghost" id="br-ask-clear">지우기</button>
+            </div>
+            <div class="chips" id="br-ask-ex" style="padding:12px 0 0"></div>
+          </div>
+          <div id="br-ask-out"></div>
+        </div>
+      </div>
+
+      <div id="br-sync-view" hidden>
+        <div class="wrap" id="br-sync-body"></div>
+      </div>
+
+      <div id="br-note-view" hidden>
+        <div class="wrap" id="br-note-body"></div>
       </div>
     </section>
 
@@ -404,33 +511,29 @@
 
   <nav class="tabbar" id="tabbar" aria-label="주요 화면">
     <div class="inner">
+      <button class="tabbtn" data-tab="talk" data-module="talk">
+        <svg viewBox="0 0 24 24"><path d="M20 12.6c0 3.4-3.6 6.2-8 6.2-1 0-2-.15-2.9-.42L4.6 20l1.1-3.3C4.3 15.5 3.4 14.1 3.4 12.6c0-3.4 3.6-6.2 8.3-6.2s8.3 2.8 8.3 6.2Z"/><circle cx="9" cy="12.4" r=".9" fill="currentColor" stroke="none"/><circle cx="12.3" cy="12.4" r=".9" fill="currentColor" stroke="none"/><circle cx="15.6" cy="12.4" r=".9" fill="currentColor" stroke="none"/></svg>
+        <span>AI TALK</span>
+      </button>
       <button class="tabbtn on" data-tab="studio" data-module="studio" aria-current="page">
         <svg viewBox="0 0 24 24"><path d="M12 3.2l1.9 5.4 5.4 1.9-5.4 1.9L12 17.8l-1.9-5.4L4.7 10.5l5.4-1.9Z"/><path d="M18.6 16.4l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7Z"/></svg>
         <span>스튜디오</span>
+      </button>
+      <button class="tabbtn" data-tab="brain" data-module="brain">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="5.8" r="2.6"/><circle cx="5.8" cy="17.4" r="2.6"/><circle cx="18.2" cy="17.4" r="2.6"/><path d="M10.4 8.1 7.3 14.9M13.6 8.1l3.1 6.8M8.4 17.4h7.2"/></svg>
+        <span>두뇌</span>
       </button>
       <button class="tabbtn" data-tab="dreamteam" data-module="dreamteam">
         <svg viewBox="0 0 24 24"><path d="M5 19c0-4 3-6 7-6s7 2 7 6"/><circle cx="12" cy="7" r="3.2"/><path d="M4 6.5 2.4 5M20 6.5 21.6 5"/></svg>
         <span>드림팀</span>
       </button>
-      <button class="tabbtn" data-tab="talk" data-module="talk">
-        <svg viewBox="0 0 24 24"><path d="M20 12.6c0 3.4-3.6 6.2-8 6.2-1 0-2-.15-2.9-.42L4.6 20l1.1-3.3C4.3 15.5 3.4 14.1 3.4 12.6c0-3.4 3.6-6.2 8.3-6.2s8.3 2.8 8.3 6.2Z"/><circle cx="9" cy="12.4" r=".9" fill="currentColor" stroke="none"/><circle cx="12.3" cy="12.4" r=".9" fill="currentColor" stroke="none"/><circle cx="15.6" cy="12.4" r=".9" fill="currentColor" stroke="none"/></svg>
-        <span>AI TALK</span>
-      </button>
       <button class="tabbtn" data-tab="hub" data-module="hub">
         <svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M9 7V5.2A1.2 1.2 0 0 1 10.2 4h3.6A1.2 1.2 0 0 1 15 5.2V7"/><circle cx="9" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.1" fill="currentColor" stroke="none"/><path d="M2 12h2M20 12h2M9 17h6"/></svg>
         <span>자동화</span>
       </button>
-      <button class="tabbtn" data-tab="inspector" data-module="inspector">
-        <svg viewBox="0 0 24 24"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5Z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg>
-        <span>앱 분해</span>
-      </button>
-      <button class="tabbtn" data-tab="library" data-module="library">
-        <svg viewBox="0 0 24 24"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H19v14H6.5A2.5 2.5 0 0 1 4 16.5Z"/><path d="M8 5v14"/></svg>
-        <span>기록</span>
-      </button>
-      <button class="tabbtn" data-tab="settings" data-module="settings">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg>
-        <span>설정</span>
+      <button class="tabbtn" id="tab-more" data-nav="more" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none"/></svg>
+        <span>더보기</span>
       </button>
     </div>
   </nav>
@@ -440,19 +543,22 @@
 <div id="sheet-host"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/core.js?v=1.3.0"></script>
-<script src="js/engine.js?v=1.3.0"></script>
-<script src="js/data-dt.js?v=1.3.0"></script>
-<script src="js/data.js?v=1.3.0"></script>
-<script src="js/intent.js?v=1.3.0"></script>
-<script src="js/modules.js?v=1.3.0"></script>
-<script src="js/studio.js?v=1.3.0"></script>
-<script src="js/dreamteam.js?v=1.3.0"></script>
-<script src="js/talk.js?v=1.3.0"></script>
-<script src="js/library.js?v=1.3.0"></script>
-<script src="js/settings.js?v=1.3.0"></script>
-<script src="js/hub.js?v=1.3.0"></script>
-<script src="js/inspector.js?v=1.3.0"></script>
-<script src="js/boot.js?v=1.3.0"></script>
+<script src="js/core.js?v=1.4.0"></script>
+<script src="js/engine.js?v=1.4.0"></script>
+<script src="js/data-dt.js?v=1.4.0"></script>
+<script src="js/data.js?v=1.4.0"></script>
+<script src="js/intent.js?v=1.4.0"></script>
+<script src="js/modules.js?v=1.4.0"></script>
+<script src="js/studio.js?v=1.4.0"></script>
+<script src="js/dreamteam.js?v=1.4.0"></script>
+<script src="js/talk.js?v=1.4.0"></script>
+<script src="js/library.js?v=1.4.0"></script>
+<script src="js/settings.js?v=1.4.0"></script>
+<script src="js/hub.js?v=1.4.0"></script>
+<script src="js/inspector.js?v=1.4.0"></script>
+<script src="js/brain.js?v=1.4.0"></script>
+<script src="js/parts.js?v=1.4.0"></script>
+<script src="js/twin.js?v=1.4.0"></script>
+<script src="js/boot.js?v=1.4.0"></script>
 </body>
 </html>
