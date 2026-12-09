@@ -14,8 +14,8 @@
   const LS_REMINDERS = 'ai_talk_reminders_v1';
   const MAX_HISTORY = 15;
   const BATCH = 3;
-  const APP_VERSION = '1.3.1';
-  const APP_VERSION_CODE = 13;
+  const APP_VERSION = '1.3.2';
+  const APP_VERSION_CODE = 14;
   /* v1.2.9 — 🔍 역설계 도구(안드로이드 패키지 이름) */
   const TOOL_APPS = {
     appmanager: { pkg: 'io.github.muntashirakon.AppManager', label: 'AppManager' },
@@ -407,6 +407,8 @@
       chatStyle: 'bubble',
       autoTool: true,
       fontScale: 'normal',
+      /* v1.3.2 — 🧹 이모티콘 빼기 */
+      stripEmoji: false,
       connection: { preset: 'magpie', baseUrl: 'http://127.0.0.1:3425/v1', apiKey: 'magpie', model: '' },
       ais: defaultAIs(),
       custom: [],
@@ -497,6 +499,7 @@
     s.chatStyle = raw.chatStyle === 'card' ? 'card' : 'bubble';
     s.autoTool = raw.autoTool !== false;
     s.fontScale = raw.fontScale === 'large' ? 'large' : 'normal';
+    s.stripEmoji = raw.stripEmoji === true;
 
     const saved = {};
     (Array.isArray(raw.ais) ? raw.ais : []).forEach(function (a) {
@@ -1044,9 +1047,41 @@
   const TAB_ORDER = ['debate', 'ais', 'conn', 'tools', 'history'];
   const TAB_LABEL = { debate: '대화방', ais: '참여 AI', conn: '연결', tools: '도구', history: '대화목록' };
 
+  /* v1.3.2 — 시트·모달·오버레이를 한 번에 닫습니다(탭 이동을 막지 않게). */
+  function closeAllOverlays() {
+    if (!hasDom()) return;
+    try {
+      if (typeof openSheetId !== 'undefined' && openSheetId) closeSheet(openSheetId);
+    } catch (e) { /* ignore */ }
+    ['#sheet-detail', '#sheet-appmake', '#sheet-memory'].forEach(function (sel) {
+      const el = $(sel);
+      if (el && el.classList.contains('on')) { try { closeSheet(sel); } catch (e) { } }
+    });
+    ['#modal-ai', '#modal-code', '#modal-room', '#modal-opinion', '#modal-preview'].forEach(function (sel) {
+      const el = $(sel);
+      if (el && !el.hidden) { el.hidden = true; el.setAttribute('aria-hidden', 'true'); }
+    });
+    const ov = $('#overlay');
+    if (ov) { ov.classList.remove('on'); ov.hidden = true; }
+    if (document.body) document.body.style.overflow = '';
+  }
+
   function switchTab(name, opts) {
     opts = opts || {};
     const tab = TAB_ORDER.indexOf(name) !== -1 ? name : 'debate';
+    /* v1.3.2 — 대화방·상세·시트·모달 어디에 있든 탭을 누르면 그 화면을 닫고
+       설정 화면의 해당 탭으로 100% 이동합니다(탭이 먹통이 되지 않게). */
+    if (hasDom()) {
+      closeAllOverlays();
+      const debateView = $('#view-debate');
+      if (debateView && !debateView.hidden) {
+        try { backToSetup(); } catch (e) { debateView.hidden = true; }
+      }
+      const setupView = $('#view-setup');
+      if (setupView) setupView.hidden = false;
+      const sb = $('#startbar');
+      if (sb) sb.hidden = false;
+    }
     S.tab = tab;
     saveSettings();
     $$('#tabbar .tabbtn').forEach(function (b) {
@@ -3076,9 +3111,11 @@
   }
 
   async function runDebate() {
-    D.abort = new AbortController();
-    D.status = 'running';
-    D.stopped = false;
+    if (!D) return;
+    const room = D;
+    room.abort = new AbortController();
+    room.status = 'running';
+    room.stopped = false;
     renderActions();
     /* v1.3.0 — 📡 진행 현황 팝업 */
     LIVE.reconnects = 0; LIVE.reconnecting = ''; LIVE.events = [];
@@ -3086,16 +3123,18 @@
     liveEvent('▶ 대화를 시작했습니다', 'info');
     try {
       await runProposals();
-      if (D.stopped) return;
+      if (!D || D !== room || room.stopped) return;
       await runCritiques();
-      if (D.stopped) return;
+      if (!D || D !== room || room.stopped) return;
       await runSynthesis();
     } catch (e) {
-      if (!D.stopped) {
+      /* v1.3.2 — 대화방을 떠나 D가 비었으면 조용히 멈춥니다(널 참조 방지) */
+      if (!D || D !== room) return;
+      if (!room.stopped) {
         console.error(e);
         updateRunStatus('오류가 발생했습니다', '');
         toast('진행 중 오류가 발생했습니다: ' + (e.message || e));
-        D.status = 'stopped';
+        room.status = 'stopped';
         renderActions();
       }
     }
@@ -3164,8 +3203,9 @@
         '<span class="fallback-badge"' + (p.fallbackModel ? ' title="' + esc(p.model || '') + ' → ' + esc(p.fallbackModel) + '"' : ' hidden') + '>' + (p.fallbackModel ? '우회: ' + esc(p.fallbackModel) : '') + '</span>' +
         '<button type="button" class="fold-btn" aria-label="접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5"/></svg></button>' +
       '</header>' +
-      '<div class="prop-title"' + (p.title ? '' : ' hidden') + '>' + esc(p.title || '') + '</div>' +
-      '<div class="speech-body">' + esc(p.text || '') + '</div>' +
+      '<div class="prop-title"' + (p.title ? '' : ' hidden') + '>' + esc(dispText(p.title || '')) + '</div>' +
+      '<div class="speech-body">' + esc(dispText(p.text || '')) + '</div>' +
+      '<div class="tr-host">' + trSlotHTML('prop', p.label, p, opts) + '</div>' +
       '<div class="agent-slot"></div>' +
       '<div class="prop-brief">' + esc(excerpt(p.text || '', 90)) + '</div>' +
       '<div class="prop-status"></div>' +
@@ -3204,10 +3244,10 @@
     const workers = [];
     for (let w = 0; w < Math.min(BATCH, D.proposals.length); w++) {
       workers.push((async function () {
-        while (cursor < D.proposals.length && !D.stopped) {
+        while (D && cursor < D.proposals.length && !D.stopped) {
           const i = cursor++;
           await generateProposal(i);
-          if (D.stopped) break;
+          if (!D || D.stopped) break;
         }
       })());
     }
@@ -3215,6 +3255,7 @@
   }
 
   async function generateProposal(i) {
+    if (!D) return;
     const p = D.proposals[i];
     const el = document.getElementById('prop-' + i);
     if (!el || D.stopped) return;
@@ -3248,13 +3289,13 @@
       }
       finalizeProposal(i, el, full);
     } catch (e) {
-      if (isAbort(e) || D.stopped) {
-        markStopped(el, p.text || body.textContent || '');
+      if (isAbort(e) || !D || D.stopped) {
+        if (el) markStopped(el, p.text || body.textContent || '');
         return;
       }
       p.error = e.message || String(e);
       /* v1.2.9 — ⚡ 원스톱: 429·연결 끊김은 한 번 더 자동으로 시도하고 계속 달립니다. */
-      if (!D.stopped && isDropError(e) && (p.autoTries = (p.autoTries || 0) + 1) <= RECONNECT_TRIES) {
+      if (D && !D.stopped && isDropError(e) && (p.autoTries = (p.autoTries || 0) + 1) <= RECONNECT_TRIES) {
         setCardStatus(el, '연결이 끊겨 자동으로 다시 연결합니다…');
         liveReconnect('제안 · ' + (p.name || 'AI') + ' 재연결 중');
         setTimeout(function () { if (D && !D.stopped) retryProposal(i); }, RECONNECT_DELAY_MS);
@@ -3281,8 +3322,10 @@
     const titleEl = el.querySelector('.prop-title');
     titleEl.textContent = p.title;
     titleEl.hidden = false;
-    el.querySelector('.speech-body').textContent = p.text;
-    el.querySelector('.prop-brief').textContent = excerpt(p.text, 90);
+    el.querySelector('.speech-body').textContent = dispText(p.text);
+    el.querySelector('.prop-brief').textContent = excerpt(dispText(p.text), 90);
+    const trHost = el.querySelector('.tr-host');
+    if (trHost) trHost.innerHTML = trSlotHTML('prop', p.label, p);
 
     /* v1.2.9+ — 산하 에이전트 보고 자료 · 회의 중 자체 신설 */
     p.agents = mergeAgents(p.agents || [], parseNewAgents(full));
@@ -3344,7 +3387,8 @@
         '<button type="button" class="fold-btn" aria-label="접기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5"/></svg></button>' +
       '</header>' +
       '<div class="reply-quote" hidden></div>' +
-      '<div class="speech-body">' + esc(c.text || '') + '</div>' +
+      '<div class="speech-body">' + esc(dispText(c.text || '')) + '</div>' +
+      '<div class="tr-host">' + trSlotHTML('crit', c.round + '|' + c.aiId, c, opts) + '</div>' +
       '<div class="agent-slot"></div>' +
       '<div class="crit-blocks" hidden></div>' +
       '<div class="crit-summary" hidden></div>' +
@@ -3359,6 +3403,7 @@
   }
 
   async function runCritiques() {
+    if (!D) return;
     D.stage = 2;
     $('#stage-2').hidden = false;
     if (D.ais.length > 6) {
@@ -3378,10 +3423,10 @@
       const workers = [];
       for (let w = 0; w < Math.min(BATCH, D.ais.length); w++) {
         workers.push((async function () {
-          while (cursor < D.ais.length && !D.stopped) {
+          while (D && cursor < D.ais.length && !D.stopped) {
             const i = cursor++;
             await generateCritique(r, i);
-            if (D.stopped) break;
+            if (!D || D.stopped) break;
           }
         })());
       }
@@ -3425,7 +3470,7 @@
   async function generateCritique(r, i) {
     const c = findCritique(r, i);
     const el = findCritiqueEl(r, i);
-    if (!c || !el || D.stopped) return;
+    if (!c || !el || !D || D.stopped) return;
 
     const ok = D.proposals.filter(function (p) { return p.text; });
     if (ok.length < 2) {
@@ -3465,13 +3510,13 @@
       }
       finalizeCritique(c, el, full);
     } catch (e) {
-      if (isAbort(e) || D.stopped) {
-        markStopped(el, body.textContent || '');
+      if (isAbort(e) || !D || D.stopped) {
+        if (el) markStopped(el, body.textContent || '');
         return;
       }
       c.error = e.message || String(e);
       /* v1.2.9 — ⚡ 원스톱: 비평도 한 번 더 자동으로 시도합니다. */
-      if (D.oneStop && !D.stopped && (c.autoTries = (c.autoTries || 0) + 1) <= 1) {
+      if (D && D.oneStop && !D.stopped && (c.autoTries = (c.autoTries || 0) + 1) <= 1) {
         setCardStatus(el, '연결이 끊겨 자동으로 다시 시도합니다…');
         setTimeout(function () { if (D && !D.stopped) retryCritique(r, i); }, 1500);
         return;
@@ -3502,13 +3547,15 @@
       body.hidden = true;
       blocksBox.hidden = false;
       blocksBox.innerHTML = blocks.map(function (b) {
-        return '<div class="crit-block"><b>' + esc(b.label) + '</b><span>' + esc(b.text) + '</span></div>';
+        return '<div class="crit-block"><b>' + esc(b.label) + '</b><span>' + esc(dispText(b.text)) + '</span></div>';
       }).join('');
     } else {
       body.hidden = false;
-      body.textContent = text;
+      body.textContent = dispText(text);
       blocksBox.hidden = true;
     }
+    const trHost2 = el.querySelector('.tr-host');
+    if (trHost2) trHost2.innerHTML = trSlotHTML('crit', c.round + '|' + c.aiId, c);
 
     const badge = el.querySelector('.rec-badge');
     if (c.rec) {
@@ -3601,6 +3648,7 @@
 
   /* ---------------------------------------------------- 3단계 */
   async function runSynthesis() {
+    if (!D) return;
     const ok = D.proposals.filter(function (p) { return p.text; });
     if (ok.length < 2) {
       toast('제안이 2개 이상 있어야 최종 결과를 만들 수 있습니다');
@@ -3648,7 +3696,8 @@
       }
       finalizeResult(full);
     } catch (e) {
-      if (isAbort(e) || D.stopped) {
+      if (isAbort(e) || !D || D.stopped) {
+        if (!D) return;
         slot.innerHTML = '<div class="synth-live stopped"><div class="synth-live-head">중지되었습니다</div><p class="hint">‘결론 도출’을 누르면 다시 정리합니다.</p></div>';
         D.status = 'stopped';
         refreshRunStatus();
@@ -3670,7 +3719,8 @@
         finalizeResult(t);
         return;
       } catch (e2) {
-        if (isAbort(e2) || D.stopped) {
+        if (isAbort(e2) || !D || D.stopped) {
+          if (!D) return;
           slot.innerHTML = '<div class="synth-live stopped"><div class="synth-live-head">중지되었습니다</div><p class="hint">‘결론 도출’을 누르면 다시 정리합니다.</p></div>';
           D.status = 'stopped';
           refreshRunStatus();
@@ -3827,6 +3877,7 @@
   }
 
   function buildResultCard(raw, votes, meta) {
+    raw = dispText(raw);
     const secs = splitSections(raw);
     const list = secs.length ? secs : [{ title: '', body: raw }];
     const winner = extractWinner(raw);
@@ -4388,7 +4439,8 @@
             '</span>'
           : '') +
       '</div>' +
-      '<p>' + esc(n.text) + '</p>' +
+      '<p>' + esc(dispText(n.text)) + '</p>' +
+      trSlotHTML('note', n.id, n, { static: !editable }) +
       attachmentsHTML(n.attachments) +
       ((n.attachments && n.attachments.length) ? '<span class="att-badge">📎 AI에게 전달됨</span>' : '') +
       (u && u.left > 0 ? '<div class="note-foot"><span class="unread" data-unread="' + esc(n.unreadId) + '">' + u.left + '</span></div>' : '') +
@@ -6449,6 +6501,7 @@
   }
 
   async function runCodeReviews(myRun) {
+    if (!D) return;
     const total = D.ais.length;
     const base = (D.ais[0] && cfgFor(D.ais[0]).base) || S.connection.baseUrl;
     const conc = codeReviewConcurrency(base, total);
@@ -6456,12 +6509,13 @@
     let cursor = 0;
     const workers = [];
     const done = function () {
+      if (!D || !D.code) return;
       const n = D.code.reviews.filter(function (r) { return r && r.status !== 'running'; }).length;
       setCodeBadge('4-2 검증 ' + n + '/' + total);
     };
     for (let w = 0; w < conc; w++) {
       workers.push((async function () {
-        while (cursor < total && !D.stopped && myRun === codeRunSeq) {
+        while (D && cursor < total && !D.stopped && myRun === codeRunSeq) {
           const i = cursor++;
           if (i >= conc && cooldown) {
             try { await sleep(cooldown, D.abort.signal); } catch (e) { return; }
@@ -6476,6 +6530,7 @@
   }
 
   async function runCodeReview(i, ai, myRun) {
+    if (!D || !D.code) return;
     const c = D.code;
     const body = document.getElementById('code-r-body-' + i);
     const cfg = cfgFor(ai);
@@ -6508,7 +6563,7 @@
       c.reviews[i].status = 'done';
       setCodeCard(i, 'review', 'done', '검증 완료');
     } catch (e) {
-      if (isAbort(e) || D.stopped || (myRun && myRun !== codeRunSeq)) { setCodeCard(i, 'review', 'error', '중지됨'); return; }
+      if (isAbort(e) || (D && D.stopped) || (myRun && myRun !== codeRunSeq)) { setCodeCard(i, 'review', 'error', '중지됨'); return; }
       /* v1.3.0 — 끊김·429는 다른 무료 모델로 한 번 더 자동 재연결 */
       if (isDropError(e) && (c.reviews[i].autoTries = (c.reviews[i].autoTries || 0) + 1) <= RECONNECT_TRIES) {
         setCodeCard(i, 'review', 'running', '🔄 재연결 중…');
@@ -6527,6 +6582,7 @@
   }
 
   async function runCodeFinal(myRun) {
+    if (!D || !D.code) return;
     const c = D.code;
     const slot = $('#code-final');
     const designers = codeDesigners();
@@ -7291,6 +7347,7 @@
       return {
         label: p.label, aiId: p.aiId, presetId: p.presetId, name: p.name, emoji: p.emoji,
         color: p.color, role: p.role, model: p.model, title: p.title, text: p.text, demo: p.demo,
+        trText: p.trText || '', trOpen: !!p.trOpen,
         fallbackModel: p.fallbackModel || '', agents: (p.agents || []).slice(0, 8)
       };
     });
@@ -7298,6 +7355,7 @@
       return {
         round: c.round, aiId: c.aiId, presetId: c.presetId, name: c.name, emoji: c.emoji,
         color: c.color, role: c.role, model: c.model, text: c.text, rec: c.rec, demo: c.demo,
+        trText: c.trText || '', trOpen: !!c.trOpen,
         fallbackModel: c.fallbackModel || '', agents: (c.agents || []).slice(0, 8)
       };
     });
@@ -7349,6 +7407,7 @@
       notes: (D.notes || []).map(function (n) {
         return {
           id: n.id, ts: n.ts, text: n.text, stage: n.stage, status: n.status, applied: !!n.applied,
+          trText: n.trText || '', trOpen: !!n.trOpen,
           attachments: sanitizeAttachments(n.attachments).map(function (a) {
             return { id: a.id, kind: a.kind, name: a.name, mime: a.mime, ext: a.ext, size: a.size, width: a.width, height: a.height, duration: a.duration, summary: a.summary, text: clip(a.text, 300), thumbDataUrl: a.thumbDataUrl ? '' : '' };
           })
@@ -7361,6 +7420,7 @@
         return {
           role: m.role === 'user' ? 'user' : (m.role === 'sys' ? 'sys' : 'ai'),
           text: clip(m.text, 2000),
+          trText: m.trText || '', trOpen: !!m.trOpen,
           ts: m.ts || Date.now(),
           name: m.name || '', emoji: m.emoji || '', color: m.color || '',
           attachments: sanitizeAttachments(m.attachments).map(function (a) {
@@ -7635,7 +7695,7 @@
   /* 대화에서 지금까지 나온 쟁점·결론·미정(기억함 연동)을 한 모델로 */
   function thinkBoardModel(d) {
     const dd = d || D;
-    if (!dd) return { issues: [], conclusion: '', pending: [], score: 0 };
+    if (!dd) return { issues: [], conclusion: '', pending: [], todos: [], score: 0 };
     const issues = [];
     (dd.proposals || []).filter(function (p) { return p && (p.text || p.title); }).slice(0, 4).forEach(function (p) {
       const t = thinkLine(p.title || p.text, 72);
@@ -7659,9 +7719,10 @@
       if (pending.length >= 5) return;
       pending.push({ id: r.id, text: text, topic: thinkLine(r.topic || '', 24) });
     });
+    const todos = currentTodos();
     return {
-      issues: issues, conclusion: conclusion, pending: pending,
-      score: issues.length + pending.length + (conclusion ? 1 : 0)
+      issues: issues, conclusion: conclusion, pending: pending, todos: todos,
+      score: issues.length + pending.length + (conclusion ? 1 : 0) + (todos.length ? 1 : 0)
     };
   }
 
@@ -7685,14 +7746,18 @@
       }).join('') + '</ul>' +
         '<button type="button" class="tiny-btn" data-think="memory">📌 기억함에서 관리</button>'
       : '<p class="tb-none">미정으로 남은 안건이 없어요</p>';
+    const todoInner = todoListHTML(m.todos) +
+      '<button type="button" class="tb-split" data-think="split-todo">✅ 할 일로 나누기</button>';
     return sec('⚖️', '쟁점', m.issues.length, issues) +
       sec('✅', '결론', null, concl) +
-      sec('⏳', '미정', m.pending.length, pending);
+      sec('⏳', '미정', m.pending.length, pending) +
+      sec('✅', '할 일', m.todos.length, todoInner);
   }
 
   function thinkSummaryText(d) {
     const m = thinkBoardModel(d);
-    return '쟁점 ' + m.issues.length + ' · 결론 ' + (m.conclusion ? '✓' : '—') + ' · 미정 ' + m.pending.length;
+    return '쟁점 ' + m.issues.length + ' · 결론 ' + (m.conclusion ? '✓' : '—') + ' · 미정 ' + m.pending.length +
+      ' · 할 일 ' + ((m.todos || []).length);
   }
 
   function renderThinkBoard() {
@@ -7702,12 +7767,625 @@
     const sub = $('#think-sub');
     if (!board || !body) return;
     const m = thinkBoardModel();
-    const hasTalk = !!(D && (D.result || (D.proposals || []).some(function (p) { return p.text; }) || (D.chat || []).length));
+    const hasTalk = !!(D && (D.result || (D.proposals || []).some(function (p) { return p.text; }) ||
+      (D.chat || []).length || (m.todos || []).length));
     const show = !!(hasTalk && m.score > 0);
     board.hidden = !show;
     if (!show) return;
     if (sub) sub.textContent = thinkSummaryText();
     body.innerHTML = thinkBoardHTML();
+  }
+
+  /* =========================================================
+     v1.3.2 — ✨ 보내기 전 다듬기 · ⚡ 퀵 템플릿 · ✅ 할 일 · 🌐 번역 · 🧹 이모티콘
+     ========================================================= */
+  const LS_TODOS = 'ai_talk_todos_v1';
+  const REFINE_FIELDS = { topic: '#topic', opinion: '#opinion-input', chat: '#chat-input' };
+  const QUICK_TEMPLATES = {
+    meeting: { label: '📋 회의 정리', body: '오늘 회의에서 정한 것:\n아직 정하지 못한 것:\n다음에 할 일:' },
+    idea: { label: '💡 아이디어', body: '아이디어:\n왜 좋은지:\n먼저 해 볼 것:' },
+    think: { label: '🧠 생각 정리', body: '지금 생각:\n근거:\n아직 모르는 것:' }
+  };
+  const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE00}-\u{FE0F}\u{200D}\u{20E3}]/gu;
+  const refineCache = {};
+  const refineOpen = {};
+  let todoMap = null;
+  let lastInputKey = 'opinion';
+  const translating = {};
+
+  /* ---------- ✨ 보내기 전 다듬기 (온디바이스 규칙 · 3색 카드) ---------- */
+  function refineTextOf(key) {
+    const el = $(REFINE_FIELDS[key]);
+    return el ? String(el.value || '') : '';
+  }
+
+  function analyzeRefine(raw) {
+    const text = String(raw || '').replace(/\s+/g, ' ').trim();
+    const cards = [];
+    if (!text) {
+      cards.push({ kind: 'fact', label: '사실', text: '보내기 전에 날짜·숫자와 단정하는 말을 확인해요.', apply: null });
+      cards.push({ kind: 'logic', label: '논리', text: '이유와 결론이 자연스럽게 이어지는지 살펴봐요.', apply: null });
+      cards.push({ kind: 'style', label: '문장', text: '짧고 또렷하게 다듬어 드려요. 먼저 한 줄 적어 보세요.', apply: null });
+      return cards;
+    }
+
+    /* 사실 — 날짜·숫자·단정하는 말 */
+    let factApply = text;
+    const factNotes = [];
+    const hasDate = /(오늘|내일|모레|글피|이번\s*주|다음\s*주|이번\s*달|다음\s*달|월요일|화요일|수요일|목요일|금요일|토요일|일요일|\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*일|\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?)/.test(text);
+    const hasNumber = /(\d[\d,.]*\s*(?:원|만원|천원|억|명|개|번|시간|분|%|km|킬로))|(\d{3,})/.test(text);
+    const hasCertain = /(확정|예정|생각|아직|가능|희망|목표|검토)/.test(text);
+    const asserts = /(할\s?거|할게|한다|합니다|됩니다|입니다|이에요|예요|이다)/.test(text);
+    if ((hasDate || hasNumber) && !/확정|아직|생각 중|예정|가능/.test(text) && asserts) {
+      factApply = factApply.replace(/\s*$/, '') + ' (아직 확정 전이에요)';
+      factNotes.push('날짜·숫자가 들어 있어요. ‘확정’인지 ‘아직 생각 중’인지 밝히면 오해가 없어요.');
+    } else if (hasDate || hasNumber) {
+      factNotes.push('날짜·숫자가 들어 있어요. 맞는 숫자인지 한 번만 확인해요.');
+    }
+    const absol = text.match(/항상|절대|전부|모두|아무도|전혀|반드시/);
+    if (absol) {
+      factApply = factApply
+        .replace(/항상/g, '대부분').replace(/절대/g, '아마').replace(/반드시/g, '되도록')
+        .replace(/전부/g, '대부분').replace(/모두/g, '대부분').replace(/아무도/g, '거의 아무도')
+        .replace(/전혀/g, '거의');
+      factNotes.push('단정하는 말(‘' + absol[0] + '’)이 있어요. 조금 부드럽게 바꾸면 안전해요.');
+    }
+    if (!factNotes.length) factNotes.push('확인할 날짜·숫자는 없어 보여요. 그대로 보내도 괜찮아요.');
+    cards.push({
+      kind: 'fact', label: '사실',
+      text: factNotes.join(' '),
+      apply: factApply !== text ? factApply : null
+    });
+
+    /* 논리 — 이유와 연결 */
+    const hasReason = /(왜냐하면|때문에|그래서|그러니까|근거|이유는|하려고|위해서)/.test(text);
+    let logicApply = null;
+    let logicText;
+    if (text.length >= 70 && /(그리고|그런데|하지만)/.test(text)) {
+      logicApply = text.replace(/\s*(그리고|그런데|하지만)\s*/g, function (m, c) { return '. ' + c + ' '; })
+        .replace(/\.\s*\./g, '.').replace(/^\s*\.\s*/, '').trim();
+      logicText = '문장이 길어요. 연결하는 말 앞에서 한 번 끊어 볼까요?';
+    } else if (text.length >= 24 && !hasReason) {
+      logicText = '왜 그렇게 생각하는지 한마디 붙이면 더 설득력 있어요.';
+    } else if (text.length >= 70) {
+      logicText = '조금 길어요. 핵심 문장을 맨 앞에 두면 읽기 편해요.';
+    } else {
+      logicText = '앞뒤가 잘 이어져요. 그대로 보내도 좋아요.';
+    }
+    cards.push({ kind: 'logic', label: '논리', text: logicText, apply: logicApply });
+
+    /* 문장 — 군더더기와 길이 */
+    const cleaned = text
+      .replace(/(^|\s)(음|어|저기|약간|좀|그냥|막|되게|진짜|뭔가)(?=\s|$)/g, ' ')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s+([,.!?])/g, '$1')
+      .replace(/([,.!?])\1+/g, '$1')
+      .trim();
+    let styleText;
+    let styleApply = null;
+    if (cleaned !== text) {
+      styleApply = cleaned;
+      styleText = '군더더기 말을 줄여 볼까요? 뜻은 그대로예요.';
+    } else if (text.length > 90) {
+      styleText = '조금 길어요. 핵심만 남기면 더 가볍게 읽혀요.';
+    } else {
+      styleText = '문장이 짧고 또렷해요.';
+    }
+    cards.push({ kind: 'style', label: '문장', text: styleText, apply: styleApply });
+    return cards;
+  }
+
+  function refineCardsInnerHTML(key, cards) {
+    return cards.map(function (c) {
+      return '<div class="refine-card ' + c.kind + '">' +
+        '<span class="rc-badge">' + esc(c.label) + '</span>' +
+        '<p class="rc-text">' + esc(c.text) + '</p>' +
+        (c.apply
+          ? '<button type="button" class="apply-btn" data-refine-apply="' + c.kind + '" data-refine-key="' + key + '">적용</button>'
+          : '') +
+        '</div>';
+    }).join('');
+  }
+
+  function renderRefineCards(key) {
+    const cards = analyzeRefine(refineTextOf(key));
+    refineCache[key] = cards;
+    if (!hasDom()) return cards;
+    const box = $('#refine-cards-' + key);
+    if (!box) return cards;
+    const show = !!refineOpen[key];
+    box.hidden = !show;
+    box.innerHTML = show ? refineCardsInnerHTML(key, cards) : '';
+    return cards;
+  }
+
+  function setRefineOpen(key, on) {
+    refineOpen[key] = !!on;
+    $$('[data-refine-toggle="' + key + '"]').forEach(function (b) {
+      b.classList.toggle('on', !!on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    renderRefineCards(key);
+  }
+
+  function toggleRefine(key) {
+    const on = !refineOpen[key];
+    setRefineOpen(key, on);
+    if (on) toast('✨ 보내기 전에 사실·논리·문장을 살펴봐요');
+  }
+
+  function applyRefineCard(key, kind) {
+    const card = (refineCache[key] || analyzeRefine(refineTextOf(key))).find(function (c) { return c.kind === kind; });
+    const el = hasDom() ? $(REFINE_FIELDS[key]) : null;
+    if (!card || !card.apply || !el) return false;
+    el.value = card.apply;
+    if (el.maxLength > 0 && el.value.length > el.maxLength) el.value = el.value.slice(0, el.maxLength);
+    if (key === 'topic' && $('#topic-count')) updateTopicCount();
+    autoGrowTA(el);
+    renderRefineCards(key);
+    try { el.focus(); } catch (e) { /* ignore */ }
+    toast('다듬은 문장을 입력창에 넣었어요');
+    return true;
+  }
+
+  /* ---------- ⚡ 퀵 템플릿 ---------- */
+  function toggleQuick(key) {
+    if (!hasDom()) return;
+    const row = $('#quick-row-' + key);
+    if (!row) return;
+    row.hidden = !row.hidden;
+    $$('[data-quick-toggle="' + key + '"]').forEach(function (b) {
+      b.setAttribute('aria-expanded', row.hidden ? 'false' : 'true');
+    });
+    if (!row.hidden) row.scrollIntoView && row.scrollIntoView({ block: 'nearest' });
+  }
+
+  function insertTemplate(key, tplKey) {
+    const tpl = QUICK_TEMPLATES[tplKey];
+    const el = hasDom() ? $(REFINE_FIELDS[key]) : null;
+    if (!tpl || !el) return '';
+    const cur = String(el.value || '');
+    el.value = cur.trim() ? cur.replace(/\s*$/, '') + '\n' + tpl.body : tpl.body;
+    if (el.maxLength > 0 && el.value.length > el.maxLength) el.value = el.value.slice(0, el.maxLength);
+    if (key === 'topic' && $('#topic-count')) updateTopicCount();
+    autoGrowTA(el);
+    renderRefineCards(key);
+    const row = $('#quick-row-' + key);
+    if (row) row.hidden = true;
+    try { el.focus(); } catch (e) { /* ignore */ }
+    toast(tpl.label + ' 틀을 입력창에 넣었어요 · 빈칸을 채워 보세요');
+    return el.value;
+  }
+
+  /* ---------- ✅ 할 일 (생각 정리 패널 · localStorage) ---------- */
+  function todoRoomId() {
+    return (D && D.id) ? String(D.id) : 'default';
+  }
+
+  function readTodoMap() {
+    if (todoMap) return todoMap;
+    let raw = null;
+    try { raw = JSON.parse(storeGet(LS_TODOS) || 'null'); } catch (e) { raw = null; }
+    todoMap = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    return todoMap;
+  }
+
+  function currentTodos() {
+    const map = readTodoMap();
+    const list = map[todoRoomId()];
+    return Array.isArray(list) ? list : [];
+  }
+
+  function saveTodoList(list) {
+    const map = readTodoMap();
+    map[todoRoomId()] = (list || []).slice(0, 40);
+    storeSet(LS_TODOS, JSON.stringify(map));
+  }
+
+  function cleanTodoText(s) {
+    return String(s || '')
+      .replace(/^\s*(?:(?:[-*•·]|\d+[.)]|[①-⑩])\s*)+/, '')
+      .replace(/[#*>`_]/g, ' ')
+      .replace(/^["'“”‘’\[\(]+|["'“”‘’\]\)]+$/g, '')
+      .replace(/[.。,;:!?~]+$/, '')
+      .replace(/(?:하기로\s*했어요|하기로\s*함|하기로\s*했다|할\s*예정이에요)\s*$/, '하기')
+      .replace(/(?:입니다|합니다|됩니다|이에요|예요|해요|했어요|한다)\s*$/, '')
+      .replace(/[.。,;:!?~]+$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function splitTodoItems(src) {
+    const raw = String(src || '').replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`]/g, ' ');
+    const parts = raw.split(/\n+|\s+·\s+|\s*[.!?。！？]\s+|\s+그리고\s+|\s+그다음\s+|\s+또\s+/);
+    const out = [];
+    parts.forEach(function (p) {
+      let t = cleanTodoText(p);
+      if (!t || t.length < 4) return;
+      /* 제안 제목·인용 조각은 할 일이 아니에요 */
+      if (/^[A-J]안\s*[—–:-]/.test(t) || /[「」]/.test(t)) return;
+      if (t.length > 70) t = t.slice(0, 68).replace(/\s+\S*$/, '') + '…';
+      const key = t.replace(/[\s.,!?~'"”‘’]/g, '');
+      if (!key) return;
+      if (out.some(function (x) { return x.replace(/[\s.,!?~'"”‘’]/g, '') === key; })) return;
+      out.push(t);
+    });
+    return out.slice(0, 6);
+  }
+
+  /* 결론의 ‘실행 단계 · 다음에 챙길 것’ 목록을 먼저 할 일 후보로 씁니다 */
+  function resultTodoItems() {
+    const raw = String((D && D.result && D.result.raw) || '');
+    if (!raw) return [];
+    const out = [];
+    let inSec = false;
+    let fence = false;
+    raw.split('\n').forEach(function (line) {
+      const l = line.trim();
+      if (!l) return;
+      if (/^```/.test(l)) { fence = !fence; return; }
+      if (fence) return;
+      if (/^#{1,4}\s/.test(l)) {
+        inSec = /(실행|할 일|다음|체크|계획|액션|to-?do)/i.test(l);
+        return;
+      }
+      const inlineNext = l.match(/^\*\*(?:실행 단계|다음에 챙길 것|다음 할 일|체크리스트)\*\*\s*:?\s*(.+)$/);
+      if (inlineNext) {
+        inSec = true;
+        if (inlineNext[1].trim().length >= 3) out.push(inlineNext[1].trim());
+        return;
+      }
+      if (/^\*\*[^*]+\*\*\s*:?$/.test(l)) {
+        inSec = /(실행|할 일|다음|체크|계획|액션|to-?do)/i.test(l);
+        return;
+      }
+      if (!inSec) return;
+      const m = l.match(/^(?:[-•]|\d+[.)])\s+(.+)$/);
+      if (m && m[1].trim().length >= 3) out.push(m[1].trim());
+    });
+    return out.slice(0, 6);
+  }
+
+  function todoSourceText() {
+    const fromResult = resultTodoItems();
+    if (fromResult.length >= 2) return fromResult.join('\n');
+    if (hasDom()) {
+      const inp = $('#opinion-input');
+      if (inp && String(inp.value || '').trim().length >= 4) return String(inp.value).trim();
+      const chatInp = $('#chat-input');
+      if (chatInp && String(chatInp.value || '').trim().length >= 4) return String(chatInp.value).trim();
+    }
+    const m = thinkBoardModel();
+    const parts = [];
+    if (m && m.conclusion && m.conclusion.length >= 4) {
+      /* 'A안 — 「제목」' 같은 제목 줄은 할 일이 아니므로, 그 안의 실제 제안 문장을 씁니다 */
+      const titleLike = /[「」]|[—–]/.test(m.conclusion) || /^[A-J]안\s*[—–:-]/.test(m.conclusion);
+      if (!titleLike) parts.push(m.conclusion);
+      if (titleLike && D && D.proposals) {
+        const pick = D.proposals.find(function (p) {
+          return p.text && (m.conclusion.indexOf(p.label) !== -1 || (p.title && m.conclusion.indexOf(p.title) !== -1));
+        });
+        if (pick) parts.push(String(pick.text || '').split(/[.。\n]/)[0] || pick.title || '');
+      }
+    }
+    if (D && D.notes && D.notes.length) {
+      for (let i = D.notes.length - 1; i >= 0; i--) {
+        const t = String((D.notes[i] && D.notes[i].text) || '').trim();
+        if (t.length >= 4 && t !== '(첨부만 보냈어요)') { parts.push(t); break; }
+      }
+    }
+    if (parts.length) return parts.join('\n');
+    return (D && D.topic) || '';
+  }
+
+  function splitTodos() {
+    const src = todoSourceText();
+    if (!src || src.length < 4) {
+      toast('먼저 결론이나 내 말을 남겨 주세요');
+      return [];
+    }
+    const items = splitTodoItems(src);
+    if (!items.length) {
+      toast('나눌 만한 문장을 찾지 못했어요 · 조금 더 적어 주세요');
+      return currentTodos();
+    }
+    const list = currentTodos().slice();
+    let added = 0;
+    items.forEach(function (t) {
+      if (list.some(function (x) { return x.text === t; })) return;
+      list.push({
+        id: 'td' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4),
+        text: t, done: false, ts: Date.now()
+      });
+      added++;
+    });
+    if (added) saveTodoList(list);
+    if (hasDom()) {
+      const board = $('#think-board');
+      if (board) board.open = true;
+    }
+    renderThinkBoard();
+    toast(added ? '✅ 할 일 ' + added + '개로 나눴어요' : '이미 할 일에 있어요');
+    return currentTodos();
+  }
+
+  function toggleTodo(id, done) {
+    const list = currentTodos().slice();
+    const hit = list.find(function (x) { return x.id === id; });
+    if (!hit) return;
+    hit.done = !!done;
+    saveTodoList(list);
+    renderThinkBoard();
+  }
+
+  function todoListHTML(todos) {
+    if (!todos.length) return '<p class="tb-none">아직 할 일이 없어요 — 아래 버튼을 누르면 결론·내 말을 할 일로 나눠요</p>';
+    return '<ul class="todo-list">' + todos.map(function (t) {
+      return '<li class="todo-item' + (t.done ? ' done' : '') + '">' +
+        '<input type="checkbox" data-todo-id="' + esc(t.id) + '"' + (t.done ? ' checked' : '') + ' aria-label="할 일 완료 표시">' +
+        '<span>' + esc(t.text) + '</span></li>';
+    }).join('') + '</ul>';
+  }
+
+  /* ---------- 🌐 외국어 말풍선 번역 ---------- */
+  function foreignLangOf(text) {
+    let t = String(text || '');
+    if (!t.trim()) return '';
+    t = t.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`]*`/g, ' ').replace(/https?:\/\/\S+/g, ' ');
+    const hangul = (t.match(/[\uAC00-\uD7A3]/g) || []).length;
+    const kana = (t.match(/[\u3040-\u30FF]/g) || []).length;
+    const han = (t.match(/[\u4E00-\u9FFF]/g) || []).length;
+    const latin = (t.match(/[A-Za-z]/g) || []).length;
+    const foreign = kana + han + latin;
+    if (hangul + foreign < 4 || foreign < 4) return '';
+    if (hangul >= foreign) {
+      /* 한글 문장 속에 길게 들어온 외국어 문장 */
+      const enRuns = t.match(/[A-Za-z][A-Za-z0-9'’,.:;!?…\-]*(?:[ \t]+[A-Za-z0-9'’,.:;!?…\-]+)*/g) || [];
+      const longestEn = enRuns.reduce(function (m, r) {
+        return Math.max(m, r.replace(/[^A-Za-z]/g, '').length);
+      }, 0);
+      if (longestEn >= 30) return 'en';
+      if (/[\u3040-\u30FF]{4,}/.test(t)) return 'ja';
+      if (/[\u4E00-\u9FFF]{8,}/.test(t)) return 'zh';
+      return '';
+    }
+    if (kana >= 2) return 'ja';
+    if (han >= 2 && han >= latin) return 'zh';
+    if (latin >= 8) return 'en';
+    return '';
+  }
+
+  function needsTranslate(text) { return !!foreignLangOf(text); }
+
+  const DEMO_TRANSLATIONS = [
+    { src: 'The plan is simple', ko: '계획은 간단해요. 화면 하나로 시작하고, 예산은 30만 원 아래로 두고, 이번 주말에 가족과 함께 써 보세요.' },
+    { src: "Let's decide the budget", ko: '예산은 내일 아침에 함께 정해요.' },
+    { src: 'meeting starts at 10', ko: '회의는 10시에 시작해요.' },
+    { src: 'Please check the materials', ko: '자료를 확인해 주세요.' },
+    { src: '明日の会議は10時からです', ko: '내일 회의는 10시부터예요.' },
+    { src: '資料を確認してください', ko: '자료를 확인해 주세요.' },
+    { src: '这个方案需要再讨论一下', ko: '이 방안은 다시 논의가 필요해요.' },
+    { src: '预算还没定', ko: '예산은 아직 정해지지 않았어요.' },
+    { src: 'Hello', ko: '안녕하세요.' },
+    { src: 'Thank you', ko: '고마워요.' }
+  ];
+
+  function demoTranslate(text) {
+    const t = String(text || '').trim();
+    if (!t) return '';
+    const hits = [];
+    DEMO_TRANSLATIONS.forEach(function (p) {
+      if (t.indexOf(p.src) !== -1 && hits.indexOf(p.ko) === -1) hits.push(p.ko);
+    });
+    if (hits.length) return hits.join(' ');
+    return '데모 모드예요. 실제 AI를 연결하면 이 문장을 한국어로 자연스럽게 옮겨 드려요.';
+  }
+
+  function translationAI() {
+    const list = enabledAIs();
+    if (!list.length) return null;
+    const connModel = String((D && D.conn && D.conn.model) || S.connection.model || '').trim();
+    const withModel = list.filter(function (a) { return !!(String(a.model || '').trim() || connModel); });
+    if (!withModel.length) return null;
+    return withModel.find(function (a) { return a.id === S.judgeId; }) || withModel[0];
+  }
+
+  async function translateToKorean(text) {
+    if ((D && D.demo) || S.demo) {
+      await sleep(360);
+      return { text: demoTranslate(text), demo: true };
+    }
+    const ai = translationAI();
+    if (!ai) {
+      await sleep(260);
+      return { text: demoTranslate(text), demo: true };
+    }
+    const cfg = cfgFor(ai);
+    const out = await chatOnceChain({
+      base: cfg.base, key: cfg.key, model: cfg.model, maxTokens: 900,
+      messages: [
+        { role: 'system', content: '당신은 번역가입니다. 입력된 문장을 자연스러운 한국어로 번역해 번역문만 출력하세요. 인사말·설명·따옴표·원문은 쓰지 않습니다. 고유명사와 숫자는 그대로 둡니다.' },
+        { role: 'user', content: '다음 문장을 한국어로 번역해 주세요:\n' + String(text || '') }
+      ]
+    });
+    const clean = String(out || '').trim().replace(/^["'“”]+|["'“”]+$/g, '');
+    if (!clean) throw new Error('빈 번역');
+    return { text: clean, demo: false };
+  }
+
+  function translateTarget(kind, key) {
+    if (!D) return null;
+    if (kind === 'chat') return (D.chat || [])[Number(key)] || null;
+    if (kind === 'note') return (D.notes || []).find(function (n) { return String(n.id) === String(key); }) || null;
+    if (kind === 'prop') return (D.proposals || []).find(function (p) { return String(p.label) === String(key); }) || null;
+    if (kind === 'crit') {
+      const parts = String(key).split('|');
+      return (D.critiques || []).find(function (c) {
+        return String(c.round) === parts[0] && String(c.aiId) === parts[1];
+      }) || null;
+    }
+    return null;
+  }
+
+  function trSlotInnerHTML(kind, key, m) {
+    const open = !!m.trOpen;
+    return '<button type="button" class="tr-btn" data-tr-kind="' + kind + '" data-tr-key="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+      (open ? '🌐 원문 보기' : '🌐 번역 보기') + '</button>' +
+      (open
+        ? '<div class="tr-text" lang="ko">' + (m.trText ? esc(m.trText) : '번역하는 중…') +
+          (m.trText && m.trDemo ? '<span class="tr-note">데모 예시 번역 · AI를 연결하면 실제 번역</span>' : '') + '</div>'
+        : '');
+  }
+
+  function trSlotHTML(kind, key, m, opts) {
+    if (opts && opts.static) return '';
+    if (!m || m.streaming || !needsTranslate(m.text)) return '';
+    return '<div class="tr-slot" data-tr-slot="' + kind + ':' + esc(key) + '">' + trSlotInnerHTML(kind, key, m) + '</div>';
+  }
+
+  function paintTrSlot(kind, key, m) {
+    if (!hasDom()) return;
+    const nodes = document.querySelectorAll('[data-tr-slot="' + kind + ':' + key + '"]');
+    Array.prototype.forEach.call(nodes, function (n) { n.innerHTML = trSlotInnerHTML(kind, key, m); });
+  }
+
+  async function onTranslateClick(kind, key) {
+    const m = translateTarget(kind, key);
+    if (!m) return;
+    if (m.trOpen) {
+      m.trOpen = false;
+      paintTrSlot(kind, key, m);
+      return;
+    }
+    m.trOpen = true;
+    paintTrSlot(kind, key, m);
+    const token = kind + ':' + key;
+    if (m.trText || translating[token]) return;
+    translating[token] = true;
+    try {
+      const r = await translateToKorean(m.text);
+      m.trText = r.text;
+      m.trDemo = !!r.demo;
+    } catch (e) {
+      m.trOpen = false;
+      m.trText = '';
+      toast('번역을 받지 못했어요 · 잠시 뒤 다시 눌러 주세요');
+    } finally {
+      translating[token] = false;
+    }
+    paintTrSlot(kind, key, m);
+    try { saveHistory(); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- 🧹 이모티콘 빼기 ---------- */
+  function stripEmojiText(s) {
+    const t = String(s == null ? '' : s)
+      .replace(EMOJI_RE, '')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/[ \t]+([,.!?…~])/g, '$1')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n');
+    return t.trim();
+  }
+
+  /* 말풍선에 보여 줄 글자 (이모티콘 빼기가 켜져 있으면 지워서) */
+  function dispText(s) {
+    const t = String(s == null ? '' : s);
+    return S && S.stripEmoji ? stripEmojiText(t) : t;
+  }
+
+  function refreshBubbles() {
+    if (!hasDom() || !D) return;
+    try { renderNoteTimeline(); } catch (e) { /* ignore */ }
+    try { renderChatThread(); } catch (e) { /* ignore */ }
+    (D.proposals || []).forEach(function (p, i) {
+      const el = document.getElementById('prop-' + i);
+      if (!el || !p.text) return;
+      const b = el.querySelector('.speech-body');
+      if (b) b.textContent = dispText(p.text);
+      const t = el.querySelector('.prop-title');
+      if (t && p.title) t.textContent = dispText(p.title);
+      const br = el.querySelector('.prop-brief');
+      if (br) br.textContent = excerpt(dispText(p.text), 90);
+      const host = el.querySelector('.tr-host');
+      if (host) host.innerHTML = trSlotHTML('prop', p.label, p);
+    });
+    (D.critiques || []).forEach(function (c) {
+      const el = document.querySelector('.crit[data-round="' + c.round + '"][data-ai="' + (c.aiId || '') + '"]');
+      if (!el || !c.text) return;
+      const b = el.querySelector('.speech-body');
+      const blocks = el.querySelector('.crit-blocks');
+      const parsed = parseCritiqueBlocks(c.text);
+      if (blocks && !blocks.hidden && parsed.length >= 2) {
+        blocks.innerHTML = parsed.map(function (x) {
+          return '<div class="crit-block"><b>' + esc(x.label) + '</b><span>' + esc(dispText(x.text)) + '</span></div>';
+        }).join('');
+      } else if (b) {
+        b.textContent = dispText(c.text);
+      }
+      const host = el.querySelector('.tr-host');
+      if (host) host.innerHTML = trSlotHTML('crit', c.round + '|' + c.aiId, c);
+    });
+    if (D.result && $('#result-slot')) {
+      $('#result-slot').innerHTML = buildResultCard(D.result.raw, D.votes, {
+        count: (D.proposals || []).filter(function (p) { return p.text; }).length,
+        rounds: D.rounds, demo: D.demo, judge: D.judge,
+        code: !!(D.code && D.code.final && D.code.final.html),
+        appliedAt: D.notesAppliedAt || 0
+      });
+      el_resultHooks();
+    }
+  }
+
+  function applyEmojiOption() {
+    const box = $('#strip-emoji');
+    S.stripEmoji = !!(box && box.checked);
+    saveSettings();
+    refreshBubbles();
+    toast(S.stripEmoji ? '🧹 이모티콘을 빼고 보여 드려요' : '이모티콘을 그대로 보여 드려요');
+  }
+
+  /* ---------- v1.3.2 화면 연결 ---------- */
+  function initV132() {
+    if (!hasDom()) return;
+    const strip = $('#strip-emoji');
+    if (strip) {
+      strip.checked = !!S.stripEmoji;
+      strip.addEventListener('change', applyEmojiOption);
+    }
+    if ($('#think-body')) {
+      $('#think-body').addEventListener('click', function (e) {
+        const b = e.target.closest ? e.target.closest('[data-think="split-todo"]') : null;
+        if (b) splitTodos();
+      });
+      $('#think-body').addEventListener('change', function (e) {
+        const cb = e.target.closest ? e.target.closest('[data-todo-id]') : null;
+        if (cb) toggleTodo(cb.getAttribute('data-todo-id'), cb.checked);
+      });
+    }
+    Object.keys(REFINE_FIELDS).forEach(function (key) {
+      const el = $(REFINE_FIELDS[key]);
+      if (!el) return;
+      el.addEventListener('input', function () { if (refineOpen[key]) renderRefineCards(key); });
+      el.addEventListener('focus', function () { lastInputKey = key; });
+    });
+    document.addEventListener('click', function (e) {
+      const t = e.target.closest ? e.target.closest('[data-refine-toggle],[data-quick-toggle],[data-refine-apply],[data-tpl]') : null;
+      if (t) {
+        if (t.hasAttribute('data-refine-toggle')) { toggleRefine(t.getAttribute('data-refine-toggle')); return; }
+        if (t.hasAttribute('data-quick-toggle')) { toggleQuick(t.getAttribute('data-quick-toggle')); return; }
+        if (t.hasAttribute('data-refine-apply')) {
+          applyRefineCard(t.getAttribute('data-refine-key') || 'opinion', t.getAttribute('data-refine-apply'));
+          return;
+        }
+        if (t.hasAttribute('data-tpl')) {
+          insertTemplate(t.getAttribute('data-tpl-target') || lastInputKey, t.getAttribute('data-tpl'));
+          return;
+        }
+      }
+      const tr = e.target.closest ? e.target.closest('[data-tr-kind]') : null;
+      if (tr) onTranslateClick(tr.getAttribute('data-tr-kind'), tr.getAttribute('data-tr-key'));
+    });
   }
 
   /* ✕ — 방을 목록에서 지웁니다(기기 저장이라 되돌릴 수 없음을 알리고 확인). */
@@ -7739,7 +8417,7 @@
       '<span class="d-date">' + fmtDate(rec.createdAt) + '</span>' +
     '</div>';
 
-    const props = (rec.proposals || []).map(function (p) { return proposalCardHTML(p, {}); }).join('');
+    const props = (rec.proposals || []).map(function (p) { return proposalCardHTML(p, { static: true }); }).join('');
 
     let crits = '';
     for (let r = 1; r <= (rec.rounds || 0); r++) {
@@ -7747,7 +8425,7 @@
       if (!list.length) continue;
       crits += '<div class="round-divider"><span>' + r + '라운드 · 상호 비평</span></div>';
       crits += list.map(function (c) {
-        return critiqueCardHTML(c, {});
+        return critiqueCardHTML(c, { static: true });
       }).join('');
     }
 
@@ -8632,8 +9310,9 @@
     if (m.role === 'user') {
       const u = (D && D.unread && m.unreadId) ? D.unread[m.unreadId] : null;
       return '<div class="chat-msg user"' + idx + '>' +
-        '<div class="cm-bubble">' + (m.text ? mdToHtml(m.text) : '') + atts +
+        '<div class="cm-bubble">' + (m.text ? mdToHtml(dispText(m.text)) : '') + atts +
           ((m.attachments && m.attachments.length) ? '<span class="att-badge">📎 AI에게 전달됨</span>' : '') +
+          trSlotHTML('chat', i, m) +
         '</div>' +
         '<span class="cm-time">' + esc(fmtTime(m.ts)) +
           (u && u.left > 0 ? '<span class="unread" data-unread="' + esc(m.unreadId) + '">' + u.left + '</span>' : '') +
@@ -8642,7 +9321,7 @@
     }
     const color = m.color || '#6a5bff';
     const bubble = m.text
-      ? mdToHtml(m.text) + (m.streaming ? '<span class="caret"></span>' : '')
+      ? mdToHtml(dispText(m.text)) + (m.streaming ? '<span class="caret"></span>' : '')
       : (m.streaming ? '<span class="typing"><i></i><i></i><i></i></span>' : '');
     return '<div class="chat-msg ai"' + idx + '>' +
       '<div class="cm-who">' +
@@ -8655,6 +9334,7 @@
         (m.error ? '<div class="cm-err">' + esc(m.error) + ' <button type="button" class="linkbtn" data-chat-retry="' + i + '">다시 시도</button></div>' : '') +
         (m.stopped ? '<div class="cm-stopped">중지되었습니다</div>' : '') +
         (m.reminders && m.reminders.length ? '<div class="cm-mem">📌 기억해 둔 안건 ' + m.reminders.length + '개</div>' : '') +
+        trSlotHTML('chat', i, m) +
       '</div>' +
     '</div>';
   }
@@ -8918,6 +9598,11 @@
   function openSheet(sel) {
     const sheet = $(sel);
     if (!sheet) return;
+    /* v1.3.2 — 전체 화면 상세 시트는 상단 탭 바 아래에서 열어, 시트를 봐도 탭이 눌리게 */
+    try {
+      const stack = document.querySelector('.topstack');
+      if (stack) document.documentElement.style.setProperty('--topstack-h', stack.getBoundingClientRect().height + 'px');
+    } catch (e) { /* ignore */ }
     if (openSheetId && openSheetId !== sel) closeSheet(openSheetId, true);
     openSheetId = sel;
     $('#overlay').hidden = false;
@@ -10482,6 +11167,9 @@
       });
     }
 
+    /* v1.3.2 — ✨ 다듬기 · ⚡ 퀵 · ✅ 할 일 · 🌐 번역 · 🧹 이모티콘 */
+    try { initV132(); } catch (e) { /* ignore */ }
+
     // 시작 시 조용히 새 버전을 확인합니다. 실패(오프라인)하면 아무 것도 하지 않습니다.
     setTimeout(function () { checkForUpdates(false); }, 1500);
     document.addEventListener('visibilitychange', function () {
@@ -10593,6 +11281,36 @@
       continueTarget: continueTarget,
       focusContinue: focusContinue,
       leaveRoom: leaveRoom,
+      /* v1.3.2 — ✨ 다듬기 · ⚡ 퀵 템플릿 · ✅ 할 일 · 🌐 번역 · 🧹 이모티콘 */
+      LS_TODOS: LS_TODOS,
+      REFINE_FIELDS: REFINE_FIELDS,
+      QUICK_TEMPLATES: QUICK_TEMPLATES,
+      analyzeRefine: analyzeRefine,
+      refineCardsInnerHTML: refineCardsInnerHTML,
+      applyRefineCard: applyRefineCard,
+      insertTemplate: insertTemplate,
+      cleanTodoText: cleanTodoText,
+      splitTodoItems: splitTodoItems,
+      splitTodos: splitTodos,
+      currentTodos: currentTodos,
+      toggleTodo: toggleTodo,
+      todoListHTML: todoListHTML,
+      foreignLangOf: foreignLangOf,
+      needsTranslate: needsTranslate,
+      demoTranslate: demoTranslate,
+      translateTarget: translateTarget,
+      trSlotHTML: trSlotHTML,
+      stripEmojiText: stripEmojiText,
+      dispText: dispText,
+      __setRefineOpen: function (key, on) { refineOpen[key] = !!on; },
+      __getRefineCards: function (key) { return refineCache[key] || null; },
+      resultTodoItems: resultTodoItems,
+      __getTodoRaw: function () { return storeGet(LS_TODOS); },
+      __resetTodos: function () {
+        todoMap = {};
+        try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.removeItem(LS_TODOS); } catch (e) { /* ignore */ }
+        memStore[LS_TODOS] = '';
+      },
       /* v1.3.1 — 🧠 생각 정리 · 📋 전체 코드 · 💾 파일 저장 · 👁️ 코드 보기 */
       thinkLine: thinkLine,
       thinkBoardModel: thinkBoardModel,

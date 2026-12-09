@@ -1115,6 +1115,8 @@ svg { display: block; }
 }
 .sheet.on { transform: none; }
 .sheet.sheet-full { max-height: 100vh; height: 100vh; border-radius: 0; transform: translateY(100%); }
+/* v1.3.2 — 상세 시트를 상단 탭 바 아래에서 열어 시트가 열린 채로도 탭을 누를 수 있게 */
+.sheet.sheet-full { top: var(--topstack-h, 0px); height: calc(100vh - var(--topstack-h, 0px)); height: calc(100dvh - var(--topstack-h, 0px)); max-height: none; }
 .sheet.sheet-full.on { transform: none; }
 
 .sheet-grip {
@@ -4085,3 +4087,108 @@ body { font-size: 15.5px; line-height: 1.62; }
 }
 .modal-preview.app-full .pv-head { padding-top: calc(10px + var(--safe-t)); }
 .modal-preview.app-full .pv-seg { display: none; }
+
+/* =========================================================
+   v1.3.2 — ✨ 보내기 전 다듬기 · ⚡ 퀵 템플릿 · ✅ 할 일 · 🌐 번역 · 🧹 이모티콘
+   ========================================================= */
+.input-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.tool-chip {
+  min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--line-2); border-radius: 999px;
+  background: var(--surface-2); color: var(--text-2);
+  font: inherit; font-size: 12px; font-weight: 800; letter-spacing: -.02em;
+  -webkit-tap-highlight-color: transparent;
+}
+.tool-chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.tool-chip:active { transform: scale(.98); }
+.tool-hint { font-size: 10.5px; color: var(--faint); line-height: 1.4; }
+
+.refine-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.refine-card {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 9px 11px; border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  animation: speechIn .2s ease both;
+}
+.refine-card .rc-badge {
+  flex: 0 0 auto; min-width: 34px; text-align: center;
+  padding: 3px 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 900; color: #fff;
+}
+.refine-card.fact { border-left-color: var(--role-green); }
+.refine-card.fact .rc-badge { background: var(--role-green); }
+.refine-card.logic { border-left-color: var(--role-amber); }
+.refine-card.logic .rc-badge { background: var(--role-amber); }
+.refine-card.style { border-left-color: var(--role-purple); }
+.refine-card.style .rc-badge { background: var(--role-purple); }
+.refine-card .rc-text { flex: 1 1 150px; margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text-2); word-break: keep-all; }
+.apply-btn {
+  flex: 0 0 auto; min-height: 36px; padding: 0 13px;
+  border: 0; border-radius: 10px; background: var(--accent); color: #fff;
+  font: inherit; font-size: 12px; font-weight: 800;
+  -webkit-tap-highlight-color: transparent;
+}
+.apply-btn:active { transform: scale(.98); }
+
+.quick-row { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; padding-bottom: 2px; }
+.quick-chip {
+  flex: 0 0 auto; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--line-2); border-radius: 999px;
+  background: var(--surface); color: var(--text-2);
+  font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.quick-chip:active { transform: scale(.98); }
+
+.tb-todo .tb-split {
+  width: 100%; min-height: 40px; margin: 2px 0 8px;
+  border: 1px dashed var(--line-2); border-radius: 12px;
+  background: var(--surface-2); color: var(--text-2);
+  font: inherit; font-size: 12.5px; font-weight: 800;
+}
+.tb-todo .tb-split:active { transform: scale(.99); }
+.todo-list { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
+.todo-item {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 10px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.5; color: var(--text-2);
+}
+.todo-item input { flex: 0 0 auto; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); }
+.todo-item span { flex: 1; min-width: 0; word-break: keep-all; }
+.todo-item.done span { text-decoration: line-through; color: var(--faint); }
+
+.tr-slot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 6px; }
+.tr-btn {
+  min-height: 32px; padding: 0 11px;
+  border: 1px dashed var(--line-2); border-radius: 999px;
+  background: var(--surface); color: var(--text-2);
+  font: inherit; font-size: 11.5px; font-weight: 800;
+  -webkit-tap-highlight-color: transparent;
+}
+.tr-btn:active { transform: scale(.98); }
+.tr-text {
+  width: 100%; padding: 8px 10px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.6; color: var(--text-2);
+  white-space: pre-wrap; word-break: keep-all;
+}
+.tr-note { display: block; margin-top: 3px; font-size: 10px; color: var(--faint); }
+.chat-msg.ai .cm-bubble .tr-btn { background: var(--surface-2); }
+.chat-msg.user .cm-bubble .tr-btn { background: rgba(255, 255, 255, .72); border-color: rgba(0, 0, 0, .18); color: #4a3f00; }
+.chat-msg.user .cm-bubble .tr-text { background: rgba(255, 255, 255, .72); border-color: rgba(0, 0, 0, .12); color: #2f2900; }
+.note-card .tr-slot { margin-top: 6px; }
+.proposal .tr-slot { margin-top: 6px; }
+.crit .tr-slot { margin-top: 6px; }
+.v132-opt { margin-top: 10px; }
+@media (max-width: 400px) {
+  .tool-hint { display: none; }
+  .refine-card .rc-text { flex-basis: 130px; }
+}
+
+/* v1.3.2 — 시트가 열려 있어도 상단 탭은 눌리게(전체 화면 시트는 자기 머리를 씁니다) */
+.topstack { z-index: 65; }
+
+/* v1.3.2 — 상단 탭 바가 시트 오버레이 위에서 눌리도록 앱의 스태킹 컨텍스트를 풉니다 */
+.app { z-index: auto; }

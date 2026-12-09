@@ -16,7 +16,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.3.1.5">
+<link rel="stylesheet" href="app.css?v=1.3.2">
 </head>
 <body>
 
@@ -50,7 +50,7 @@
       </div>
     </div>
     <div class="appbar-actions">
-      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.3.1)">v1.3.1</button>
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.3.2)">v1.3.2</button>
       <button class="icon-btn fs-btn" id="btn-font" type="button" aria-label="글자 크기: 보통 16px" title="글자 크기 바꾸기"><span aria-hidden="true">가</span></button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
@@ -141,6 +141,18 @@
           <label class="sr-only" for="topic">대화 주제</label>
           <textarea id="topic" class="topic-input" rows="2" maxlength="200" enterkeyhint="done"
             placeholder="무엇을 결정할까요? 예: 지금 사내 AI 도입, 어디부터 시작해야 할까?"></textarea>
+          <!-- v1.3.2 — ✨ 보내기 전 다듬기 · ⚡ 퀵 템플릿 -->
+          <div class="input-tools" data-tools-for="topic">
+            <button type="button" class="tool-chip" data-refine-toggle="topic" aria-pressed="false" aria-controls="refine-cards-topic">✨ 다듬기</button>
+            <button type="button" class="tool-chip" data-quick-toggle="topic" aria-expanded="false" aria-controls="quick-row-topic">⚡ 퀵</button>
+            <span class="tool-hint">보내기 전에 사실·논리·문장을 살펴봐요</span>
+          </div>
+          <div class="refine-cards" id="refine-cards-topic" hidden aria-live="polite"></div>
+          <div class="quick-row" id="quick-row-topic" hidden>
+            <button type="button" class="quick-chip" data-tpl="meeting" data-tpl-target="topic">📋 회의 정리</button>
+            <button type="button" class="quick-chip" data-tpl="idea" data-tpl-target="topic">💡 아이디어</button>
+            <button type="button" class="quick-chip" data-tpl="think" data-tpl-target="topic">🧠 생각 정리</button>
+          </div>
           <div class="chips" id="example-chips"></div>
         </section>
       </div>
@@ -398,6 +410,18 @@
           <b>데모 모드</b> 실제 AI를 호출하지 않고, 준비된 예시 대본으로 10명의 제안·비평·통합 과정을 그대로 보여 줍니다. 모든 카드에 <span class="demo-chip">데모</span> 표시가 붙습니다.
         </div>
 
+        <!-- v1.3.2 — 🧹 이모티콘 빼기(AI 말투 옵션) -->
+        <label class="toggle-row v132-opt" for="strip-emoji">
+          <span class="toggle-text">
+            <b>🧹 이모티콘 빼기</b>
+            <span>AI 답변과 내 말풍선을 깔끔한 글자만 보여요</span>
+          </span>
+          <span class="sw-wrap">
+            <span class="switch big status"><input type="checkbox" id="strip-emoji" aria-label="이모티콘 빼기" autocomplete="off"><i></i></span>
+            <em class="sw-state" aria-hidden="true">OFF</em>
+          </span>
+        </label>
+
         <p class="hint">API 키는 이 브라우저(localStorage)에만 저장되고, 입력한 주소로만 전송됩니다. 공용 기기에서는 저장에 주의하세요. 요청은 3개씩 병렬로 보내고, 무료 주소도 <b>OpenRouter 3건·Gemini 2건까지 동시에</b> 보냅니다. 429가 난 모델만 자동으로 바꿔 재시도합니다.</p>
       </section>
     </section>
@@ -530,7 +554,7 @@
           <h3>앱 버전 · 업데이트</h3>
         </header>
         <div class="version-line">
-          <b>AI TALK <span class="ver-mono">v1.3.1</span></b>
+          <b>AI TALK <span class="ver-mono">v1.3.2</span></b>
           <span id="ver-channel">웹앱</span>
         </div>
         <div class="tool-actions">
@@ -633,6 +657,18 @@
         <button type="button" class="btn primary" id="btn-opinion">반영하기</button>
       </div>
       <input type="file" id="talk-files" class="sr-only" multiple accept="image/*,video/*,*/*">
+      <!-- v1.3.2 — ✨ 다듬기 · ⚡ 퀵 -->
+      <div class="input-tools" data-tools-for="opinion">
+        <button type="button" class="tool-chip" data-refine-toggle="opinion" aria-pressed="false" aria-controls="refine-cards-opinion">✨ 다듬기</button>
+        <button type="button" class="tool-chip" data-quick-toggle="opinion" aria-expanded="false" aria-controls="quick-row-opinion">⚡ 퀵</button>
+        <span class="tool-hint">보내기 전에 한 번 더 다듬어요</span>
+      </div>
+      <div class="refine-cards" id="refine-cards-opinion" hidden aria-live="polite"></div>
+      <div class="quick-row" id="quick-row-opinion" hidden>
+        <button type="button" class="quick-chip" data-tpl="meeting" data-tpl-target="opinion">📋 회의 정리</button>
+        <button type="button" class="quick-chip" data-tpl="idea" data-tpl-target="opinion">💡 아이디어</button>
+        <button type="button" class="quick-chip" data-tpl="think" data-tpl-target="opinion">🧠 생각 정리</button>
+      </div>
       <div class="opinion-refresh-row">
         <button type="button" class="btn refresh-btn" id="btn-refresh-opinion">🔄 새로고침 · 의견 반영해 다시 고치기</button>
         <span class="opinion-applied" id="opinion-applied" hidden></span>
@@ -716,6 +752,18 @@
         <button type="button" class="btn primary" id="btn-chat-send">보내기</button>
       </div>
       <input type="file" id="chat-files" class="sr-only" multiple accept="image/*,video/*,*/*">
+      <!-- v1.3.2 — ✨ 다듬기 · ⚡ 퀵 -->
+      <div class="input-tools" data-tools-for="chat">
+        <button type="button" class="tool-chip" data-refine-toggle="chat" aria-pressed="false" aria-controls="refine-cards-chat">✨ 다듬기</button>
+        <button type="button" class="tool-chip" data-quick-toggle="chat" aria-expanded="false" aria-controls="quick-row-chat">⚡ 퀵</button>
+        <span class="tool-hint">보내기 전에 한 번 더 다듬어요</span>
+      </div>
+      <div class="refine-cards" id="refine-cards-chat" hidden aria-live="polite"></div>
+      <div class="quick-row" id="quick-row-chat" hidden>
+        <button type="button" class="quick-chip" data-tpl="meeting" data-tpl-target="chat">📋 회의 정리</button>
+        <button type="button" class="quick-chip" data-tpl="idea" data-tpl-target="chat">💡 아이디어</button>
+        <button type="button" class="quick-chip" data-tpl="think" data-tpl-target="chat">🧠 생각 정리</button>
+      </div>
       <p class="chat-hint">결론이 나온 뒤에도 계속 물어볼 수 있어요. 나온 이야기는 기록에도 함께 저장됩니다.</p>
     </section>
 
@@ -1008,7 +1056,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.3.1.5"></script>
-<script src="app.js?v=1.3.1.5"></script>
+<script src="demo.js?v=1.3.2"></script>
+<script src="app.js?v=1.3.2"></script>
 </body>
 </html>

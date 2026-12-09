@@ -1217,13 +1217,16 @@
       const isCode = /코드|앱|만들|구현|화면|디자인|개발|버튼/.test(q);
       const isNext = /다음|뭐부터|무엇부터|할 일|이어서|계속|순서/.test(q);
       const isRisk = /위험|실패|문제|걱정|리스크|막히/.test(q);
+      const isTranslate = /영어|일본어|중국어|번역|외국어|english|japanese|chinese/i.test(q);
 
       const head = '오, 「' + clipText(q, 56) + '」 좋은 질문이에요. 아까 ' + topic +
         (winner ? ' 토론에서 ' + winner + ' 쪽으로 정했던 결론' : ' 토론에서 정한 결론') +
         '은 그대로 두고, 말씀하신 부분만 이렇게 바꿔 보면 됩니다.';
 
       let body;
-      if (isBudget) {
+      if (isTranslate) {
+        body = '영어로도 짧게 정리해 볼게요.\nThe plan is simple: start with one screen, keep the budget under 300,000 won, and test it with your family this weekend.\n\n바꾸고 싶은 부분이 있으면 한국어로 다시 말씀해 주세요.';
+      } else if (isBudget) {
         body = '먼저 화면을 3개에서 2개로 줄이면 돈이 가장 많이 빠져요. 첫 주에는 저장·목록까지만 만들고, 공유나 통계는 두 번째로 미뤄 두면 됩니다.\n' +
           '바깥 서비스에 내는 돈은 월 1만 원 아래로 잡고 무료 한도 안에서 먼저 돌려 보세요. 예산이 30만 원이라면 절반은 남겨 두고, 남은 돈은 꼭 필요한 부분에만 쓰는 게 안전해요.';
       } else if (isTime) {
