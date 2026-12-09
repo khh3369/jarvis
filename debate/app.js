@@ -6656,6 +6656,16 @@
     return (base || 'ai-talk') + '.html';
   }
 
+  /* 기록 상세를 보고 있으면 그 기록, 아니면 지금 대화방의 코드 */
+  function activeCodeRecord() {
+    if (openSheetId === '#sheet-detail' && detailId) {
+      const rec = getHistory().find(function (r) { return r.id === detailId; });
+      if (rec && rec.code) return rec;
+    }
+    if (D && D.code) return { id: D.id, topic: D.topic, code: D.code };
+    return null;
+  }
+
   /* kind: 'live'(지금 화면) | 'record'(기록 상세) */
   function codeActionHTML(kind) {
     const k = kind === 'record' ? 'data-reccode' : 'data-res';
@@ -9893,29 +9903,29 @@
       }
     });
 
-    /* 4단계 기록 — 완성 앱 실행 · 설계·코드 복사 */
-    $('#detail-body').addEventListener('click', function (e) {
-      const rec = getHistory().find(function (r) { return r.id === detailId; });
-      if (!rec || !rec.code) return;
-      /* v1.3.1 — 기록의 첫 코드 카드에서도 끝까지 보기·저장 */
-      const rd = e.target.closest('[data-recdraft]');
+    /* 4단계 코드 카드 — 기록 상세과 복원된 대화방 어디서나 같은 동작 */
+    document.addEventListener('click', function (e) {
+      const rd = e.target.closest ? e.target.closest('[data-recdraft]') : null;
       if (rd) {
+        const rec = activeCodeRecord();
+        if (!rec) return;
         const d = (rec.code.designs || [])[Number(rd.dataset.i)];
-        if (d && d.html) {
-          if (rd.dataset.recdraft === 'view') openCodeViewer(d.html, (d.name || 'AI') + ' 첫 코드');
-          if (rd.dataset.recdraft === 'save') saveCodeFile(d.html, codeFileName((rec.topic || 'ai-talk') + '-' + (d.name || 'first')));
-        }
+        if (!d || !d.html) { toast('아직 코드가 없습니다'); return; }
+        if (rd.dataset.recdraft === 'view') openCodeViewer(d.html, (d.name || 'AI') + ' 첫 코드');
+        if (rd.dataset.recdraft === 'save') saveCodeFile(d.html, codeFileName((rec.topic || 'ai-talk') + '-' + (d.name || 'first')));
         return;
       }
-      const b = e.target.closest('[data-reccode]');
+      const b = e.target.closest ? e.target.closest('[data-reccode]') : null;
       if (!b) return;
-      if (!rec.code.final) return;
-      if (b.dataset.reccode === 'run') openCodeRun(rec.code.final.html, '기록의 4단계 완성 코드 · sandbox 격리 실행');
+      const rec = activeCodeRecord();
+      if (!rec || !rec.code || !rec.code.final) return;
+      const html = rec.code.final.html || '';
+      if (b.dataset.reccode === 'run') openCodeRun(html, '완성 코드 · sandbox 격리 실행');
       if (b.dataset.reccode === 'copy') copyCodeFor(rec);
-      if (b.dataset.reccode === 'copyall') { copyAllCode(rec.code.final.html || ''); }
-      if (b.dataset.reccode === 'save') { saveCodeFile(rec.code.final.html || '', codeFileName(rec.topic)); }
-      if (b.dataset.reccode === 'view') { openCodeViewer(rec.code.final.html || '', rec.topic); }
-      if (b.dataset.reccode === 'makeapp') { openAppMake(rec.code.final.html || '', rec.topic); }
+      if (b.dataset.reccode === 'copyall') copyAllCode(html);
+      if (b.dataset.reccode === 'save') saveCodeFile(html, codeFileName(rec.topic));
+      if (b.dataset.reccode === 'view') openCodeViewer(html, rec.topic);
+      if (b.dataset.reccode === 'makeapp') openAppMake(html, rec.topic);
     });
 
     // v1.2.5 — 카테고리 가로 탭 (토론 · 참여 AI · 연결 · 도구 · 기록)
@@ -10605,6 +10615,7 @@
       openCodeRunFull: openCodeRunFull,
       draftActionsHTML: draftActionsHTML,
       codeCardHTML: codeCardHTML,
+      activeCodeRecord: activeCodeRecord,
       __setHistory: function (list) {
         memStore[LS_HISTORY] = JSON.stringify(list || []);
         try {

@@ -285,6 +285,13 @@ function rec(over) {
   has(indexHtml, 'data-appmake="save"', '② .html 저장');
   has(indexHtml, 'data-appmake="apk"', '③ APK 제작용 복사');
   has(appJs, 'function openAppMake', '앱 만들기 열기');
+  has(appJs, 'function activeCodeRecord', '기록 상세·복원된 방 공통 코드 카드');
+  has(appJs, "document.addEventListener('click', function (e) {", '문서 수준 코드 카드 처리');
+  ok(typeof app.activeCodeRecord === 'function', 'activeCodeRecord 내보냄');
+  app.__setDebate({ id: 'x', topic: '캠핑', code: { designs: [{ html: '<html></html>', name: 'Claude', text: 'x' }], reviews: [], final: { html: '<html></html>' } } });
+  const acr = app.activeCodeRecord();
+  ok(acr && acr.code && acr.topic === '캠핑', '복원된 방에서는 지금 방 코드를 쓴다');
+  app.__setDebate(null);
   has(appJs, 'function appMakeAction', '앱 만들기 동작');
   has(appJs, 'function openCodeRunFull', '전체화면 실행');
   has(appJs, 'class="btn primary makeapp-btn" data-res="makeapp"', '결과·완성 카드에 큰 앱 만들기 버튼');
