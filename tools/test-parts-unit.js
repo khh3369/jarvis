@@ -51,7 +51,7 @@ eq(dream.ais.length, 4, '드림팀 4역할 분업', dream.ais.length);
 console.log('\n[2] 지금 열쇠로 누가 답하나 (실제 모델 배치 · 폴백)');
 // 열쇠 없음 → 체험
 let a = P.assignment('brain');
-ok(a.ready === false && /체험/.test(a.note), '열쇠 없으면 체험 모드 안내', a.note);
+ok(a.ready === false && /열쇠가 없어/.test(a.note), '열쇠 없으면 실제 AI 대기 안내(v1.4.1부터 예시 답변 자동 없음)', a.note);
 // Gemini 무료 키만
 J.addKey('gemini', 'AIzaSyPARTS0000000000000000000000000');
 J.addKey('openrouter', 'sk-or-v1-parts0000000000000000000000');
