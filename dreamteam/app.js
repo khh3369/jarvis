@@ -1443,7 +1443,9 @@
       if (hint) hint.innerHTML = '키가 없어도 됩니다. <b>체험 데모</b>로 4단계 흐름을 먼저 보고, 마음에 들면 키를 넣으세요.';
     }
 
-    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // APK(WebView) 안에서는 앱 자산을 그대로 쓰고, 업데이트가 캐시에 가리지 않도록 서비스워커를 쓰지 않습니다.
+    var inApp = !!window.AndroidBridge;
+    if (!inApp && 'serviceWorker' in navigator && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js').catch(function () {});
     }
   }
