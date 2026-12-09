@@ -14,8 +14,8 @@
   const LS_REMINDERS = 'ai_talk_reminders_v1';
   const MAX_HISTORY = 15;
   const BATCH = 3;
-  const APP_VERSION = '1.3.3';
-  const APP_VERSION_CODE = 15;
+  const APP_VERSION = '1.3.4';
+  const APP_VERSION_CODE = 16;
   /* v1.2.9 — 🔍 역설계 도구(안드로이드 패키지 이름) */
   const TOOL_APPS = {
     appmanager: { pkg: 'io.github.muntashirakon.AppManager', label: 'AppManager' },
@@ -1358,33 +1358,51 @@
     if (document.body) document.body.style.overflow = '';
   }
 
+  /* v1.3.4 — 탭 바와 패널, 저장값을 한 번에 맞춥니다(대화방 화면을 열어도 탭 표시가 어긋나지 않게). */
+  function paintTabBar(tab) {
+    const t = TAB_ORDER.indexOf(tab) !== -1 ? tab : 'debate';
+    S.tab = t;
+    try { saveSettings(); } catch (e) { }
+    if (!hasDom()) return t;
+    $$('#tabbar .tabbtn').forEach(function (b) {
+      const on = b.dataset.tab === t;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    TAB_ORDER.forEach(function (k) {
+      const pane = $('#pane-' + k);
+      if (pane) pane.hidden = k !== t;
+    });
+    return t;
+  }
+
   function switchTab(name, opts) {
     opts = opts || {};
     const tab = TAB_ORDER.indexOf(name) !== -1 ? name : 'debate';
     /* v1.3.2 — 대화방·상세·시트·모달 어디에 있든 탭을 누르면 그 화면을 닫고
-       설정 화면의 해당 탭으로 100% 이동합니다(탭이 먹통이 되지 않게). */
+       설정 화면의 해당 탭으로 100% 이동합니다(탭이 먹통이 되지 않게).
+       v1.3.4 — backToSetup 이 중간에 예외를 내도 대화방 화면은 반드시 닫습니다. */
     if (hasDom()) {
-      closeAllOverlays();
+      try { closeAllOverlays(); } catch (e) { }
       const debateView = $('#view-debate');
       if (debateView && !debateView.hidden) {
-        try { backToSetup(); } catch (e) { debateView.hidden = true; }
+        try { backToSetup(); }
+        catch (e) {
+          try { if (D) stopDebate(); } catch (e2) { }
+          D = null;
+        }
       }
+      if (debateView) debateView.hidden = true;
       const setupView = $('#view-setup');
       if (setupView) setupView.hidden = false;
       const sb = $('#startbar');
       if (sb) sb.hidden = false;
+      const live = $('#live-status-popup');
+      if (live && !live.hidden) { live.hidden = true; }
+      LIVE.reconnecting = '';
+      try { liveStop(); } catch (e) { }
     }
-    S.tab = tab;
-    saveSettings();
-    $$('#tabbar .tabbtn').forEach(function (b) {
-      const on = b.dataset.tab === tab;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    TAB_ORDER.forEach(function (t) {
-      const pane = $('#pane-' + t);
-      if (pane) pane.hidden = t !== tab;
-    });
+    paintTabBar(tab);
     if (tab === 'history') renderHistoryList();
     if (tab === 'ais') { renderAIList(); renderSummary(); }
     if (tab === 'conn') renderConnection();
@@ -2553,6 +2571,220 @@
     return ApiError('http', msg, detail, status);
   }
 
+  /* =========================================================
+     v1.3.4 — 🩺 응답 실패 원인 진단 + 원클릭 해결
+     코드 번호(401·429…)는 작게, 겉으로는 쉬운 말로만 보여 줍니다.
+     ========================================================= */
+  const KEY_PREFIXES = [
+    { re: /^aiza/i, service: 'gemini', label: 'Google Gemini' },
+    { re: /^sk-or-/i, service: 'openrouter', label: 'OpenRouter' },
+    { re: /^sk-ant-/i, service: 'anthropic', label: 'Anthropic' },
+    { re: /^gsk_/i, service: 'groq', label: 'Groq' },
+    { re: /^xai-/i, service: 'xai', label: 'xAI' },
+    { re: /^hf_/i, service: 'huggingface', label: 'Hugging Face' },
+    { re: /^mistral/i, service: 'mistral', label: 'Mistral' },
+    { re: /^sk-(proj-)?[A-Za-z0-9_-]{20,}$/i, service: 'openai', label: 'OpenAI' }
+  ];
+  const SERVICE_LABEL = {
+    openrouter: 'OpenRouter', gemini: 'Google Gemini', openai: 'OpenAI', anthropic: 'Anthropic',
+    groq: 'Groq', xai: 'xAI', huggingface: 'Hugging Face', mistral: 'Mistral',
+    magpie: '내 PC 게이트웨이(Magpie)', local: '내 PC 로컬 서버', custom: '직접 입력한 주소', none: '주소 없음'
+  };
+  /* 키 앞자리로 어느 서비스 키인지 알아봅니다 (키 전문은 쓰지 않습니다). */
+  function keyServiceOf(key) {
+    const k = String(key || '').trim();
+    if (!k) return null;
+    for (let i = 0; i < KEY_PREFIXES.length; i++) {
+      if (KEY_PREFIXES[i].re.test(k)) return KEY_PREFIXES[i];
+    }
+    return null;
+  }
+  /* 주소로 어느 서비스에 연결 중인지 알아봅니다. */
+  function baseInfoOf(base) {
+    const b = String(base || '').trim().toLowerCase();
+    if (!b) return { service: 'none', label: SERVICE_LABEL.none };
+    if (b.indexOf('openrouter.ai') !== -1) return { service: 'openrouter', label: SERVICE_LABEL.openrouter };
+    if (b.indexOf('generativelanguage.googleapis.com') !== -1) return { service: 'gemini', label: SERVICE_LABEL.gemini };
+    if (b.indexOf('api.openai.com') !== -1) return { service: 'openai', label: SERVICE_LABEL.openai };
+    if (b.indexOf('api.anthropic.com') !== -1) return { service: 'anthropic', label: SERVICE_LABEL.anthropic };
+    if (b.indexOf('api.mistral.ai') !== -1) return { service: 'mistral', label: SERVICE_LABEL.mistral };
+    if (b.indexOf('api.groq.com') !== -1) return { service: 'groq', label: SERVICE_LABEL.groq };
+    if (b.indexOf('api.x.ai') !== -1) return { service: 'xai', label: SERVICE_LABEL.xai };
+    if (b.indexOf('127.0.0.1:3425') !== -1 || b.indexOf('localhost:3425') !== -1) return { service: 'magpie', label: SERVICE_LABEL.magpie };
+    if (/(localhost|127\.0\.0\.1|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(b)) return { service: 'local', label: SERVICE_LABEL.local };
+    return { service: 'custom', label: SERVICE_LABEL.custom };
+  }
+  /* 이 주소에 이 모델 이름이 어울리는지 — 어긋나면 404가 납니다. */
+  function modelFitsBase(baseService, model) {
+    const m = String(model || '').trim();
+    if (!m) return true;
+    if (baseService === 'openrouter') return m.indexOf('/') !== -1;
+    if (baseService === 'gemini') return m.indexOf('/') === -1 && /^gemini/i.test(m);
+    if (baseService === 'openai') return m.indexOf('/') === -1 && /^(gpt|o\d|chatgpt|text-|davinci)/i.test(m);
+    if (baseService === 'anthropic') return m.indexOf('/') === -1 && /^claude/i.test(m);
+    if (baseService === 'mistral') return m.indexOf('/') === -1 && /^(mistral|codestral|open-|pixtral|ministral)/i.test(m);
+    return true;
+  }
+  /* 서비스에 맞는 기본 모델 — 주소를 바꿀 때 모델도 함께 맞춥니다. */
+  function modelForService(service, currentModel) {
+    const cur = String(currentModel || '').trim();
+    if (!service || service === 'custom' || service === 'local' || service === 'magpie') return cur;
+    if (modelFitsBase(service, cur)) return cur;
+    if (service === 'gemini') return GEMINI_FALLBACK_MODEL;
+    if (service === 'openrouter') return FREE_MODEL_LIST[0];
+    if (service === 'openai') return 'gpt-4o-mini';
+    if (service === 'mistral') return 'mistral-small-latest';
+    if (service === 'anthropic') return 'claude-3-5-haiku-latest';
+    return cur;
+  }
+  function vaultOtherKeyFor(base, key) {
+    try { return nextVaultKeyFor(base, key, {}) || null; } catch (e) { return null; }
+  }
+
+  /* 실패 하나를 사람이 바로 이해하는 말로 바꿉니다.
+     ctx = { base, key, model, name } — 지금 이 카드가 쓰는 연결 설정 */
+  function classifyFailureReason(err, ctx) {
+    ctx = ctx || {};
+    const status = Number(err && err.status) || 0;
+    const kind = String((err && err.kind) || '');
+    const msg = String((err && err.message) || err || '');
+    const detail = String((err && err.detail) || '');
+    const base = String(ctx.base || '');
+    const key = String(ctx.key || '');
+    const model = String(ctx.model || '');
+    const km = keyServiceOf(key);
+    const bi = baseInfoOf(base);
+    const mismatch = !!(km && bi && bi.service !== 'custom' && bi.service !== 'magpie' && bi.service !== 'none' && km.service !== bi.service);
+    const modelWrong = !modelFitsBase(bi.service, model);
+    const codeLabel = status ? 'HTTP ' + status : (kind === 'network' ? '연결 끊김' : '');
+    const out = {
+      code: 'other', icon: '⚠️', title: '답을 받지 못했어요', badge: '응답 실패',
+      why: '잠깐 문제가 생겼어요. 한 번 더 보내 보면 대개 해결됩니다.',
+      detail: detail, codeLabel: codeLabel, status: status, kind: kind,
+      mismatch: mismatch ? { keyService: km.service, keyLabel: km.label, baseService: bi.service, baseLabel: bi.label } : null,
+      modelWrong: modelWrong, model: model, baseLabel: bi.label,
+      actions: []
+    };
+    const A = {};
+    A.retry = { key: 'retry', label: '🔄 다시 시도' };
+    A.skip = { key: 'skip', label: '건너뛰기' };
+    const gemKey = geminiFallbackInfo();
+    A.gemini = gemKey
+      ? { key: 'gemini', label: '✨ Gemini 무료로 받기' }
+      : { key: 'gemini', label: '✨ Gemini 무료 키 넣고 받기' };
+    const rot = vaultOtherKeyFor(base, key);
+    A.vault = rot ? { key: 'vault-key', label: '🔑 보관함 다른 키로 다시' } : null;
+    A.freeModel = (bi.service === 'openrouter')
+      ? { key: 'free-model', label: '🔀 다른 무료 AI로 다시' } : null;
+    A.nonstream = { key: 'nonstream', label: '🐢 안정 모드로 다시' };
+    A.conn = { key: 'conn', label: '🔌 연결 탭에서 키 고치기' };
+
+    const failAuth = !isLimitStatus(status, detail) && (status === 401 || status === 403 ||
+      (status === 400 && /api[\s_-]?key|unauth|invalid_argument|invalid api key|incorrect api key/i.test(msg + ' ' + detail)));
+
+    if (failAuth) {
+      if (mismatch) {
+        out.code = 'mismatch';
+        out.icon = '🔑';
+        out.title = 'API 키와 주소가 서로 달라요';
+        out.badge = '키-주소 불일치';
+        out.why = '지금 연결 주소는 ' + bi.label + '인데, 넣어 둔 키는 ' + km.label + ' 키예요. 이 키로는 ' + bi.label + '가 받아 주지 않아요.';
+        out.actions = [
+          { key: 'fix-base', label: '🔄 ' + km.label + ' 주소로 바꾸고 다시 받기' },
+          A.vault, A.conn
+        ].filter(Boolean);
+      } else {
+        out.code = 'auth';
+        out.icon = '🔑';
+        out.title = 'API 키가 맞지 않아요';
+        out.badge = '인증 실패';
+        out.why = key
+          ? '키가 틀렸거나 기간이 끝났어요. 다른 키로 바꾸면 바로 다시 받아 볼 수 있어요.'
+          : '키가 비어 있거나 틀렸어요. 연결 탭에 키를 넣고 다시 받아 볼 수 있어요.';
+        out.actions = [A.vault, A.gemini, A.conn].filter(Boolean);
+      }
+      return out;
+    }
+
+    if (status === 404) {
+      if (mismatch) {
+        out.code = 'mismatch';
+        out.icon = '🧩';
+        out.title = '키·주소·모델이 서로 안 맞아요';
+        out.badge = '연결 설정 불일치';
+        out.why = '지금 ' + bi.label + ' 주소에 ' + km.label + ' 키가 들어 있어요. 키에 맞는 주소로 바꾸면 바로 됩니다.';
+        out.actions = [{ key: 'fix-base', label: '🔄 ' + km.label + ' 주소로 바꾸고 다시 받기' }, A.vault, A.conn].filter(Boolean);
+        return out;
+      }
+      out.code = 'notfound';
+      out.icon = '🧩';
+      out.title = '주소와 모델이 짝이 안 맞아요';
+      out.badge = '주소·모델 불일치';
+      out.why = model
+        ? (bi.label + ' 주소에서는 「' + clip(model, 40) + '」 모델을 찾지 못했어요. 모델 이름을 이 주소에 맞게 바꿔야 해요.')
+        : 'AI 모델 이름이 비어 있거나 주소가 바뀌었어요. 모델을 다시 골라 주세요.';
+      out.actions = [
+        { key: 'fix-model', label: '🔧 이 주소에 맞는 모델로 바꾸고 다시' },
+        A.freeModel, A.conn
+      ].filter(Boolean);
+      return out;
+    }
+
+    if (status === 402) {
+      out.code = 'credit';
+      out.icon = '💳';
+      out.title = '크레딧(충전금)이 모자라요';
+      out.badge = '잔액 부족';
+      out.why = '지금 고른 모델은 돈을 내야 해요. 무료 AI나 Gemini 무료로 바꾸면 바로 받을 수 있어요.';
+      out.actions = [A.gemini, A.freeModel, A.vault].filter(Boolean);
+      return out;
+    }
+
+    if (isLimitStatus(status, detail)) {
+      out.code = 'limit';
+      out.icon = '⏱️';
+      out.title = '무료 한도를 다 썼어요';
+      out.badge = '요청 한도 초과';
+      out.why = '같은 키로 짧은 시간에 너무 많이 물어봤어요. 다른 키나 Gemini 무료로 계속할 수 있어요.';
+      out.actions = [A.gemini, A.vault, A.freeModel].filter(Boolean);
+      return out;
+    }
+
+    const netLike = kind === 'network' || /failed to fetch|network|timeout|time out|끊|지연|응답이 없|load failed/i.test(msg);
+    if (netLike) {
+      out.code = 'network';
+      out.icon = '📡';
+      out.title = '서버와 연결이 끊겼어요';
+      out.badge = '연결 끊김';
+      out.why = '인터넷이 잠깐 끊겼거나 AI 서버가 응답하지 않았어요. 한 번 더 보내면 대부분 이어집니다.';
+      out.actions = [A.nonstream, A.retry, A.gemini].filter(Boolean);
+      return out;
+    }
+
+    if (status === 0 && /빈 응답|텍스트가 없|비어|empty/i.test(msg + ' ' + detail)) {
+      out.code = 'empty';
+      out.icon = '🫥';
+      out.title = 'AI가 빈 답을 보냈어요';
+      out.badge = '빈 응답';
+      out.why = '요청은 갔는데 돌아온 글이 비어 있었어요. 안정 모드로 한 번 더 받아 보면 대개 채워집니다.';
+      out.actions = [A.nonstream, A.freeModel, A.retry].filter(Boolean);
+      return out;
+    }
+
+    if (status >= 500) {
+      out.code = 'server';
+      out.icon = '🛠️';
+      out.title = 'AI 회사 서버가 잠시 불안정해요';
+      out.badge = '서버 오류';
+      out.why = 'AI 회사 쪽 서버에 잠깐 문제가 생겼어요. 조금 있다 다시 하면 됩니다.';
+      out.actions = [A.retry, A.freeModel, A.gemini].filter(Boolean);
+      return out;
+    }
+
+    out.actions = [A.retry, A.freeModel, A.gemini, A.conn].filter(Boolean);
+    return out;
+  }
+
   async function safeText(res) {
     try { return (await res.text()).slice(0, 1200); } catch (e) { return ''; }
   }
@@ -3448,6 +3680,10 @@
     $('#view-debate').hidden = false;
     $('#startbar').hidden = true;
     $('#debate-actions').hidden = false;
+    /* v1.3.4 — 어느 탭에서 시작했어도 탭 표시를 '대화방'으로 맞춥니다.
+       (연결 탭에서 시작했는데 탭은 '연결'로 남아 있던 버그 수정) */
+    try { paintTabBar('debate'); } catch (e) { }
+    try { clearBatchRecovery(); } catch (e) { }
     window.scrollTo({ top: 0, behavior: 'auto' });
 
     $('#d-topic').textContent = D.topic;
@@ -3522,6 +3758,8 @@
     try {
       await runProposals();
       if (!D || D !== room || room.stopped) return;
+      /* v1.3.4 — 1단계에서 아무도 답을 못 받았으면 2단계로 넘어가지 않습니다. */
+      if (!stage1Usable()) { stage1AllFailed(); return; }
       await runCritiques();
       if (!D || D !== room || room.stopped) return;
       await runSynthesis();
@@ -3534,6 +3772,156 @@
         toast('진행 중 오류가 발생했습니다: ' + (e.message || e));
         room.status = 'stopped';
         renderActions();
+      }
+    }
+  }
+
+  /* =========================================================
+     v1.3.4 — 😵 1단계 전원 실패 · 화면 가운데 일괄 해결 카드
+     ========================================================= */
+  function stage1Usable() {
+    return !!(D && (D.proposals || []).some(function (p) { return p && p.text && String(p.text).trim(); }));
+  }
+
+  function stage1FailureDiag() {
+    const list = (D && D.proposals ? D.proposals : []).filter(function (p) { return p && p.error; });
+    const first = list.find(function (p) { return p.errorInfo; }) || list[0] || null;
+    const err = first && first.errorInfo
+      ? { status: first.errorInfo.status, kind: first.errorInfo.kind, message: first.errorInfo.message, detail: first.errorInfo.detail }
+      : { message: (first && first.error) || '응답을 받지 못했습니다.' };
+    const ctx = first && first.errorInfo
+      ? { base: first.errorInfo.base || (D.conn || {}).baseUrl || '', key: (D.conn || {}).apiKey || '', model: first.errorInfo.model || '' }
+      : { base: (D.conn || {}).baseUrl || '', key: (D.conn || {}).apiKey || '', model: (D.conn || {}).model || '' };
+    const diag = classifyFailureReason(err, ctx);
+    diag.ctx = ctx;
+    diag.failed = list.length;
+    diag.total = (D.proposals || []).length;
+    return diag;
+  }
+
+  function batchActionsFor(diag) {
+    const conn = (D && D.conn) || S.connection || {};
+    const base = String(conn.baseUrl || '');
+    const key = String(conn.apiKey || '');
+    const g = geminiFallbackInfo();
+    const acts = [];
+    if (diag && diag.mismatch) acts.push({ key: 'fix-base', label: '🔄 키-주소 자동 맞추고 전체 다시' });
+    if (vaultOtherKeyFor(base, key)) acts.push({ key: 'vault-key', label: '🔑 보관함 다른 키로 전체 다시' });
+    acts.push(g
+      ? { key: 'gemini', label: '✨ Gemini 무료로 전환해 전체 다시' }
+      : { key: 'gemini', label: '✨ Gemini 무료 키 넣고 전체 다시' });
+    if (!acts.length) acts.push({ key: 'retry', label: '🔄 전체 다시 시도' });
+    acts.push({ key: 'conn', label: '🔌 연결 탭에서 키 확인' });
+    return acts;
+  }
+
+  function batchRecoveryHTML(diag) {
+    const acts = batchActionsFor(diag);
+    const primary = acts[0];
+    const rest = acts.slice(1);
+    const n = (D.ais || []).length;
+    const failed = diag.failed || n;
+    return '<div class="fp-card" role="dialog" aria-modal="true" aria-labelledby="fp-title">' +
+      '<span class="fp-ico" aria-hidden="true">😵</span>' +
+      '<b class="fp-title" id="fp-title">참여 AI ' + n + '명 모두 답을 못 받았어요</b>' +
+      '<span class="fp-badge">' + diag.icon + ' ' + esc(diag.title) + '</span>' +
+      '<p class="fp-why">' + esc(diag.why) + ' 2단계로 넘어가지 않고 여기서 멈췄어요.</p>' +
+      '<button type="button" class="fp-primary" data-fpact="' + esc(primary.key) + '">' + esc(primary.label) + '</button>' +
+      (rest.length
+        ? '<div class="fp-more">' + rest.map(function (a) {
+          return '<button type="button" class="fp-secondary" data-fpact="' + esc(a.key) + '">' + esc(a.label) + '</button>';
+        }).join('') + '</div>'
+        : '') +
+      '<div class="fp-foot">' +
+        '<span class="fp-count">' + failed + '명 중 ' + failed + '명 실패</span>' +
+        '<button type="button" class="fp-close" data-fpact="close">닫기</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function showBatchRecovery() {
+    if (!hasDom() || !D) return;
+    const box = $('#fix-panel');
+    if (!box) return;
+    /* 멈춘 상태에서는 진행 팝업(대기 중)이 해결 카드를 가리지 않게 합니다. */
+    const live = $('#live-status-popup');
+    if (live && !live.hidden) live.hidden = true;
+    try { liveStop(); } catch (e) { }
+    const diag = stage1FailureDiag();
+    box.innerHTML = batchRecoveryHTML(diag);
+    box.hidden = false;
+    box.setAttribute('aria-hidden', 'false');
+    if (!box._wired) {
+      box._wired = true;
+      box.addEventListener('click', function (ev) {
+        const b = ev.target.closest ? ev.target.closest('[data-fpact]') : null;
+        if (!b) return;
+        batchAction(b.dataset.fpact);
+      });
+    }
+    liveEvent('😵 1단계 전원 실패 · 아래 버튼 하나로 다시 시작할 수 있어요', 'err');
+    setTimeout(function () { try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { } }, 60);
+  }
+
+  function clearBatchRecovery() {
+    if (!hasDom()) return;
+    const box = $('#fix-panel');
+    if (!box) return;
+    box.hidden = true;
+    box.setAttribute('aria-hidden', 'true');
+    box.innerHTML = '';
+  }
+
+  function batchAction(kind) {
+    if (!D) return;
+    if (kind === 'close') { clearBatchRecovery(); return; }
+    if (kind === 'conn') { clearBatchRecovery(); openConnTab('#keyvault'); return; }
+    let opts = {};
+    if (kind !== 'retry') {
+      const diag = stage1FailureDiag();
+      runFailureAction(kind, diag, diag.ctx || {}, { retry: function (o) { opts = o || {}; } });
+    }
+    clearBatchRecovery();
+    retryStage1All(opts);
+  }
+
+  function stage1AllFailed() {
+    if (!D) return;
+    D.status = 'stopped';
+    D.stopped = true;
+    if (D.abort) { try { D.abort.abort(); } catch (e) { } }
+    $$('#proposals .proposal.live, #critiques .crit.live').forEach(function (el) { markStopped(el, ''); });
+    updateRunStatus('응답을 받지 못해 멈췄습니다', '');
+    refreshRunStatus();
+    renderActions();
+    showBatchRecovery();
+    try { saveHistory(); } catch (e) { }
+  }
+
+  /* 한 번에 모든 AI에게 다시 묻고, 성공하면 다음 단계로 이어서 갑니다. */
+  async function retryStage1All(opts) {
+    if (!D) return;
+    const room = D;
+    opts = opts || {};
+    D.stopped = false;
+    D.status = 'running';
+    D.abort = new AbortController();
+    renderActions();
+    liveShow();
+    liveEvent('🔁 전체 다시 시도 · ' + (D.ais || []).length + '명에게 다시 묻습니다', 'resume');
+    try {
+      await runProposals(opts);
+      if (!D || D !== room || room.stopped) return;
+      if (!stage1Usable()) { stage1AllFailed(); return; }
+      await runCritiques();
+      if (!D || D !== room || room.stopped) return;
+      await runSynthesis();
+    } catch (e) {
+      if (!D || D !== room) return;
+      if (!room.stopped) {
+        room.status = 'stopped';
+        renderActions();
+        showBatchRecovery();
       }
     }
   }
@@ -3555,8 +3943,23 @@
     $('#run-count').textContent = right || '';
   }
 
+  /* v1.3.4 — 대화방 화면은 D 가 있을 때만 보입니다.
+     다른 탭으로 옴겼는데 비동기 콜백이 대화방을 다시 그리는 일을 막습니다. */
+  function enforceViewState() {
+    if (!hasDom()) return false;
+    const vd = $('#view-debate');
+    if (!vd) return false;
+    if (!D && !vd.hidden) {
+      vd.hidden = true;
+      const vs = $('#view-setup'); if (vs) vs.hidden = false;
+      const sb = $('#startbar'); if (sb) sb.hidden = false;
+      return true;
+    }
+    return false;
+  }
+
   function refreshRunStatus() {
-    if (!D) return;
+    if (!D) { enforceViewState(); return; }
     if (D.status === 'done') {
       updateRunStatus('완료', D.ais.length + '개 안 · 비평 ' + D.rounds + '라운드');
       return;
@@ -3616,7 +4019,7 @@
     return wrap.firstElementChild;
   }
 
-  async function runProposals() {
+  async function runProposals(opts) {
     D.stage = 1;
     D.proposals = D.ais.map(function (ai, i) {
       return {
@@ -3644,7 +4047,7 @@
       workers.push((async function () {
         while (D && cursor < D.proposals.length && !D.stopped) {
           const i = cursor++;
-          await generateProposal(i);
+          await generateProposal(i, opts);
           if (!D || D.stopped) break;
         }
       })());
@@ -3652,19 +4055,21 @@
     await Promise.all(workers);
   }
 
-  async function generateProposal(i) {
+  async function generateProposal(i, opts) {
+    opts = opts || {};
     if (!D) return;
     const p = D.proposals[i];
     const el = document.getElementById('prop-' + i);
     if (!el || D.stopped) return;
     el.classList.add('live');
-    setCardStatus(el, '작성 중', true);
+    setCardStatus(el, opts.nonStream ? '안정 모드로 다시 받는 중' : '작성 중', true);
     const body = el.querySelector('.speech-body');
     body.textContent = '';
     el.querySelector('.prop-title').hidden = true;
     clearCardError(el);
 
     let full = '';
+    let cardCtx = { name: p.name, base: '', key: '', model: '' };
     try {
       if (D.demo) {
         const demo = (D.mode === 'reverse' && window.DEBATE_DEMO.reverseProposal)
@@ -3676,9 +4081,12 @@
         }, D.abort.signal);
       } else {
         const cfg = cfgFor(p);
+        if (opts.model) cfg.model = opts.model;
+        cardCtx = { name: p.name, base: cfg.base, key: cfg.key, model: cfg.model };
         await streamChat({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: proposalMessages(p), signal: D.abort.signal,
+          nonStream: !!opts.nonStream,
           onDelta: function (chunk) { full += chunk; body.textContent = full; },
           onNotice: function (msg) { setCardStatus(el, msg); },
           onReset: function () { full = ''; body.textContent = ''; },
@@ -3692,14 +4100,15 @@
         return;
       }
       p.error = e.message || String(e);
+      p.errorInfo = { status: (e && e.status) || 0, kind: (e && e.kind) || '', message: p.error, detail: (e && e.detail) || '', base: cardCtx.base, key: cardCtx.key, model: cardCtx.model };
       /* v1.2.9 — ⚡ 원스톱: 429·연결 끊김은 한 번 더 자동으로 시도하고 계속 달립니다. */
       if (D && !D.stopped && isDropError(e) && (p.autoTries = (p.autoTries || 0) + 1) <= RECONNECT_TRIES) {
         setCardStatus(el, '연결이 끊겨 자동으로 다시 연결합니다…');
         liveReconnect('제안 · ' + (p.name || 'AI') + ' 재연결 중');
-        setTimeout(function () { if (D && !D.stopped) retryProposal(i); }, RECONNECT_DELAY_MS);
+        setTimeout(function () { if (D && !D.stopped) retryProposal(i, opts); }, RECONNECT_DELAY_MS);
         return;
       }
-      showCardError(el, e, function () { retryProposal(i); });
+      showCardError(el, e, function (o) { retryProposal(i, o); }, cardCtx);
     } finally {
       el.classList.remove('live');
       if (!p.counted) { p.counted = true; bumpStep(); }
@@ -3714,7 +4123,7 @@
     p.text = parsed.body.trim() || full.trim();
     if (!p.text) {
       p.error = '빈 응답';
-      showCardError(el, ApiError('http', '빈 응답을 받았습니다.', '', 0), function () { retryProposal(i); });
+      showCardError(el, ApiError('http', '빈 응답을 받았습니다.', '', 0), function (o) { retryProposal(i, o); }, { name: p.name });
       return;
     }
     const titleEl = el.querySelector('.prop-title');
@@ -3757,13 +4166,14 @@
     return { title: title, body: raw.replace(m[0], '').trim() };
   }
 
-  function retryProposal(i) {
+  function retryProposal(i, opts) {
     if (!D) return;
     if (D.stopped) { D.stopped = false; D.status = 'running'; D.abort = new AbortController(); }
     const p = D.proposals[i];
     p.counted = false;
     p.error = null;
-    generateProposal(i);
+    p.autoTries = 0;
+    generateProposal(i, opts || {});
   }
 
   /* ---------------------------------------------------- 2단계 */
@@ -3865,7 +4275,8 @@
     return document.getElementById('crit-' + r + '-' + i);
   }
 
-  async function generateCritique(r, i) {
+  async function generateCritique(r, i, opts) {
+    opts = opts || {};
     const c = findCritique(r, i);
     const el = findCritiqueEl(r, i);
     if (!c || !el || !D || D.stopped) return;
@@ -3888,6 +4299,7 @@
     clearCardError(el);
 
     let full = '';
+    let cardCtx = { name: c.name };
     try {
       if (D.demo) {
         full = (D.mode === 'reverse' && window.DEBATE_DEMO.reverseCritique)
@@ -3897,9 +4309,12 @@
       } else {
         const ai = D.ais[i];
         const cfg = cfgFor(ai);
+        if (opts.model) cfg.model = opts.model;
+        cardCtx = { name: c.name, base: cfg.base, key: cfg.key, model: cfg.model };
         await streamChat({
           base: cfg.base, key: cfg.key, model: cfg.model,
           messages: critiqueMessages(c, ai), signal: D.abort.signal,
+          nonStream: !!opts.nonStream,
           onDelta: function (chunk) { full += chunk; body.textContent = full; },
           onNotice: function (msg) { setCardStatus(el, msg); },
           onReset: function () { full = ''; body.textContent = ''; },
@@ -3913,13 +4328,14 @@
         return;
       }
       c.error = e.message || String(e);
+      c.errorInfo = { status: (e && e.status) || 0, kind: (e && e.kind) || '', message: c.error, detail: (e && e.detail) || '', base: cardCtx.base, key: cardCtx.key, model: cardCtx.model };
       /* v1.2.9 — ⚡ 원스톱: 비평도 한 번 더 자동으로 시도합니다. */
       if (D && D.oneStop && !D.stopped && (c.autoTries = (c.autoTries || 0) + 1) <= 1) {
         setCardStatus(el, '연결이 끊겨 자동으로 다시 시도합니다…');
-        setTimeout(function () { if (D && !D.stopped) retryCritique(r, i); }, 1500);
+        setTimeout(function () { if (D && !D.stopped) retryCritique(r, i, opts); }, 1500);
         return;
       }
-      showCardError(el, e, function () { retryCritique(r, i); });
+      showCardError(el, e, function (o) { retryCritique(r, i, o); }, cardCtx);
     } finally {
       el.classList.remove('live');
       if (!c.counted) { c.counted = true; bumpStep(); }
@@ -3931,7 +4347,7 @@
     const text = String(full || '').trim();
     c.text = text;
     if (!text) {
-      showCardError(el, ApiError('http', '빈 응답을 받았습니다.', '', 0), function () { retryCritique(c.round, D.ais.findIndex(function (a) { return a.id === c.aiId; })); });
+      showCardError(el, ApiError('http', '빈 응답을 받았습니다.', '', 0), function (o) { retryCritique(c.round, D.ais.findIndex(function (a) { return a.id === c.aiId; }), o); }, { name: c.name });
       return;
     }
     c.rec = parseRecommendation(text);
@@ -4036,12 +4452,12 @@
     D.votes = v;
   }
 
-  function retryCritique(r, i) {
+  function retryCritique(r, i, opts) {
     if (!D) return;
     if (D.stopped) { D.stopped = false; D.status = 'running'; D.abort = new AbortController(); }
     const c = findCritique(r, i);
-    if (c) { c.counted = false; c.error = null; c.rec = null; }
-    generateCritique(r, i);
+    if (c) { c.counted = false; c.error = null; c.rec = null; c.autoTries = 0; }
+    generateCritique(r, i, opts);
   }
 
   /* ---------------------------------------------------- 3단계 */
@@ -5878,6 +6294,7 @@
 
   function paintLiveStatus() {
     if (!hasDom()) return;
+    try { enforceViewState(); } catch (e) { }
     const el = $('#live-status-popup');
     if (!el || el.hidden) return;
     const head = liveHeadline();
@@ -5892,12 +6309,17 @@
     }
     const body = $('#lsp-body');
     if (body) {
+      const dropped = droppedUnits().length;
       body.hidden = !!LIVE.collapsed;
       body.innerHTML = '<ul class="lsp-steps">' + liveSteps().join('') + '</ul>' +
         (LIVE.events.length
           ? '<div class="lsp-events">' + LIVE.events.slice(0, 3).map(function (e) {
             return '<span class="lsp-ev ' + esc(e.kind) + '">' + esc(e.text) + '</span>';
           }).join('') + '</div>'
+          : '') +
+        /* v1.3.4 — 끊긴 카드가 여러 개면 진행 팝업에서 한거번에 다시 */
+        (dropped >= 2 && D && !D.stopped
+          ? '<button type="button" class="lsp-fix" data-lspact="batch-retry">🔁 끊긴 ' + dropped + '곳 한꺼번에 다시</button>'
           : '');
     }
     const tog = $('#lsp-toggle');
@@ -5967,6 +6389,19 @@
   function wireLiveStatus() {
     if (!hasDom()) return;
     if ($('#lsp-toggle')) $('#lsp-toggle').addEventListener('click', toggleLiveStatus);
+    if ($('#lsp-body')) $('#lsp-body').addEventListener('click', function (ev) {
+      const b = ev.target.closest ? ev.target.closest('[data-lspact]') : null;
+      if (!b || b.dataset.lspact !== 'batch-retry' || !D || D.stopped) return;
+      const units = droppedUnits();
+      if (!units.length) return;
+      toast('🔁 끊긴 ' + units.length + '곳을 다시 불러옵니다');
+      liveEvent('🔁 끊긴 ' + units.length + '곳을 한꺼번에 다시 부릅니다', 'resume');
+      units.slice(0, 6).forEach(function (u, k) {
+        setTimeout(function () {
+          if (D && !D.stopped) { try { u.run(); } catch (e) { } }
+        }, 200 + k * 260);
+      });
+    });
     if ($('#lsp-close')) $('#lsp-close').addEventListener('click', function () {
       const el = $('#live-status-popup');
       if (el) el.hidden = true;
@@ -7634,32 +8069,179 @@
       : '무료 한도로 다른 모델로 전환해 응답: ' + model;
   }
 
-  function showCardError(el, err, onRetry) {
+  /* v1.3.4 — 연결 설정을 실행 중인 대화(D.conn)와 저장값(S.connection)에 함께 반영 */
+  function setRuntimeConnection(patch) {
+    const p = Object.assign({}, patch || {});
+    if (typeof p.apiKey === 'string') p.apiKey = p.apiKey;
+    if (D && D.conn) D.conn = Object.assign({}, D.conn, p);
+    Object.assign(S.connection, p);
+    S.demo = false;
+    try { saveSettings(); } catch (e) { }
+    if (hasDom()) {
+      try { renderConnection(); renderSummary(); } catch (e) { }
+    }
+  }
+  /* 주소(서비스)를 바꾸면 그 서비스에 맞게 모델 이름도 함께 맞춥니다. */
+  function alignModelsForService(service) {
+    if (!D) return;
+    (D.ais || []).forEach(function (a) { a.model = modelForService(service, a.model); });
+    (D.proposals || []).forEach(function (p) { p.model = modelForService(service, p.model); });
+    (D.critiques || []).forEach(function (c) { c.model = modelForService(service, c.model); });
+  }
+  function focusFieldSoon(sel) {
+    setTimeout(function () {
+      if (!hasDom()) return;
+      const el = $(sel);
+      if (!el) return;
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { }
+      try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { } }
+      if (el.select && typeof el.value === 'string' && el.value) { try { el.select(); } catch (e) { } }
+    }, 140);
+  }
+  /* 연결 탭으로 이동해 키 칸에 바로 커서를 둡니다. */
+  function openConnTab(fieldSel) {
+    switchTab('conn');
+    const realBtn = $('#mode-seg [data-mode="real"]');
+    const realFields = $('#real-fields');
+    if (realFields && realFields.hidden && realBtn) { try { realBtn.click(); } catch (e) { } }
+    focusFieldSoon(fieldSel || '#f-key');
+  }
+
+  /* 실패 카드의 버튼 하나를 실행합니다. api.retry(opts)로 그 AI만 다시 부릅니다. */
+  function runFailureAction(kind, diag, ctx, api) {
+    ctx = ctx || {};
+    api = api || {};
+    const conn = (D && D.conn) || S.connection || {};
+    const base = String(ctx.base || conn.baseUrl || '');
+    const key = String(ctx.key || conn.apiKey || '');
+    const model = String(ctx.model || '').trim();
+    const retry = typeof api.retry === 'function' ? api.retry : function () { };
+    const toastMsg = function (m) { try { toast(m); } catch (e) { } };
+
+    if (kind === 'retry') { retry(); return 'retry'; }
+
+    if (kind === 'vault-key') {
+      const rot = vaultOtherKeyFor(base, key) || vaultOtherKeyFor(String(conn.baseUrl || ''), key);
+      if (!rot) { openConnTab('#keyvault'); return 'conn'; }
+      const svc = rot.service;
+      const meta = KEY_SERVICES[svc] || {};
+      const nextModel = modelForService(svc, model);
+      setActiveVaultKey(rot.id);
+      setRuntimeConnection({ baseUrl: meta.base || base, apiKey: rot.key, model: nextModel, preset: svc });
+      alignModelsForService(svc);
+      toastMsg('🔑 ' + keyBadgeLabel(rot) + '로 다시 받아 봅니다');
+      retry({ model: nextModel });
+      return 'vault-key';
+    }
+
+    if (kind === 'fix-base') {
+      const ks = (diag && diag.mismatch && diag.mismatch.keyService) || (keyServiceOf(key) || {}).service || '';
+      const meta = KEY_SERVICES[ks] || null;
+      if (!meta || !meta.base) { openConnTab('#f-base'); return 'conn'; }
+      const nextModel = modelForService(ks, model);
+      setRuntimeConnection({ baseUrl: meta.base, apiKey: key, model: nextModel, preset: ks });
+      alignModelsForService(ks);
+      toastMsg('🔄 ' + meta.label + ' 주소에 키를 맞췄어요 · 다시 받아 봅니다');
+      retry({ model: nextModel });
+      return 'fix-base';
+    }
+
+    if (kind === 'fix-model') {
+      const svc = (baseInfoOf(base) || {}).service || '';
+      const nextModel = modelForService(svc, model);
+      if (!nextModel) { openConnTab('#f-model'); return 'conn'; }
+      setRuntimeConnection({ model: nextModel });
+      toastMsg('🔧 이 주소에 맞는 모델 「' + nextModel + '」(으)로 바꿔 다시 받아 봅니다');
+      retry({ model: nextModel });
+      return 'fix-model';
+    }
+
+    if (kind === 'free-model') {
+      const next = fallbackCandidates(model, [])[0] || FREE_MODEL_LIST[0];
+      if (!next) { retry(); return 'retry'; }
+      toastMsg('🔀 다른 무료 AI 「' + next.replace(/:free$/, '') + '」(으)로 다시 받아 봅니다');
+      retry({ model: next });
+      return 'free-model';
+    }
+
+    if (kind === 'nonstream') {
+      toastMsg('🐢 안정 모드(한 번에 받기)로 다시 시도합니다');
+      retry({ nonStream: true });
+      return 'nonstream';
+    }
+
+    if (kind === 'gemini') {
+      const g = geminiFallbackInfo();
+      if (!g) {
+        openConnTab('#f-gemini-fallback');
+        toastMsg('✨ Gemini 무료 키를 붙여넣고 다시 시도해 주세요');
+        return 'conn';
+      }
+      const nextModel = GEMINI_FALLBACK_MODEL;
+      setRuntimeConnection({ baseUrl: g.base, apiKey: g.key, model: nextModel, preset: 'gemini' });
+      alignModelsForService('gemini');
+      toastMsg('✨ Gemini 무료로 받아 봅니다');
+      retry({ model: nextModel, nonStream: true });
+      return 'gemini';
+    }
+
+    if (kind === 'conn') {
+      openConnTab('#f-key');
+      return 'conn';
+    }
+    retry();
+    return 'retry';
+  }
+
+  /* 실패 카드 — 큰 아이콘·한 줄 제목·쉬운 설명·큰 주 버튼 하나 + 보조 버튼 */
+  function showCardError(el, err, onRetry, ctx) {
     clearCardError(el);
-    const isNet = err && err.kind === 'network';
-    const box = document.createElement('div');
-    box.className = 'speech-error';
-    const drop = isNet || (err && err.status === 429);
-    box.innerHTML = '<b>' + (drop ? '연결이 끊겼습니다' : '응답을 받지 못했습니다') + '</b>' +
-      '<p>' + esc(err.message || String(err)) + (drop ? '\n\n잠시 뒤 자동으로 다시 연결합니다 · 다른 무료 모델로 우회해 이어서 받습니다.' : '') + '</p>' +
-      '<p class="hint">이어서 하려면 아래 <b>🔄 재연결</b>을 눌러도 됩니다.</p>' +
-      (err.detail ? '<details><summary>자세히 보기</summary><pre>' + esc(err.detail) + '</pre></details>' : '') +
-      '<div class="speech-error-actions">' +
-        '<button type="button" class="btn ghost" data-retry>' + (drop ? '🔄 재연결' : '다시 시도') + '</button>' +
-        '<button type="button" class="btn ghost" data-skip>건너뛰기</button>' +
+    ctx = ctx || {};
+    const diag = classifyFailureReason(err, ctx);
+    const ownerDoc = (el && el.ownerDocument) || (typeof document !== 'undefined' ? document : null);
+    if (!ownerDoc) return diag;
+    const box = ownerDoc.createElement('div');
+    box.className = 'speech-error se-' + diag.code;
+    box.setAttribute('data-code', diag.code);
+    const acts = (diag.actions || []).slice(0, 3);
+    const primary = acts[0] || { key: 'retry', label: '🔄 다시 시도' };
+    const rest = acts.slice(1);
+    box.innerHTML =
+      '<div class="se-head">' +
+        '<span class="se-ico" aria-hidden="true">' + diag.icon + '</span>' +
+        '<div class="se-headtext">' +
+          '<b class="se-title">' + esc(diag.title) + '</b>' +
+          '<span class="se-sub">' + esc(ctx.name ? (ctx.name + ' · ' + diag.badge) : diag.badge) + '</span>' +
+        '</div>' +
+        (diag.codeLabel ? '<span class="se-code">' + esc(diag.codeLabel) + '</span>' : '') +
+      '</div>' +
+      '<p class="se-why">' + esc(diag.why) + '</p>' +
+      '<button type="button" class="se-primary" data-seact="' + esc(primary.key) + '">' + esc(primary.label) + '</button>' +
+      (rest.length
+        ? '<div class="se-more">' + rest.map(function (a) {
+          return '<button type="button" class="se-secondary" data-seact="' + esc(a.key) + '">' + esc(a.label) + '</button>';
+        }).join('') + '</div>'
+        : '') +
+      '<div class="se-foot">' +
+        '<button type="button" class="se-skip" data-seact="skip">' + esc((diag.actions || []).length ? '이 AI 건너뛰기' : '건너뛰기') + '</button>' +
+        (diag.detail ? '<details><summary>자세히 보기</summary><pre>' + esc(diag.detail) + '</pre></details>' : '') +
       '</div>';
     el.appendChild(box);
-    const retry = box.querySelector('[data-retry]');
-    const skip = box.querySelector('[data-skip]');
-    retry.addEventListener('click', function () {
-      box.remove();
-      onRetry();
+    const api = { retry: onRetry };
+    box.addEventListener('click', function (ev) {
+      const b = ev.target.closest ? ev.target.closest('[data-seact]') : null;
+      if (!b) return;
+      const act = b.dataset.seact;
+      if (act === 'skip') {
+        box.remove();
+        const st = el.querySelector('.prop-status, .crit-status');
+        if (st) st.textContent = '건너뜀';
+        return;
+      }
+      const rs = runFailureAction(act, classifyFailureReason(err, ctx), ctx, api);
+      if (rs !== 'conn') box.remove();
     });
-    skip.addEventListener('click', function () {
-      box.remove();
-      const st = el.querySelector('.prop-status, .crit-status');
-      if (st) st.textContent = '건너뜀';
-    });
+    return diag;
   }
 
   function showFatal(err) {
@@ -7703,7 +8285,14 @@
       return;
     }
     if (D.status === 'stopped') {
-      const can = D.proposals.filter(function (p) { return p.text; }).length >= 2;
+      const okN = D.proposals.filter(function (p) { return p.text; }).length;
+      /* v1.3.4 — 한 명도 답을 못 받았으면 바로 '전체 다시 시도' */
+      if (!okN && D.proposals.length) {
+        bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
+          '<button type="button" class="btn primary" data-act="retry-all">🔄 전체 다시 시도</button>';
+        return;
+      }
+      const can = okN >= 2;
       bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
         '<button type="button" class="btn refresh-btn" data-act="refresh">🔄 새로고침</button>' +
         '<button type="button" class="btn primary" data-act="judge"' + (can ? '' : ' disabled') + '>결론 도출</button>';
@@ -8042,6 +8631,7 @@
       $('#view-debate').hidden = false;
       $('#startbar').hidden = true;
       $('#debate-actions').hidden = false;
+      try { paintTabBar('debate'); } catch (e) { }
       applyChatStyle();
       renderRoomBar();
       focusContinue();
@@ -8051,6 +8641,14 @@
     if (!rec) { toast('그 대화방을 찾지 못했습니다'); return false; }
     try { if (D) saveHistory(); } catch (e) { }
     restoreRoom(rec);
+    /* v1.3.4 — 제안이 하나도 없는 방(전원 실패)을 다시 열면 바로 해결 카드를 띄웁니다. */
+    try {
+      if (D && (D.proposals || []).length && !(D.proposals || []).some(function (p) { return p.text; })) {
+        D.status = 'stopped';
+        renderActions();
+        showBatchRecovery();
+      }
+    } catch (e) { }
     return true;
   }
 
@@ -11259,6 +11857,7 @@
       const act = b.dataset.act;
       if (act === 'stop') stopDebate();
       if (act === 'setup') backToSetup();
+      if (act === 'retry-all') { clearBatchRecovery(); retryStage1All({}); }
       if (act === 'copy') copyResult();
       if (act === 'opinion') openOpinionModal();
       if (act === 'refresh') refreshWithNotes();
@@ -11855,6 +12454,28 @@
       closeNewRoomModal: closeNewRoomModal,
       autoGrowTA: autoGrowTA,
       isDropError: isDropError,
+      /* v1.3.4 — 🩺 실패 원인 진단 · 원클릭 해결 · 윈전 실패 일괄 카드 · 탭 표시 동기화 */
+      classifyFailureReason: classifyFailureReason,
+      keyServiceOf: keyServiceOf,
+      baseInfoOf: baseInfoOf,
+      modelFitsBase: modelFitsBase,
+      modelForService: modelForService,
+      showCardError: showCardError,
+      runFailureAction: runFailureAction,
+      setRuntimeConnection: setRuntimeConnection,
+      alignModelsForService: alignModelsForService,
+      stage1Usable: stage1Usable,
+      stage1FailureDiag: stage1FailureDiag,
+      batchActionsFor: batchActionsFor,
+      batchRecoveryHTML: batchRecoveryHTML,
+      showBatchRecovery: showBatchRecovery,
+      clearBatchRecovery: clearBatchRecovery,
+      batchAction: batchAction,
+      stage1AllFailed: stage1AllFailed,
+      retryStage1All: retryStage1All,
+      paintTabBar: paintTabBar,
+      enforceViewState: enforceViewState,
+      KEY_PREFIXES: KEY_PREFIXES,
       liveReconnect: liveReconnect,
       liveEvent: liveEvent,
       liveSteps: liveSteps,

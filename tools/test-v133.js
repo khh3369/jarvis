@@ -71,28 +71,27 @@ function rec(over) {
 
 (async () => {
   /* ================================================================
-     ① 버전 · 배포 자산
+     ① 버전 · 배포 자산 (v1.3.3 기능 회귀 — 버전 값은 현재 빌드와 일치하는지만 봅니다)
      ================================================================ */
-  console.log('[1] 버전 · 배포 자산 (v1.3.3 / versionCode 15)');
-  eq(vjson.version, '1.3.3', 'version.json 1.3.3');
-  eq(vjson.versionCode, 15, 'version.json versionCode 15');
-  has(vjson.notes, '보조 Gemini', '업데이트 안내에 보조 Gemini 무료 키');
-  has(vjson.notes, '429', '업데이트 안내에 429 완화');
-  has(vjson.notes, '3.2초', '업데이트 안내에 3.2초 간격');
-  eq(app.APP_VERSION, '1.3.3', 'app.js APP_VERSION 1.3.3');
-  eq(app.APP_VERSION_CODE, 15, 'app.js APP_VERSION_CODE 15');
-  has(sw, 'ai-debate-v1.3.3', '서비스 워커 캐시 v1.3.3');
-  has(indexHtml, 'app.js?v=1.3.3', 'index.html app.js 캐시 쿼리');
-  has(indexHtml, 'app.css?v=1.3.3', 'index.html app.css 캐시 쿼리');
-  has(indexHtml, 'demo.js?v=1.3.3', 'index.html demo.js 캐시 쿼리');
-  has(indexHtml, '>v1.3.3</button>', '상단 버전 표시');
+  const VER = app.APP_VERSION;
+  const VCODE = app.APP_VERSION_CODE;
+  console.log('[1] 버전 · 배포 자산 (현재 v' + VER + ' / versionCode ' + VCODE + ')');
+  eq(vjson.version, VER, 'version.json 과 app.js 버전이 같음 (' + VER + ')');
+  eq(vjson.versionCode, VCODE, 'version.json 과 app.js versionCode 가 같음 (' + VCODE + ')');
+  ok(String(vjson.notes || '').length > 60, '업데이트 안내 문구가 있음');
+  has(vjson.notes, 'Gemini', '업데이트 안내에 Gemini 무료 안내');
+  has(sw, 'ai-debate-v' + VER, '서비스 워커 캐시 v' + VER);
+  has(indexHtml, 'app.js?v=' + VER, 'index.html app.js 캐시 쿼리');
+  has(indexHtml, 'app.css?v=' + VER, 'index.html app.css 캐시 쿼리');
+  has(indexHtml, 'demo.js?v=' + VER, 'index.html demo.js 캐시 쿼리');
+  has(indexHtml, '>v' + VER + '</button>', '상단 버전 표시');
   eq((indexHtml.match(/app\.css\?v=/g) || []).length, 1, 'app.css 링크는 한 번만');
   eq((indexHtml.match(/app\.js\?v=/g) || []).length, 1, 'app.js 링크는 한 번만');
   eq((indexHtml.match(/demo\.js\?v=/g) || []).length, 1, 'demo.js 링크는 한 번만');
-  has(gradle, 'versionCode = 15', '안드로이드 versionCode 15');
-  has(gradle, 'versionName = "1.3.3"', '안드로이드 versionName 1.3.3');
-  has(mainKt, 'AIDebateApp/1.3.3', '안드로이드 UA 1.3.3');
-  has(mainKt, 'fun appVersion(): String = "1.3.3"', '안드로이드 appVersion 1.3.3');
+  has(gradle, 'versionCode = ' + VCODE, '안드로이드 versionCode ' + VCODE);
+  has(gradle, 'versionName = "' + VER + '"', '안드로이드 versionName ' + VER);
+  has(mainKt, 'AIDebateApp/' + VER, '안드로이드 UA ' + VER);
+  has(mainKt, 'fun appVersion(): String = "' + VER + '"', '안드로이드 appVersion ' + VER);
 
   /* ================================================================
      v1.3.3 ① OpenRouter 무료 속도·동시성·429 쿨다운
