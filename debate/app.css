@@ -3078,6 +3078,8 @@ body { font-size: 15.5px; line-height: 1.62; }
   box-shadow: 0 1px 3px rgba(0, 0, 0, .14);
 }
 .sw-wrap .sw-state:empty { display: none; }
+.sw-wrap.on .sw-state { background: #16a34a; }
+.sw-wrap.off .sw-state { background: #dc2626; }
 .switch.status i { background: #dc2626; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .10); }
 .switch.status input:checked + i { background: #16a34a; }
 .switch.status.on .sw-state { background: #16a34a; }

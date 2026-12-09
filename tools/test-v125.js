@@ -296,7 +296,7 @@ function fakeDebate(extra) {
 
   console.log('\n[16] v1.2.4 기능 유지');
   const runCta = app.runCtaHTML('top');
-  has(runCta, '지금 실행해 보기', '실행 CTA 문구');
+  has(runCta, '바로 실행', '실행 CTA 문구');
   has(runCta, 'data-res="run"', '실행 CTA 동작');
   has(app.buildResultCard('## 🌱 아주 쉬운 설명\n테스트\n\n## 🚀 바로 실행 (HTML)\n없음', {}, { count: 1, rounds: 1 }), 'run-cta', '결과 카드에 실행 CTA');
   has(indexHtml, '설계안 복사', '설계안 복사 버튼');

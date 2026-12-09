@@ -1111,6 +1111,7 @@
       sw.setAttribute('data-state', on ? 'on' : 'off');
       const wrap = sw.closest ? sw.closest('.sw-wrap') : null;
       const badge = (wrap && wrap.querySelector('.sw-state')) || sw.querySelector('.sw-state');
+      if (wrap) { wrap.classList.toggle('on', on); wrap.classList.toggle('off', !on); }
       if (badge) badge.textContent = switchStateText(on);
       if (input) input.setAttribute('title', on ? '켜짐(ON)' : '꺼짐(OFF)');
     }
@@ -3576,7 +3577,7 @@
   function runCtaHTML(where) {
     return '<div class="run-cta ' + (where || 'top') + '">' +
       '<button type="button" class="btn run-btn" data-res="run">' +
-        '<span class="run-ico" aria-hidden="true">🚀</span> 지금 실행해 보기' +
+        '<span class="run-ico" aria-hidden="true">🚀</span> 바로 실행' +
       '</button>' +
       '<span class="run-hint">' + (where === 'bottom'
         ? '결론을 다 읽지 않아도 괜찮아요 · 눌러서 바로 체험'
