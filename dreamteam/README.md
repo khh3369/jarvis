@@ -65,8 +65,12 @@ LD_LIBRARY_PATH=/workspace/work/libs/x/usr/lib/x86_64-linux-gnu python3 tools/br
 
 ## APK 빌드
 
+소스는 이 폴더의 `android/`에 함께 들어 있습니다(`android/README.md` 참고).
+
 ```bash
-cd projects/dreamteam-android
+cd dreamteam/android
+mkdir -p app/src/main/assets/www
+cp -r ../*.html ../*.js ../*.css ../manifest.webmanifest ../sw.js ../icons app/src/main/assets/www/
 JAVA_HOME=/workspace/build-tools/jdk-17.0.21.1+2 GRADLE_USER_HOME=/workspace/build-tools/gradle-home \
 ANDROID_HOME=/workspace/build-tools/sdk ./gradlew --offline :app:assembleDebug
 ```
