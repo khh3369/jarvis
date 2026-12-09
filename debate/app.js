@@ -5053,9 +5053,9 @@
       .replace(/^[-*•·]\s+/, '')
       .replace(/^\d+[.)]\s+/, '')
       .replace(/^#+\s*/, '')
-      .replace(/\*\*/g, '')
+      .replace(/^\*\*[^*]{1,24}\*\*\s*:?\s*/, '')   /* **다음에 챙길 것**: 라벨 제거 */
       .replace(/^\[[^\]]{1,14}\]\s*/, '')
-      .replace(/^\*\*[^*]{1,24}\*\*\s*:?\s*/, '');
+      .replace(/\*\*/g, '');
     /* 안건은 보통 한 문장이므로 너무 길면 첫 문장만 */
     const cut = t.split(/(?<=[.!?。])\s+/)[0] || t;
     t = cut.trim();
@@ -5152,8 +5152,7 @@
     r.status = 'done';
     r.doneAt = Date.now();
     saveReminders(list);
-    renderReminderBanner();
-    renderMemorySheet();
+    refreshReminderViews();
     if (!(opts && opts.quiet)) toast('✅ 안건을 완료로 옮겼습니다');
   }
 
@@ -5163,8 +5162,7 @@
     if (!r) return;
     r.snoozeUntil = Date.now() + REMINDER_SNOOZE_MS;
     saveReminders(list);
-    renderReminderBanner();
-    renderMemorySheet();
+    refreshReminderViews();
     toast('⏰ 3시간 뒤에 다시 알려 드릴게요');
   }
 
@@ -5221,13 +5219,13 @@
       if (!r) return;
       r.status = 'open'; r.snoozeUntil = 0; r.ts = Date.now();
       saveReminders(list);
-      renderReminderBanner(); renderMemorySheet();
+      refreshReminderViews();
       toast('안건을 다시 열었습니다');
       return;
     }
     if (act === 'del') {
       saveReminders(getReminders().filter(function (x) { return x.id !== id; }));
-      renderReminderBanner(); renderMemorySheet();
+      refreshReminderViews();
       toast('기억에서 지웠습니다');
     }
   }
@@ -5278,12 +5276,17 @@
   function renderMemoryInline() {
     if (!hasDom()) return;
     const box = $('#memory-inline');
-    if (!box) return;
     const openNow = openReminders();
+    const snoozed = getReminders().filter(function (r) { return r.status !== 'done' && r.snoozeUntil > Date.now(); });
+    if (!box) return;
     const cnt = $('#memory-count');
     if (cnt) cnt.textContent = openNow.length + '개';
     if (!openNow.length) {
-      box.innerHTML = '<div class="mem-empty small">아직 챙길 안건이 없습니다 · 토론이 끝나면 “나중에 ~” 한 줄을 자동으로 기억해 둡니다.</div>';
+      box.innerHTML = '<div class="mem-empty small">' +
+        (snoozed.length
+          ? '⏰ 나중에 다시 알릴 안건 ' + snoozed.length + '개 · ' + esc(reminderWhen(snoozed[0].snoozeUntil)) + '에 다시 알려 드릴게요.'
+          : '아직 챙길 안건이 없습니다 · 토론이 끝나면 “나중에 ~” 한 줄을 자동으로 기억해 둡니다.') +
+        '</div>';
       return;
     }
     box.innerHTML = openNow.slice(0, 3).map(function (r) {
@@ -5298,6 +5301,13 @@
     if (!hasDom()) return;
     renderMemorySheet();
     openSheet('#sheet-memory');
+  }
+
+  /* 배너·기억함 시트·기록 탭 카드를 한 번에 새로 그립니다. */
+  function refreshReminderViews() {
+    renderReminderBanner();
+    renderMemorySheet();
+    renderMemoryInline();
   }
 
   /* ---------- 💬 결론 후 이어서 대화 (연속 대화 스레드) ---------- */
@@ -6873,7 +6883,7 @@
           const text = String((inp && inp.value) || '').trim();
           if (!text) { if (inp) inp.focus(); return; }
           const r = addReminder(text, { topic: '', source: 'manual' });
-          if (r) { if (inp) inp.value = ''; renderMemorySheet(); renderReminderBanner(); renderMemoryInline(); toast('📌 기억함에 저장했습니다'); }
+          if (r) { if (inp) inp.value = ''; refreshReminderViews(); toast('📌 기억함에 저장했습니다'); }
           return;
         }
         onReminderAction(b.dataset.rem, b.dataset.id);

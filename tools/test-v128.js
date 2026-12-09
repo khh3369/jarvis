@@ -186,6 +186,7 @@ function baseDebate(extra) {
   eq(cands.length, 2, '나중에 챙길 줄만 2개 추출');
   has(cands[0], '2주 뒤에 실제로', '첫 안건 내용');
   lacks(cands[0], '**', '마크다운 표제어 제거');
+  lacks(cands[0], '다음에 챙길 것', '“다음에 챙길 것” 라벨 제거');
   has(cands[1], '추후 결제 화면은 확인이 필요해요', '두 번째 안건 내용');
   ok(cands.every(function (c) { return c.indexOf('// 나중에') === -1; }), '코드 블록 안 문장은 제외');
   ok(cands.every(function (c) { return c.length <= 130; }), '안건 길이 제한');
