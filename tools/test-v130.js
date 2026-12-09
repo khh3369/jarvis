@@ -72,9 +72,9 @@ const FIXTURE_HANDLER = '<!DOCTYPE html><html><head><meta name="viewport" conten
   has(vjson.notes, '시뮬레이션', '업데이트 안내에 시뮬레이션');
   has(appJs, "const APP_VERSION = '1.3.0';", 'app.js 버전 1.3.0');
   has(appJs, 'const APP_VERSION_CODE = 12;', 'app.js versionCode 12');
-  has(sw, "ai-debate-v1.3.0-1", '서비스 워커 캐시 v1.3.0');
-  has(indexHtml, 'app.js?v=1.3.0.1', 'index.html 스크립트 캐시 v1.3.0.1');
-  has(indexHtml, 'app.css?v=1.3.0.1', 'index.html 스타일 캐시 v1.3.0.1');
+  has(sw, "ai-debate-v1.3.0-2", '서비스 워커 캐시 v1.3.0');
+  has(indexHtml, 'app.js?v=1.3.0.2', 'index.html 스크립트 캐시 v1.3.0.1');
+  has(indexHtml, 'app.css?v=1.3.0.2', 'index.html 스타일 캐시 v1.3.0.1');
   has(gradle, 'versionCode = 12', '안드로이드 versionCode 12');
   has(gradle, 'versionName = "1.3.0"', '안드로이드 versionName 1.3.0');
 
