@@ -49,10 +49,10 @@ function res(status, body) {
   console.log('[1] 버전 · 배포 파일');
   eq(app.APP_VERSION, vjson.version, 'APP_VERSION = version.json');
   eq(app.APP_VERSION_CODE, Number(vjson.versionCode), 'APP_VERSION_CODE = version.json');
-  eq(Number(vjson.versionCode), 9, 'version.json versionCode');
+  ok(Number(vjson.versionCode) >= 9, 'version.json versionCode >= 9', 'actual=' + vjson.versionCode);
   has(vjson.notes, '계열사', 'notes: 계열사');
   has(vjson.notes, '신규', 'notes: 신규 AI');
-  has(vjson.notes, 'GitHub', 'notes: GitHub');
+  has(vjson.notes, '유지', 'notes: 기존 기능 유지');
   has(sw, 'ai-debate-v' + vjson.version, 'sw.js 캐시 이름');
   has(indexHtml, 'app.js?v=' + vjson.version, 'index.html app.js 버전 쿼리');
   has(indexHtml, 'app.css?v=' + vjson.version, 'index.html app.css 버전 쿼리');

@@ -10,10 +10,12 @@
   /* ---------------------------------------------------- 상수 */
   const LS_SETTINGS = 'aiDebate.settings.v1';
   const LS_HISTORY = 'aiDebate.history.v1';
+  /* v1.2.8 — 🔔 챙길 안건 리마인더 저장소 */
+  const LS_REMINDERS = 'ai_talk_reminders_v1';
   const MAX_HISTORY = 15;
   const BATCH = 3;
-  const APP_VERSION = '1.2.7';
-  const APP_VERSION_CODE = 9;
+  const APP_VERSION = '1.2.8';
+  const APP_VERSION_CODE = 10;
   const IS_APP = typeof navigator !== 'undefined' && /AIDebateApp\//.test(navigator.userAgent || '');
   const APK_URL_FALLBACK = 'https://khh3369.github.io/jarvis/debate/ai-talk-debug.apk';
   const GH_DEBATE_URL = 'https://khh3369.github.io/jarvis/debate/';
@@ -354,6 +356,7 @@
   }
 
   function toast(msg) {
+    if (typeof document === 'undefined' || !document) return;
     const el = $('#toast');
     el.textContent = msg;
     el.classList.add('on');
@@ -394,6 +397,7 @@
       tab: 'debate',
       reverse: defaultReverse(),
       codeAuto: false,
+      fontScale: 'normal',
       connection: { preset: 'magpie', baseUrl: 'http://127.0.0.1:3425/v1', apiKey: 'magpie', model: '' },
       ais: defaultAIs(),
       custom: [],
@@ -458,6 +462,7 @@
     s.tab = ['debate', 'ais', 'conn', 'tools', 'history'].indexOf(raw.tab) !== -1 ? raw.tab : 'debate';
     s.reverse = sanitizeReverse(raw.reverse);
     s.codeAuto = raw.codeAuto === true;
+    s.fontScale = raw.fontScale === 'large' ? 'large' : 'normal';
 
     const saved = {};
     (Array.isArray(raw.ais) ? raw.ais : []).forEach(function (a) {
@@ -987,6 +992,9 @@
     renderReverse();
     renderTabs();
     updateHistoryDot();
+    renderReminderBanner();
+    renderMemoryInline();
+    applyFontScale();
   }
 
   /* =========================================================
@@ -2093,6 +2101,11 @@
     const noteInput = $('#opinion-input');
     if (noteInput) noteInput.value = '';
     renderNoteTimeline();
+    /* v1.2.8 — 이어서 대화는 결론이 난 뒤에만 */
+    if ($('#stage-chat')) $('#stage-chat').hidden = true;
+    if ($('#chat-thread')) $('#chat-thread').innerHTML = '';
+    const ci = $('#chat-input');
+    if (ci) ci.value = '';
 
     const opening = D.mode === 'reverse' && window.DEBATE_DEMO && window.DEBATE_DEMO.reverseOpening
       ? window.DEBATE_DEMO.reverseOpening(D.target || {}, D.ais, D.rounds)
@@ -2676,6 +2689,12 @@
     });
     el_resultHooks();
     if (D.notes && D.notes.length) renderNoteTimeline();
+
+    /* v1.2.8 — 결론에서 “나중에 챙길 것”을 자동으로 기억해 두고, 이어서 대화창을 연다 */
+    captureRemindersFrom(text, { topic: D.topic, limit: 2 });
+    renderReminderBanner();
+    renderMemoryInline();
+    updateChatStage();
 
     renderActions();
     saveHistory();
@@ -4666,6 +4685,8 @@
     $('#btn-stop-top').disabled = false;
     window.scrollTo({ top: 0, behavior: 'auto' });
     refreshSetup();
+    /* v1.2.8 — 설정으로 돌아오면 아직 안 끝난 안건을 다시 알림 */
+    renderReminderBanner();
   }
 
   /* ---------------------------------------------------- 기록 */
@@ -4722,6 +4743,14 @@
       votes: D.votes,
       result: D.result ? D.result.raw : '',
       notesAppliedAt: D.notesAppliedAt || 0,
+      chat: (D.chat || []).filter(function (m) { return m && m.text; }).slice(-40).map(function (m) {
+        return {
+          role: m.role === 'user' ? 'user' : 'ai',
+          text: clip(m.text, 3000),
+          ts: m.ts || Date.now(),
+          name: m.name || '', emoji: m.emoji || '', color: m.color || ''
+        };
+      }),
       judge: D.judge ? { name: D.judge.name, via: D.judge.via } : null
     };
   }
@@ -4761,6 +4790,7 @@
     const list = getHistory();
     const box = $('#history-list');
     if (!box) return;
+    renderMemoryInline();
     const cnt = $('#hist-count');
     if (cnt) cnt.textContent = list.length + '개';
     if (!list.length) {
@@ -4784,6 +4814,7 @@
             '<span>비평 ' + (r.rounds || 0) + '라운드</span><span class="dot-sep"></span>' +
             '<span>' + (r.demo ? '데모' : '실제 AI') + '</span>' +
             (codeDone ? '<span class="dot-sep"></span><span class="hist-mode">⚙️ 완성 코드</span>' : '') +
+            ((r.chat || []).length ? '<span class="dot-sep"></span><span class="hist-mode">💬 대화 ' + r.chat.length + '</span>' : '') +
             (names ? '<span class="dot-sep"></span><span>' + esc(names) + (r.ais.length > 3 ? ' 외' : '') + '</span>' : '') +
           '</span>' +
         '</span>' +
@@ -4838,6 +4869,9 @@
       (rec.code ? '<section class="stage-section code-stage"><div class="stage-head"><span class="stage-num code">4단계</span>' +
         '<div class="stage-title"><h4>코드 설계 · 전원 검증 · 완성</h4><p>그때의 초안과 검증, 완성 코드입니다</p></div></div>' +
         codeRecordHTML(rec.code) + '</section>' : '') +
+      ((rec.chat || []).length ? '<section class="stage-section chat-stage"><div class="stage-head"><span class="stage-num chat">💬</span>' +
+        '<div class="stage-title"><h4>이어서 나눈 대화</h4><p>결론 뒤에 계속 나눈 이야기입니다</p></div></div>' +
+        '<div class="chat-thread static">' + rec.chat.map(function (m, i) { return chatMsgHTML(m, i); }).join('') + '</div></section>' : '') +
       '<div class="detail-actions">' +
         '<button type="button" class="btn ghost" data-detail="rerun">이 주제로 다시</button>' +
         '<button type="button" class="btn ghost" data-detail="preview">🧪 미리보기</button>' +
@@ -4878,6 +4912,681 @@
       closeSheet('#sheet-detail');
     }
     toast('기록을 삭제했습니다');
+  }
+
+  /* =========================================================
+     v1.2.8 — 💬 결론 후 연속 대화 · 🔔 챙길 안건 리마인더 · 🔠 글자 크기
+     ========================================================= */
+
+  /* ---------- 저장소 (localStorage가 없으면 메모리로 동작 — node 테스트용) ---------- */
+  let memStore = {};
+  let reminderCache = null;
+
+  /* node 단위 테스트처럼 DOM이 없을 때 렌더는 건너뜁니다. */
+  function hasDom() { return typeof document !== 'undefined' && !!document; }
+
+  function storeGet(key) {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) return localStorage.getItem(key);
+    } catch (e) { /* 접근 불가 */ }
+    return Object.prototype.hasOwnProperty.call(memStore, key) ? memStore[key] : null;
+  }
+
+  function storeSet(key, val) {
+    let saved = false;
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage) {
+        localStorage.setItem(key, val);
+        saved = true;
+      }
+    } catch (e) { saved = false; }
+    if (!saved) memStore[key] = val;
+    return saved;
+  }
+
+  /* ---------- 🔔 챙길 안건 리마인더 ---------- */
+  const REMINDER_MAX = 24;
+  const REMINDER_AUTO_MAX = 2;
+  const REMINDER_SNOOZE_MS = 3 * 60 * 60 * 1000;   /* ⏰ 나중에 다시 알림 = 3시간 */
+
+  function reminderId() {
+    return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function normalizeReminderText(s) {
+    return String(s || '')
+      .replace(/\r/g, ' ')
+      .replace(/^[\s>]+/, '')
+      .replace(/^[-*•·]\s+/, '')
+      .replace(/^\d+[.)]\s+/, '')
+      .replace(/\*\*/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function reminderKey(t) {
+    return normalizeReminderText(t).replace(/[\s.,!?~'"“”‘’()\[\]{}:;·…-]/g, '').slice(0, 80);
+  }
+
+  function sanitizeReminders(raw) {
+    return (Array.isArray(raw) ? raw : []).filter(function (r) {
+      return r && r.text && String(r.text).trim();
+    }).slice(0, REMINDER_MAX).map(function (r) {
+      const created = Number(r.createdAt) || Number(r.ts) || Date.now();
+      return {
+        id: String(r.id || reminderId()),
+        text: normalizeReminderText(r.text).slice(0, 160),
+        topic: String(r.topic || '').slice(0, 200),
+        createdAt: created,
+        ts: Number(r.ts) || created,
+        status: r.status === 'done' ? 'done' : 'open',
+        snoozeUntil: Number(r.snoozeUntil) || 0,
+        source: r.source === 'manual' ? 'manual' : 'auto',
+        debateId: String(r.debateId || '')
+      };
+    });
+  }
+
+  function getReminders() {
+    if (reminderCache) return reminderCache.slice();
+    let raw = null;
+    try { raw = JSON.parse(storeGet(LS_REMINDERS) || '[]'); } catch (e) { raw = []; }
+    reminderCache = sanitizeReminders(raw);
+    return reminderCache.slice();
+  }
+
+  function saveReminders(list) {
+    const clean = sanitizeReminders(list);
+    reminderCache = clean;
+    storeSet(LS_REMINDERS, JSON.stringify(clean));
+    return clean;
+  }
+
+  function addReminder(text, opts) {
+    opts = opts || {};
+    const t = normalizeReminderText(text);
+    if (t.length < 4) return null;
+    const list = getReminders();
+    const key = reminderKey(t);
+    const hit = list.find(function (r) { return reminderKey(r.text) === key; });
+    if (hit) {
+      hit.ts = Date.now();
+      if (opts.topic) hit.topic = String(opts.topic).slice(0, 200);
+      if (hit.status === 'done') { hit.status = 'open'; hit.snoozeUntil = 0; }
+      saveReminders(list);
+      return hit;
+    }
+    const item = {
+      id: reminderId(),
+      text: t.slice(0, 160),
+      topic: String(opts.topic || '').slice(0, 200),
+      createdAt: Date.now(),
+      ts: Date.now(),
+      status: 'open',
+      snoozeUntil: 0,
+      source: opts.source === 'manual' ? 'manual' : 'auto',
+      debateId: String(opts.debateId || '')
+    };
+    list.unshift(item);
+    saveReminders(list.slice(0, REMINDER_MAX));
+    return item;
+  }
+
+  function isReminderOpen(r, now) {
+    now = now || Date.now();
+    if (!r || r.status === 'done') return false;
+    if (r.snoozeUntil && r.snoozeUntil > now) return false;
+    return true;
+  }
+
+  function openReminders(now) {
+    return getReminders().filter(function (r) { return isReminderOpen(r, now); })
+      .sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+  }
+
+  /* 나중에 챙길 것 같은 줄만 골라 짧은 안건으로 만듭니다. */
+  const REMINDER_STRONG = /(나중에|다음에|다음\s*단계|추후|차후|미결|챙기|챙겨|챙길|숙제|과제|TODO|To-do|확인이 필요|확인해야|확인해 봐야|정해야|결정해야|결정이 필요|검토가 필요|해 볼 것|해보면 좋|잊지 말)/i;
+
+  function reminderClause(line) {
+    let t = String(line || '').trim();
+    t = t.replace(/^[\s>]+/, '')
+      .replace(/^[-*•·]\s+/, '')
+      .replace(/^\d+[.)]\s+/, '')
+      .replace(/^#+\s*/, '')
+      .replace(/\*\*/g, '')
+      .replace(/^\[[^\]]{1,14}\]\s*/, '')
+      .replace(/^\*\*[^*]{1,24}\*\*\s*:?\s*/, '');
+    /* 안건은 보통 한 문장이므로 너무 길면 첫 문장만 */
+    const cut = t.split(/(?<=[.!?。])\s+/)[0] || t;
+    t = cut.trim();
+    if (t.length > 130) t = t.slice(0, 128).replace(/[\s,]$/, '') + '…';
+    return t;
+  }
+
+  function extractReminderCandidates(text, opts) {
+    opts = opts || {};
+    const limit = opts.limit || REMINDER_AUTO_MAX;
+    const lines = String(text || '').replace(/\r/g, '').split('\n');
+    const out = [];
+    const seen = {};
+    let inCode = false;
+    for (let i = 0; i < lines.length && out.length < limit; i++) {
+      const raw = lines[i];
+      if (/^\s*```/.test(raw)) { inCode = !inCode; continue; }
+      if (inCode) continue;
+      const line = raw.trim();
+      if (!line) continue;
+      if (/^https?:\/\//.test(line)) continue;
+      if (!REMINDER_STRONG.test(line)) continue;
+      const cand = reminderClause(line);
+      if (cand.length < 8) continue;
+      const k = reminderKey(cand);
+      if (!k || seen[k]) continue;
+      seen[k] = true;
+      out.push(cand);
+    }
+    return out;
+  }
+
+  function captureRemindersFrom(text, opts) {
+    opts = opts || {};
+    const topic = opts.topic || (D && D.topic) || '';
+    const debateId = opts.debateId || (D && D.id) || '';
+    const added = [];
+    extractReminderCandidates(text, { limit: opts.limit || REMINDER_AUTO_MAX }).forEach(function (t) {
+      const r = addReminder(t, { topic: topic, source: 'auto', debateId: debateId });
+      if (r) added.push(r);
+    });
+    return added;
+  }
+
+  function reminderWhen(ts) {
+    const d = new Date(ts || Date.now());
+    const now = new Date();
+    const p = function (n) { return n < 10 ? '0' + n : '' + n; };
+    const ampm = d.getHours() < 12 ? '오전' : '오후';
+    const hh = d.getHours() % 12 || 12;
+    if (d.toDateString() === now.toDateString()) return '오늘 ' + ampm + ' ' + hh + ':' + p(d.getMinutes());
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + ampm + ' ' + hh + ':' + p(d.getMinutes());
+  }
+
+  let bannerDismissed = {};
+
+  function reminderBannerHTML(rem, openCount) {
+    const more = openCount > 1 ? ' · 미결 안건 ' + openCount + '개' : '';
+    return '<div class="rb-top">' +
+        '<span class="rb-ico" aria-hidden="true">🔔</span>' +
+        '<div class="rb-text">' +
+          '<b>지난번에 이야기했던 ‘' + esc(excerpt(rem.text, 42)) + '’ 이어서 볼까요?</b>' +
+          '<span>' + esc(rem.topic ? '주제 · ' + rem.topic : '이어서 볼 안건') + ' · ' + esc(reminderWhen(rem.ts)) + more + '</span>' +
+        '</div>' +
+        '<button type="button" class="rb-close" data-rem="dismiss" aria-label="이번에는 닫기">✕</button>' +
+      '</div>' +
+      '<div class="rb-actions">' +
+        '<button type="button" class="btn primary sm" data-rem="start" data-id="' + esc(rem.id) + '">💬 바로 이어서 토론하기</button>' +
+        '<button type="button" class="btn ghost sm" data-rem="snooze" data-id="' + esc(rem.id) + '">⏰ 나중에 다시 알림</button>' +
+        '<button type="button" class="btn ghost sm" data-rem="done" data-id="' + esc(rem.id) + '">✅ 완료</button>' +
+      '</div>' +
+      '<button type="button" class="rb-more" data-rem="list">📌 기억함 <span>' + openCount + '</span></button>';
+  }
+
+  function renderReminderBanner() {
+    if (!hasDom()) return;
+    const box = $('#reminder-banner');
+    if (!box) return;
+    const list = openReminders();
+    const rem = list.filter(function (r) { return !bannerDismissed[r.id]; })[0];
+    if (!rem) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = reminderBannerHTML(rem, list.length);
+    box.hidden = false;
+  }
+
+  function findReminder(id) {
+    return getReminders().find(function (r) { return r.id === id; }) || null;
+  }
+
+  function completeReminder(id, opts) {
+    const list = getReminders();
+    const r = list.find(function (x) { return x.id === id; });
+    if (!r) return;
+    r.status = 'done';
+    r.doneAt = Date.now();
+    saveReminders(list);
+    renderReminderBanner();
+    renderMemorySheet();
+    if (!(opts && opts.quiet)) toast('✅ 안건을 완료로 옮겼습니다');
+  }
+
+  function snoozeReminder(id) {
+    const list = getReminders();
+    const r = list.find(function (x) { return x.id === id; });
+    if (!r) return;
+    r.snoozeUntil = Date.now() + REMINDER_SNOOZE_MS;
+    saveReminders(list);
+    renderReminderBanner();
+    renderMemorySheet();
+    toast('⏰ 3시간 뒤에 다시 알려 드릴게요');
+  }
+
+  function resumeReminder(id) {
+    const r = findReminder(id);
+    if (!r) return;
+    /* 그 토론이 아직 열려 있으면 바로 그 대화로 */
+    if (D && D.id === r.debateId && D.result) {
+      closeSheet('#sheet-memory');
+      switchTab('debate');
+      setTimeout(function () {
+        scrollToStage('#stage-chat');
+        focusChatInput();
+      }, 60);
+      return;
+    }
+    if (!r.topic && !r.text) return;
+    switchTab('debate');
+    if (S.debateMode === 'reverse') setDebateMode('normal');
+    const topic = String(r.topic || r.text).slice(0, 200);
+    $('#topic').value = topic;
+    S.topic = topic;
+    updateTopicCount();
+    saveSettings();
+    closeSheet('#sheet-memory');
+    /* 기억한 안건을 '내 의견'으로 넣고 바로 이어서 시작합니다(누른 사람의 선택). */
+    D = buildDebate(topic);
+    if (r.text) {
+      D.notes.push({
+        id: 'n' + Date.now().toString(36), ts: Date.now(), text: clip(r.text, 500),
+        stage: 1, status: 'done', applied: false, auto: true, fromReminder: r.id
+      });
+    }
+    enterDebateView();
+    renderNoteTimeline();
+    runDebate();
+    toast('🔔 지난번 안건으로 이어서 시작합니다');
+  }
+
+  function onReminderAction(act, id) {
+    if (act === 'list') { openMemorySheet(); return; }
+    if (act === 'dismiss') {
+      const rem = openReminders()[0];
+      if (rem) bannerDismissed[rem.id] = true;
+      renderReminderBanner();
+      return;
+    }
+    if (act === 'start') { resumeReminder(id); return; }
+    if (act === 'snooze') { snoozeReminder(id); return; }
+    if (act === 'done') { completeReminder(id); return; }
+    if (act === 'reopen') {
+      const list = getReminders();
+      const r = list.find(function (x) { return x.id === id; });
+      if (!r) return;
+      r.status = 'open'; r.snoozeUntil = 0; r.ts = Date.now();
+      saveReminders(list);
+      renderReminderBanner(); renderMemorySheet();
+      toast('안건을 다시 열었습니다');
+      return;
+    }
+    if (act === 'del') {
+      saveReminders(getReminders().filter(function (x) { return x.id !== id; }));
+      renderReminderBanner(); renderMemorySheet();
+      toast('기억에서 지웠습니다');
+    }
+  }
+
+  function memoryItemHTML(r) {
+    const snoozed = r.status !== 'done' && r.snoozeUntil && r.snoozeUntil > Date.now();
+    return '<div class="mem-item' + (r.status === 'done' ? ' done' : '') + '" data-id="' + esc(r.id) + '">' +
+      '<div class="mem-main">' +
+        '<b>' + esc(r.text) + '</b>' +
+        '<span>' + esc(r.topic || '주제 없음') + ' · ' + esc(reminderWhen(r.ts)) +
+          (r.source === 'manual' ? ' · 직접' : ' · 자동') +
+          (snoozed ? ' · ⏰ ' + esc(reminderWhen(r.snoozeUntil)) + '에 알림' : '') + '</span>' +
+      '</div>' +
+      '<div class="mem-acts">' +
+        (r.status === 'done'
+          ? '<button type="button" class="tiny-btn" data-rem="reopen" data-id="' + esc(r.id) + '">되살리기</button>'
+          : '<button type="button" class="tiny-btn" data-rem="start" data-id="' + esc(r.id) + '">💬 이어서</button>' +
+            '<button type="button" class="tiny-btn" data-rem="snooze" data-id="' + esc(r.id) + '">⏰ 3시간</button>' +
+            '<button type="button" class="tiny-btn" data-rem="done" data-id="' + esc(r.id) + '">✅ 완료</button>') +
+        '<button type="button" class="tiny-btn danger" data-rem="del" data-id="' + esc(r.id) + '" aria-label="지우기">🗑</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderMemorySheet() {
+    if (!hasDom()) return;
+    const box = $('#memory-body');
+    const list = getReminders();
+    const openNow = list.filter(function (r) { return isReminderOpen(r); });
+    const snoozed = list.filter(function (r) { return r.status !== 'done' && r.snoozeUntil > Date.now(); });
+    const done = list.filter(function (r) { return r.status === 'done'; });
+    const cnt = $('#memory-count');
+    if (cnt) cnt.textContent = openNow.length + '개';
+    if (!box) return;
+    box.innerHTML =
+      '<div class="mem-add">' +
+        '<input id="mem-add-input" type="text" maxlength="160" autocomplete="off" placeholder="예: 다음 주에 견적 다시 비교하기">' +
+        '<button type="button" class="btn primary sm" data-rem="add">📌 저장</button>' +
+      '</div>' +
+      '<p class="mem-guide">토론·이어서 대화에서 나온 미결 안건은 <b>자동으로</b> 담기고, 직접 적어도 됩니다. 새 대화를 열거나 앱을 다시 켜면 알람처럼 다시 꺼내 드려요.</p>' +
+      '<div class="mem-list">' +
+        (openNow.length ? openNow.map(memoryItemHTML).join('') : '<div class="mem-empty"><b>아직 챙길 안건이 없습니다</b>토론이 끝나면 “나중에 ~” 같은 한 줄을 자동으로 담아 둡니다.</div>') +
+      '</div>' +
+      (snoozed.length ? '<div class="mem-sec">⏰ 나중에 다시 알릴 안건 ' + snoozed.length + '</div><div class="mem-list">' + snoozed.map(memoryItemHTML).join('') + '</div>' : '') +
+      (done.length ? '<div class="mem-sec">✅ 완료한 안건 ' + done.length + '</div><div class="mem-list">' + done.slice(0, 8).map(memoryItemHTML).join('') + '</div>' : '');
+  }
+
+  function renderMemoryInline() {
+    if (!hasDom()) return;
+    const box = $('#memory-inline');
+    if (!box) return;
+    const openNow = openReminders();
+    const cnt = $('#memory-count');
+    if (cnt) cnt.textContent = openNow.length + '개';
+    if (!openNow.length) {
+      box.innerHTML = '<div class="mem-empty small">아직 챙길 안건이 없습니다 · 토론이 끝나면 “나중에 ~” 한 줄을 자동으로 기억해 둡니다.</div>';
+      return;
+    }
+    box.innerHTML = openNow.slice(0, 3).map(function (r) {
+      return '<button type="button" class="mem-chip" data-rem="start" data-id="' + esc(r.id) + '">' +
+        '<b>🔔 ' + esc(excerpt(r.text, 46)) + '</b>' +
+        '<span>' + esc(r.topic || '이어서 볼 안건') + ' · ' + esc(reminderWhen(r.ts)) + '</span>' +
+      '</button>';
+    }).join('') + (openNow.length > 3 ? '<p class="mem-more-note">외 ' + (openNow.length - 3) + '개 · 기억함에서 모두 보기</p>' : '');
+  }
+
+  function openMemorySheet() {
+    if (!hasDom()) return;
+    renderMemorySheet();
+    openSheet('#sheet-memory');
+  }
+
+  /* ---------- 💬 결론 후 이어서 대화 (연속 대화 스레드) ---------- */
+  function chatPartner() {
+    if (!D || !D.ais || !D.ais.length) {
+      return { name: 'AI', emoji: '💬', color: '#6a5bff', cfg: { base: '', key: '', model: '' } };
+    }
+    const j = D.ais.find(function (a) { return D.judge && a.id === D.judge.presetId; }) || D.ais[0];
+    return {
+      name: (D.judge && D.judge.via) || j.name,
+      emoji: (D.judge && D.judge.emoji) || '⚖️',
+      color: (D.judge && D.judge.color) || j.color || '#6a5bff',
+      cfg: cfgFor(j)
+    };
+  }
+
+  function chatContextBlock() {
+    if (!D) return '';
+    const out = ['\n\n[지난 토론 — 이 내용을 기억한 채로 이어서 대화합니다]'];
+    out.push('· 주제: ' + D.topic);
+    if (D.mode === 'reverse' && D.target) {
+      out.push('· 분석 대상: ' + (D.target.targetName || D.target.targetUrl || '앱·코드'));
+      if (D.target.direction) out.push('· 오마주 방향: ' + clip(D.target.direction.replace(/\s+/g, ' '), 300));
+    }
+    if (D.result && D.result.raw) {
+      out.push('· 이미 확정한 결론(요약):\n' + clip(String(D.result.raw).replace(/\n{3,}/g, '\n\n'), 3000));
+    }
+    if (D.code && D.code.final && D.code.final.text) {
+      out.push('· 완성 코드 요약: ' + clip(String(D.code.final.text).replace(/\s+/g, ' '), 700));
+    }
+    if (D.notes && D.notes.length) {
+      out.push('· 사용자가 보탠 의견: ' + D.notes.slice(-6).map(function (n) {
+        return '「' + clip(String(n.text || '').replace(/\s+/g, ' '), 200) + '」';
+      }).join(' · '));
+    }
+    return out.join('\n');
+  }
+
+  function chatMessages(question, history) {
+    const sys = '당신은 AI TALK의 대화 파트너입니다. 사용자가 여러 AI의 토론으로 이미 결론을 낸 뒤, 그 결론과 설계를 함께 들여다보며 옆에서 이야기해 주는 사람입니다.\n' +
+      '아래에 적힌 지난 토론의 주제·결론·설계·내 의견과 앞선 대화를 정확히 기억한 채로 이어서 답하세요. 같은 결론을 처음부터 다시 설명하지 말고, 물어본 것에 먼저 답합니다.\n' +
+      '말투는 보고서가 아니라 옆에서 이야기해 주는 다정한 해요체입니다. “넵”, “첫째로”, “~한다”, “~이다” 같은 딱딱한 말투 대신 “오, 그거 좋네요”, “그렇게 하면 이렇게 달라져요”처럼 편하게 이야기하세요.\n' +
+      '필요하면 짧은 목록으로 정리해도 됩니다. 모르는 것은 모른다고 말하고, 확인이 필요한 것은 무엇인지 밝힙니다. 답변 끝에 앞으로 챙길 일이 있으면 “나중에 ~를 확인해 보면 좋아요”처럼 한 줄로 남깁니다.' +
+      chatContextBlock();
+    const msgs = [{ role: 'system', content: sys }];
+    (history || []).filter(function (m) { return m && m.text; }).slice(-10).forEach(function (m) {
+      msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: clip(m.text, 1500) });
+    });
+    msgs.push({ role: 'user', content: String(question || '') });
+    return msgs;
+  }
+
+  function chatMsgHTML(m, i) {
+    const idx = ' data-i="' + i + '"';
+    if (m.role === 'user') {
+      return '<div class="chat-msg user"' + idx + '>' +
+        '<div class="cm-bubble">' + mdToHtml(m.text) + '</div>' +
+        '<span class="cm-time">' + esc(fmtTime(m.ts)) + '</span>' +
+      '</div>';
+    }
+    const color = m.color || '#6a5bff';
+    const bubble = m.text
+      ? mdToHtml(m.text) + (m.streaming ? '<span class="caret"></span>' : '')
+      : (m.streaming ? '<span class="typing"><i></i><i></i><i></i></span>' : '');
+    return '<div class="chat-msg ai"' + idx + '>' +
+      '<div class="cm-who">' +
+        '<span class="cm-av" style="background:' + esc(color) + '22;border-color:' + esc(color) + '55">' + esc(m.emoji || '💬') + '</span>' +
+        '<b>' + esc(m.name || 'AI') + '</b>' +
+        '<span class="cm-time">' + esc(fmtTime(m.ts)) + '</span>' +
+      '</div>' +
+      '<div class="cm-bubble">' + bubble +
+        (m.error ? '<div class="cm-err">' + esc(m.error) + ' <button type="button" class="linkbtn" data-chat-retry="' + i + '">다시 시도</button></div>' : '') +
+        (m.stopped ? '<div class="cm-stopped">중지되었습니다</div>' : '') +
+        (m.reminders && m.reminders.length ? '<div class="cm-mem">📌 기억해 둔 안건 ' + m.reminders.length + '개</div>' : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  function renderChatThread() {
+    if (!hasDom()) return;
+    const box = $('#chat-thread');
+    if (!box) return;
+    const list = (D && D.chat) || [];
+    if (!list.length) {
+      const p = chatPartner();
+      box.innerHTML = '<div class="chat-empty">' +
+        '<b>💬 ' + esc(p.name) + '와 결론 뒤에도 계속 이야기할 수 있어요</b>' +
+        '<span>예: “예산을 30만 원으로 줄이면 뭐가 달라져?”, “아까 그 화면 대신 다른 방식은 없어?”, “다음에 뭘 하면 좋을까?”</span>' +
+      '</div>';
+      return;
+    }
+    box.innerHTML = list.map(chatMsgHTML).join('');
+  }
+
+  function paintChatBubble(i) {
+    if (!hasDom()) return;
+    const box = $('#chat-thread');
+    if (!box || !D || !D.chat || !D.chat[i]) return;
+    const el = box.querySelector('[data-i="' + i + '"]');
+    if (!el) return;
+    const shell = document.createElement('div');
+    shell.innerHTML = chatMsgHTML(D.chat[i], i);
+    if (shell.firstElementChild) el.parentNode.replaceChild(shell.firstElementChild, el);
+  }
+
+  function updateChatStage() {
+    if (!hasDom()) return;
+    const sec = $('#stage-chat');
+    if (!sec) return;
+    const show = !!(D && D.result && (D.status === 'done' || D.status === 'stopped'));
+    sec.hidden = !show;
+    if (!show) return;
+    renderChatThread();
+    updateChatInputState();
+  }
+
+  function updateChatInputState() {
+    if (!hasDom()) return;
+    const btn = $('#btn-chat-send');
+    if (!btn) return;
+    const busy = !!(D && D.chatBusy);
+    btn.disabled = busy;
+    btn.textContent = busy ? '답변 쓰는 중…' : '보내기';
+    if ($('#stage-chat')) $('#stage-chat').classList.toggle('busy', busy);
+  }
+
+  function focusChatInput() {
+    const el = $('#chat-input');
+    if (!el) return;
+    try { el.focus(); } catch (e) { /* ignore */ }
+  }
+
+  async function sendChat(presetText) {
+    if (!D) return;
+    const input = $('#chat-input');
+    const typed = presetText != null ? String(presetText) : String((input && input.value) || '');
+    const text = typed.trim();
+    if (!text) { focusChatInput(); return; }
+    if (!D.result) { toast('먼저 토론 결론을 만들어 주세요'); return; }
+    if (D.status === 'running' || D.status === 'synthesizing') { toast('토론이 끝난 뒤에 이어서 대화할 수 있어요'); return; }
+    if (D.chatBusy) { toast('앞선 답변을 마저 쓰고 있어요'); return; }
+
+    const history = (D.chat || []).slice(-12);
+    D.chat = D.chat || [];
+    D.chat.push({ role: 'user', text: clip(text, 1500), ts: Date.now() });
+    if (input) input.value = '';
+    const partner = chatPartner();
+    const msg = {
+      role: 'ai', text: '', ts: Date.now(), name: partner.name, emoji: partner.emoji,
+      color: partner.color, demo: !!D.demo, streaming: true
+    };
+    D.chat.push(msg);
+    const idx = D.chat.length - 1;
+    D.chatBusy = true;
+    D.chatAbort = new AbortController();
+    renderChatThread();
+    updateChatInputState();
+    saveHistory();
+    scrollToStage('#stage-chat');
+
+    try {
+      let full = '';
+      if (D.demo && window.DEBATE_DEMO && window.DEBATE_DEMO.followup) {
+        full = window.DEBATE_DEMO.followup({
+          topic: D.topic, question: text, result: (D.result && D.result.raw) || '',
+          notes: (D.notes || []).map(function (n) { return n.text; }),
+          partner: partner.name, history: history
+        });
+        await demoStream(full, function (chunk) {
+          msg.text += chunk;
+          paintChatBubble(idx);
+        }, D.chatAbort.signal, { chunk: 6, gap: 5, startDelay: 220 });
+      } else {
+        full = await streamChat({
+          base: partner.cfg.base, key: partner.cfg.key, model: partner.cfg.model,
+          messages: chatMessages(text, history), signal: D.chatAbort.signal, temperature: 0.6,
+          onDelta: function (chunk) { msg.text += chunk; paintChatBubble(idx); },
+          onReset: function () { msg.text = ''; paintChatBubble(idx); },
+          onNotice: function (m) { msg.notice = m; }
+        });
+      }
+      msg.text = String(full || msg.text || '').trim();
+      msg.streaming = false;
+      const added = captureRemindersFrom(msg.text, { topic: D.topic });
+      if (added.length) msg.reminders = added.map(function (r) { return r.id; });
+    } catch (e) {
+      msg.streaming = false;
+      if (isAbort(e) || (D.chatAbort && D.chatAbort.signal.aborted)) {
+        msg.stopped = true;
+        if (!msg.text) msg.text = '(중지되었습니다)';
+      } else {
+        /* v1.2.8 — 스트림이 끊기면 단발·다른 무료 모델로 한 번 더 */
+        try {
+          const t = await chatOnceChain({
+            base: partner.cfg.base, key: partner.cfg.key, model: partner.cfg.model,
+            messages: chatMessages(text, history), signal: D.chatAbort.signal, temperature: 0.6
+          });
+          msg.text = String(t || '').trim();
+          const added2 = captureRemindersFrom(msg.text, { topic: D.topic });
+          if (added2.length) msg.reminders = added2.map(function (r) { return r.id; });
+        } catch (e2) {
+          msg.error = (friendlyNetError(e2) || {}).message || '답변을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+        }
+      }
+    } finally {
+      D.chatBusy = false;
+      renderChatThread();
+      updateChatInputState();
+      saveHistory();
+      renderReminderBanner();
+      renderMemoryInline();
+    }
+  }
+
+  function retryChat(i) {
+    if (!D || !D.chat || !D.chat[i]) return;
+    let q = '';
+    for (let j = i - 1; j >= 0; j--) {
+      if (D.chat[j].role === 'user') { q = D.chat[j].text; break; }
+    }
+    if (!q) return;
+    /* 실패한 답변을 지우고 같은 질문으로 다시 */
+    D.chat.splice(i, 1);
+    const last = D.chat[D.chat.length - 1];
+    if (last && last.role === 'user' && last.text === q) D.chat.pop();
+    renderChatThread();
+    sendChat(q);
+  }
+
+  function rememberFromChat() {
+    const input = $('#chat-input');
+    const typed = String((input && input.value) || '').trim();
+    if (typed) {
+      const r = addReminder(typed, { topic: (D && D.topic) || '', source: 'manual', debateId: (D && D.id) || '' });
+      if (r) {
+        if (input) input.value = '';
+        renderReminderBanner();
+        renderMemoryInline();
+        toast('📌 기억해 뒀어요 · 새 대화를 열면 다시 알려 드릴게요');
+      }
+      return;
+    }
+    const lastAi = ((D && D.chat) || []).filter(function (m) { return m.role === 'ai' && m.text; }).slice(-1)[0];
+    if (lastAi) {
+      const cands = extractReminderCandidates(lastAi.text, { limit: 1 });
+      const r = addReminder(cands[0] || excerpt(lastAi.text, 100), {
+        topic: (D && D.topic) || '', source: 'manual', debateId: (D && D.id) || ''
+      });
+      if (r) {
+        renderReminderBanner();
+        renderMemoryInline();
+        toast('📌 마지막 답변에서 안건을 기억해 뒀어요');
+      }
+      return;
+    }
+    toast('기억해 둘 내용을 입력창에 적거나, 대화를 한 번 나눠 주세요');
+    focusChatInput();
+  }
+
+  /* ---------- 🔠 글자 크기 ---------- */
+  function applyFontScale() {
+    if (!hasDom()) return;
+    const scale = S.fontScale === 'large' ? 'large' : 'normal';
+    document.documentElement.setAttribute('data-fs', scale);
+    const label = scale === 'large' ? '크게 17px' : '보통 16px';
+    const hint = $('#font-hint');
+    if (hint) hint.textContent = label;
+    const btn = $('#btn-font');
+    if (btn) {
+      btn.setAttribute('aria-label', '글자 크기: ' + label);
+      btn.setAttribute('title', '글자 크기: ' + label + ' (누르면 변경)');
+      btn.classList.toggle('on', scale === 'large');
+    }
+    $$('#font-seg .seg-btn').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.fs === scale);
+    });
+  }
+
+  function setFontScale(scale, opts) {
+    S.fontScale = scale === 'large' ? 'large' : 'normal';
+    applyFontScale();
+    saveSettings();
+    if (!(opts && opts.quiet)) {
+      toast('글자 크기: ' + (S.fontScale === 'large' ? '크게 17px' : '보통 16px'));
+    }
+  }
+
+  function cycleFontScale() {
+    setFontScale(S.fontScale === 'large' ? 'normal' : 'large');
   }
 
   /* ---------------------------------------------------- 시트 */
@@ -6128,6 +6837,78 @@
       if (D && D.status === 'running') return;
     });
 
+    /* ---------- v1.2.8 — 🔠 글자 크기 ---------- */
+    if ($('#btn-font')) $('#btn-font').addEventListener('click', cycleFontScale);
+    if ($('#font-seg')) {
+      $('#font-seg').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-fs]');
+        if (!b) return;
+        setFontScale(b.dataset.fs);
+      });
+    }
+
+    /* ---------- v1.2.8 — 🔔 챙길 안건 배너 · 기억함 ---------- */
+    if ($('#reminder-banner')) {
+      $('#reminder-banner').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-rem]');
+        if (!b) return;
+        onReminderAction(b.dataset.rem, b.dataset.id);
+      });
+    }
+    if ($('#btn-open-memory')) $('#btn-open-memory').addEventListener('click', openMemorySheet);
+    if ($('#memory-card')) {
+      $('#memory-card').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-rem]');
+        if (!b) return;
+        onReminderAction(b.dataset.rem, b.dataset.id);
+      });
+    }
+    if ($('#sheet-memory-close')) $('#sheet-memory-close').addEventListener('click', function () { closeSheet('#sheet-memory'); });
+    if ($('#memory-body')) {
+      $('#memory-body').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-rem]');
+        if (!b) return;
+        if (b.dataset.rem === 'add') {
+          const inp = $('#mem-add-input');
+          const text = String((inp && inp.value) || '').trim();
+          if (!text) { if (inp) inp.focus(); return; }
+          const r = addReminder(text, { topic: '', source: 'manual' });
+          if (r) { if (inp) inp.value = ''; renderMemorySheet(); renderReminderBanner(); renderMemoryInline(); toast('📌 기억함에 저장했습니다'); }
+          return;
+        }
+        onReminderAction(b.dataset.rem, b.dataset.id);
+      });
+      $('#memory-body').addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || !e.target || e.target.id !== 'mem-add-input') return;
+        e.preventDefault();
+        const btn = $('#memory-body [data-rem="add"]');
+        if (btn) btn.click();
+      });
+    }
+
+    /* ---------- v1.2.8 — 💬 결론 후 이어서 대화 ---------- */
+    if ($('#btn-chat-send')) $('#btn-chat-send').addEventListener('click', function () { sendChat(); });
+    if ($('#chat-input')) {
+      $('#chat-input').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
+      });
+    }
+    if ($('#chat-quick')) {
+      $('#chat-quick').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-chat-q]');
+        if (!b) return;
+        sendChat(b.dataset.chatQ);
+      });
+    }
+    if ($('#btn-chat-memory')) $('#btn-chat-memory').addEventListener('click', rememberFromChat);
+    if ($('#chat-thread')) {
+      $('#chat-thread').addEventListener('click', function (e) {
+        const b = e.target.closest('[data-chat-retry]');
+        if (!b) return;
+        retryChat(Number(b.dataset.chatRetry));
+      });
+    }
+
     // 업데이트 확인
     $('#btn-check-update').addEventListener('click', function () { checkForUpdates(true); });
     $('#btn-update').addEventListener('click', function () { checkForUpdates(true); });
@@ -6138,6 +6919,7 @@
   /* ---------------------------------------------------- 초기화 */
   function init() {
     applyTheme();
+    applyFontScale();
     renderExamples();
     refreshSetup();
     setupVersionUI();
@@ -6248,7 +7030,39 @@
       addReverseFile: addReverseFile,
       GH_FILE_BYTES: GH_FILE_BYTES,
       __setSettings: function (patch) { Object.assign(S, patch || {}); },
-      __getSettings: function () { return S; }
+      __getSettings: function () { return S; },
+      /* v1.2.8 — 💬 연속 대화 · 🔔 챙길 안건 리마인더 · 🔠 글자 크기 */
+      LS_REMINDERS: LS_REMINDERS,
+      chatMessages: chatMessages,
+      chatContextBlock: chatContextBlock,
+      chatMsgHTML: chatMsgHTML,
+      chatPartner: chatPartner,
+      sendChat: sendChat,
+      rememberFromChat: rememberFromChat,
+      extractReminderCandidates: extractReminderCandidates,
+      addReminder: addReminder,
+      getReminders: getReminders,
+      saveReminders: saveReminders,
+      openReminders: openReminders,
+      isReminderOpen: isReminderOpen,
+      completeReminder: completeReminder,
+      snoozeReminder: snoozeReminder,
+      resumeReminder: resumeReminder,
+      reminderBannerHTML: reminderBannerHTML,
+      renderReminderBanner: renderReminderBanner,
+      memoryItemHTML: memoryItemHTML,
+      reminderWhen: reminderWhen,
+      captureRemindersFrom: captureRemindersFrom,
+      REMINDER_SNOOZE_MS: REMINDER_SNOOZE_MS,
+      applyFontScale: applyFontScale,
+      setFontScale: setFontScale,
+      cycleFontScale: cycleFontScale,
+      __resetReminders: function () {
+        reminderCache = null;
+        memStore = {};
+        bannerDismissed = {};
+        try { if (typeof localStorage !== 'undefined' && localStorage) localStorage.removeItem(LS_REMINDERS); } catch (e) { }
+      }
     };
   }
 })();

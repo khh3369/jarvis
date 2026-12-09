@@ -2806,3 +2806,254 @@ svg { display: block; }
   .ib-text span { font-size: 10px; }
   .ai-list.compact .ai-badge { max-width: 96px; }
 }
+
+/* =========================================================
+   v1.2.8 — 🔠 피클 채팅처럼 큼직한 본문 글자
+   기본 본문 16px · 줄간격 1.68, 크게 모드 17px
+   ========================================================= */
+:root {
+  --read-fs: 16px;
+  --read-fs-easy: 16.5px;
+  --read-lh: 1.68;
+}
+html[data-fs="large"] {
+  --read-fs: 17px;
+  --read-fs-easy: 17.5px;
+  --read-lh: 1.72;
+}
+
+body { font-size: 15.5px; line-height: 1.62; }
+
+/* 1·2단계 제안·비평 본문 */
+.speech-body {
+  font-size: var(--read-fs);
+  line-height: var(--read-lh);
+  letter-spacing: -.008em;
+}
+.speech[data-role="moderator"] .speech-body { font-size: var(--read-fs); }
+
+/* 3단계 결론·쉬운 설명·설계안 */
+.md {
+  font-size: var(--read-fs);
+  line-height: var(--read-lh);
+  letter-spacing: -.008em;
+}
+.md.easy-md, .easy-md, .result-section.easy .md { font-size: var(--read-fs-easy); }
+.md h5 { font-size: calc(var(--read-fs) + 1px); line-height: 1.42; }
+.md li { margin-bottom: 6px; }
+.md p { margin: 0 0 10px; }
+.md blockquote { font-size: var(--read-fs); }
+.md code { font-size: .9em; }
+.crit-block span { font-size: var(--read-fs); line-height: var(--read-lh); }
+.crit-blocks { gap: 7px; }
+.speech-name { font-size: 14px; }
+.speech-sub { font-size: 10.5px; }
+.result-section h4 { font-size: 13.5px; }
+.result-head p { font-size: 11px; }
+
+/* 내 의견 · 주제 · 후속 대화 입력창 */
+.topic-input { font-size: 16px; line-height: 1.62; }
+#opinion-input { font-size: 15.5px; line-height: 1.62; }
+#opinion-modal-input { font-size: 15.5px; line-height: 1.62; }
+.note-card p { font-size: 15px; line-height: 1.62; }
+.note-card .note-head { font-size: 11px; }
+.hint { font-size: 12px; line-height: 1.62; }
+
+/* 헤더의 글자 크기 토글 */
+.fs-btn { font-weight: 850; font-size: 15px; letter-spacing: -.02em; color: var(--text-2); }
+.fs-btn.on { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-soft-2); }
+
+/* =========================================================
+   v1.2.8 — 🔔 챙길 안건 알람 배너
+   ========================================================= */
+.remind-banner {
+  margin: 12px 0 2px;
+  border: 1px solid var(--role-amber-line);
+  border-radius: 18px;
+  background: linear-gradient(160deg, var(--role-amber-soft), var(--surface) 78%);
+  box-shadow: var(--shadow-sm);
+  padding: 12px 13px 11px;
+  animation: speechIn .34s cubic-bezier(.2, .8, .2, 1) both;
+}
+.remind-banner[hidden] { display: none; }
+.rb-top { display: flex; align-items: flex-start; gap: 9px; }
+.rb-ico {
+  width: 34px; height: 34px; flex: none;
+  border-radius: 11px;
+  display: grid; place-items: center;
+  font-size: 17px;
+  background: var(--surface);
+  border: 1px solid var(--role-amber-line);
+  animation: rbBell 2.4s ease-in-out infinite;
+}
+@keyframes rbBell {
+  0%, 88%, 100% { transform: rotate(0deg); }
+  91% { transform: rotate(-12deg); }
+  94% { transform: rotate(10deg); }
+  97% { transform: rotate(-5deg); }
+}
+.rb-text { min-width: 0; flex: 1; }
+.rb-text b {
+  display: block;
+  font-size: 14px; font-weight: 850; line-height: 1.42; letter-spacing: -.02em;
+  color: var(--text);
+}
+.rb-text span {
+  display: block; margin-top: 3px;
+  font-size: 11.5px; color: var(--muted); line-height: 1.45;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.rb-close {
+  flex: none; width: 28px; height: 28px; border-radius: 8px;
+  border: 0; background: transparent; color: var(--muted); font-size: 13px;
+}
+.rb-close:hover { background: var(--surface); color: var(--text-2); }
+.rb-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.rb-actions .btn { flex: 1 1 auto; padding: 9px 10px; font-size: 12px; border-radius: 11px; white-space: nowrap; }
+.rb-actions .btn.primary { flex: 1 1 100%; }
+.rb-more {
+  margin-top: 8px; border: 0; background: none; padding: 2px 0;
+  font-size: 11.5px; font-weight: 800; color: var(--warn);
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.rb-more span { font-variant-numeric: tabular-nums; }
+
+/* 📌 기억함 목록 (기록 탭 · 시트) */
+.mem-inline { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+.mem-chip {
+  text-align: left; border: 1px solid var(--role-amber-line);
+  background: var(--role-amber-soft); border-radius: 13px; padding: 9px 11px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.mem-chip b { font-size: 13.5px; font-weight: 800; color: var(--text); line-height: 1.45; }
+.mem-chip span { font-size: 11px; color: var(--muted); }
+.mem-more-note { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+.mem-empty {
+  padding: 16px 10px; text-align: center; border: 1px dashed var(--line-2);
+  border-radius: 13px; color: var(--muted); font-size: 12.5px; line-height: 1.6;
+}
+.mem-empty b { display: block; font-size: 13.5px; color: var(--text-2); margin-bottom: 3px; }
+.mem-empty.small { padding: 12px 8px; font-size: 12px; }
+.mem-add { display: flex; gap: 7px; align-items: stretch; }
+.mem-add input {
+  flex: 1; min-width: 0;
+  border: 1px solid var(--line-2); border-radius: 12px;
+  background: var(--surface-2); padding: 11px 12px;
+  font-size: 15px; line-height: 1.5;
+}
+.mem-add input:focus { outline: 2px solid var(--accent-soft-2); border-color: var(--accent); background: var(--surface); }
+.mem-add .btn { flex: none; white-space: nowrap; }
+.mem-guide { margin: 9px 0 10px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.mem-list { display: flex; flex-direction: column; gap: 8px; }
+.mem-item {
+  border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px;
+  background: var(--surface);
+}
+.mem-item.done { opacity: .62; }
+.mem-item .mem-main b { display: block; font-size: 14.5px; font-weight: 750; line-height: 1.5; color: var(--text); }
+.mem-item.done .mem-main b { text-decoration: line-through; }
+.mem-item .mem-main span { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.mem-acts { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+.mem-acts .tiny-btn { font-size: 11.5px; font-weight: 750; }
+.mem-acts .tiny-btn.danger { color: var(--danger); border-color: var(--danger-soft); }
+.mem-sec { margin: 16px 0 7px; font-size: 11.5px; font-weight: 800; color: var(--muted); letter-spacing: -.01em; }
+
+/* =========================================================
+   v1.2.8 — 💬 결론 후 이어서 대화 (연속 대화 스레드)
+   ========================================================= */
+.chat-stage .stage-num.chat { background: var(--accent-soft); color: var(--accent-ink); }
+.chat-stage[hidden] { display: none; }
+.chat-thread { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.chat-thread.static { margin-top: 6px; }
+.chat-empty {
+  border: 1px dashed var(--line-2); border-radius: 16px;
+  background: var(--surface-2);
+  padding: 15px 14px; display: flex; flex-direction: column; gap: 5px;
+}
+.chat-empty b { font-size: 14.5px; font-weight: 800; color: var(--text); line-height: 1.45; }
+.chat-empty span { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+
+.chat-msg { display: flex; flex-direction: column; gap: 4px; animation: speechIn .28s cubic-bezier(.2, .8, .2, 1) both; }
+.chat-msg.user { align-items: flex-end; }
+.chat-msg.ai { align-items: flex-start; }
+.chat-msg .cm-who { display: flex; align-items: center; gap: 6px; padding-left: 2px; }
+.chat-msg .cm-who b { font-size: 12.5px; font-weight: 800; color: var(--text-2); letter-spacing: -.01em; }
+.chat-msg .cm-av {
+  width: 26px; height: 26px; flex: none; border-radius: 9px;
+  display: grid; place-items: center; font-size: 13px;
+  background: var(--accent-soft); border: 1px solid var(--accent-soft-2);
+}
+.chat-msg.user .cm-time, .chat-msg .cm-time { font-size: 10px; color: var(--faint); padding: 0 3px; }
+.chat-msg .cm-bubble {
+  max-width: 94%;
+  border-radius: 16px;
+  padding: 11px 13px;
+  font-size: var(--read-fs);
+  line-height: var(--read-lh);
+  letter-spacing: -.008em;
+  word-break: break-word;
+  box-shadow: var(--shadow-sm);
+}
+.chat-msg.ai .cm-bubble {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 16px 5px;
+  color: var(--text);
+}
+.chat-msg.user .cm-bubble {
+  background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
+  color: #fff;
+  border-radius: 16px 16px 5px 16px;
+}
+.chat-msg.user .cm-bubble p { margin: 0; }
+.chat-msg.user .cm-bubble a { color: #fff; text-decoration: underline; }
+.chat-msg.user .cm-bubble code { background: rgba(255, 255, 255, .18); border-color: transparent; color: #fff; }
+.chat-msg .cm-bubble .md, .chat-msg .cm-bubble p { font-size: inherit; line-height: inherit; }
+.chat-msg .cm-bubble .md p:last-child { margin-bottom: 0; }
+.chat-msg .cm-bubble .md ul, .chat-msg .cm-bubble .md ol { margin-bottom: 6px; }
+.chat-msg .cm-bubble .md h5 { font-size: calc(var(--read-fs) - 0.5px); margin: 8px 0 4px; }
+.chat-msg .cm-bubble .code-block { margin: 6px 0 0; }
+.cm-err {
+  margin-top: 8px; padding: 8px 9px; border-radius: 10px;
+  background: var(--danger-soft); color: var(--danger);
+  font-size: 12px; line-height: 1.5; font-weight: 600;
+}
+.cm-stopped { margin-top: 7px; font-size: 11px; color: var(--muted); }
+.cm-mem {
+  margin-top: 8px; display: inline-block;
+  font-size: 11px; font-weight: 800; color: var(--warn);
+  background: var(--warn-soft); border-radius: 999px; padding: 3px 9px;
+}
+
+.chat-quick { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 0; }
+.chat-quick .chip { font-size: 12px; padding: 7px 11px; background: var(--surface-2); }
+
+.chat-input-row { display: flex; gap: 8px; align-items: stretch; margin-top: 10px; }
+#chat-input {
+  flex: 1; min-width: 0; resize: none;
+  border: 1px solid var(--line-2); border-radius: 14px;
+  background: var(--surface); color: var(--text);
+  font: inherit; font-size: 15.5px; line-height: 1.62;
+  padding: 11px 13px; letter-spacing: -.01em;
+  -webkit-appearance: none;
+  -webkit-user-select: text; user-select: text;
+  pointer-events: auto; position: relative; z-index: 2;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#chat-input::placeholder { color: var(--faint); }
+#chat-input:focus { outline: 2px solid var(--accent-soft-2); border-color: var(--accent); }
+#btn-chat-send {
+  flex: none; align-self: stretch; padding: 0 15px; border-radius: 14px;
+  font-size: 14px; font-weight: 850; white-space: nowrap;
+}
+#btn-chat-send[disabled] { opacity: .6; }
+.chat-hint { margin: 8px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.chat-stage .stage-head { flex-wrap: wrap; }
+.chat-stage #btn-chat-memory { white-space: nowrap; margin-left: auto; }
+
+@media (max-width: 420px) {
+  .rb-actions .btn { font-size: 11.5px; padding: 9px 8px; }
+  .chat-msg .cm-bubble { max-width: 96%; }
+  .mem-acts .tiny-btn { font-size: 11px; }
+}

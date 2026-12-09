@@ -77,16 +77,15 @@ function baseDebate(extra) {
   console.log('AI TALK v1.2.7 테스트\n');
 
   console.log('[1] 버전 · 배포 파일');
-  eq(app.APP_VERSION, '1.2.7', 'APP_VERSION = 1.2.7');
-  eq(app.APP_VERSION_CODE, 9, 'APP_VERSION_CODE = 9');
-  eq(vjson.version, '1.2.7', 'version.json version');
-  eq(Number(vjson.versionCode), 9, 'version.json versionCode = 9');
-  has(vjson.notes, '새로고침', 'notes: 새로고침');
-  has(vjson.notes, '4-2', 'notes: 4-2 복구');
-  has(sw, "ai-debate-v1.2.7", 'sw.js 캐시 v1.2.7');
-  has(indexHtml, 'app.js?v=1.2.7', 'index.html app.js ?v=1.2.7');
-  has(indexHtml, 'app.css?v=1.2.7', 'index.html app.css ?v=1.2.7');
-  has(indexHtml, 'v1.2.7', '상단 버전 표시 v1.2.7');
+  /* v1.2.8부터는 version.json을 기준으로 현재 버전과 일치하는지만 봅니다(옛 버전 문구 검사 제거). */
+  eq(app.APP_VERSION, vjson.version, 'APP_VERSION = version.json');
+  eq(app.APP_VERSION_CODE, Number(vjson.versionCode), 'APP_VERSION_CODE = version.json');
+  ok(Number(vjson.versionCode) >= 9, 'version.json versionCode >= 9', 'actual=' + vjson.versionCode);
+  has(vjson.notes, '유지', 'notes: 기존 기능 유지');
+  has(sw, 'ai-debate-v' + vjson.version, 'sw.js 캐시 이름 일치');
+  has(indexHtml, 'app.js?v=' + vjson.version, 'index.html app.js 버전 쿼리');
+  has(indexHtml, 'app.css?v=' + vjson.version, 'index.html app.css 버전 쿼리');
+  has(indexHtml, 'v' + vjson.version, '상단 버전 표시 일치');
 
   console.log('\n[2] 🔄 새로고침 판단 (opinionRefreshPlan)');
   eq(app.opinionRefreshPlan(null, false), 'start', '토론 없음 → start');

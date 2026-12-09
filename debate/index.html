@@ -16,7 +16,7 @@
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=1.2.7">
+<link rel="stylesheet" href="app.css?v=1.2.8">
 </head>
 <body>
 
@@ -50,7 +50,8 @@
       </div>
     </div>
     <div class="appbar-actions">
-      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.7)">v1.2.7</button>
+      <button class="ver-pill" id="btn-update" type="button" title="업데이트 확인" aria-label="업데이트 확인 (현재 v1.2.8)">v1.2.8</button>
+      <button class="icon-btn fs-btn" id="btn-font" type="button" aria-label="글자 크기: 보통 16px" title="글자 크기 바꾸기"><span aria-hidden="true">가</span></button>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="테마: 자동" title="테마 변경">
         <svg viewBox="0 0 24 24" class="ico-sun" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.2 5.2l1.9 1.9M16.9 16.9l1.9 1.9M18.8 5.2l-1.9 1.9M7.1 16.9l-1.9 1.9"/></svg>
         <svg viewBox="0 0 24 24" class="ico-moon" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2Z"/></svg>
@@ -78,6 +79,9 @@
 
     <!-- ---------- 탭 1 · 토론 ---------- -->
     <section class="tab-pane" id="pane-debate" role="tabpanel" aria-label="토론">
+
+      <!-- 🔔 v1.2.8 — 지난번에 챙길 안건 알람 배너 -->
+      <section class="remind-banner" id="reminder-banner" role="status" aria-live="polite" hidden></section>
 
       <section class="hero-mini">
         <p class="hero-kicker"><span class="live-dot"></span> MULTI-AI COUNCIL · 🏢 계열사 구조</p>
@@ -435,11 +439,25 @@
 
       <section class="card">
         <header class="card-head">
+          <span class="card-ico" aria-hidden="true">🔠</span>
+          <h3>글자 크기</h3>
+          <span class="card-hint" id="font-hint">보통 16px</span>
+        </header>
+        <p class="pane-desc">토론·설계·쉬운 설명·이어서 대화의 본문 글자를 한 번에 키웁니다. 기본값이 피클 채팅창과 비슷한 크기예요.</p>
+        <div class="seg" id="font-seg" role="group" aria-label="글자 크기">
+          <button type="button" class="seg-btn on" data-fs="normal"><b>보통</b><span>16px · 기본</span></button>
+          <button type="button" class="seg-btn" data-fs="large"><b>크게</b><span>17px · 더 크게</span></button>
+        </div>
+        <p class="hint">오른쪽 위 <b>가</b> 버튼을 눌러도 바로 바뀝니다. 설정은 이 기기에 저장됩니다.</p>
+      </section>
+
+      <section class="card">
+        <header class="card-head">
           <span class="card-ico" aria-hidden="true">🔄</span>
           <h3>앱 버전 · 업데이트</h3>
         </header>
         <div class="version-line">
-          <b>AI TALK <span class="ver-mono">v1.2.5</span></b>
+          <b>AI TALK <span class="ver-mono">v1.2.8</span></b>
           <span id="ver-channel">웹앱</span>
         </div>
         <div class="tool-actions">
@@ -451,6 +469,17 @@
 
     <!-- ---------- 탭 5 · 기록 ---------- -->
     <section class="tab-pane" id="pane-history" role="tabpanel" aria-label="기록" hidden>
+      <!-- 📌 v1.2.8 — 챙길 안건 기억함 -->
+      <section class="card" id="memory-card">
+        <header class="card-head">
+          <span class="card-ico" aria-hidden="true">📌</span>
+          <h3>챙길 안건 기억함</h3>
+          <span class="card-hint" id="memory-count">0개</span>
+        </header>
+        <p class="pane-desc">토론이나 이어서 대화하다 나온 <b>미결 안건·다음 아이디어</b>를 자동으로 기억해 두고, 새 대화를 열 때 알람처럼 다시 꺼내 드립니다.</p>
+        <div class="mem-inline" id="memory-inline"></div>
+        <button type="button" class="btn ghost sm" id="btn-open-memory">📌 기억함 열기 · 직접 추가하기</button>
+      </section>
       <section class="card">
         <header class="card-head">
           <span class="card-ico" aria-hidden="true">📜</span>
@@ -560,6 +589,32 @@
       <div id="code-slot"></div>
     </section>
 
+    <!-- 💬 v1.2.8 — 결론 후 이어서 대화 (연속 대화 스레드) -->
+    <section class="stage-section chat-stage" id="stage-chat" hidden>
+      <div class="stage-head">
+        <span class="stage-num chat">💬</span>
+        <div class="stage-title">
+          <h4>이어서 대화하기</h4>
+          <p>결론·설계·내 의견을 기억한 채로 계속 이야기해요</p>
+        </div>
+        <button type="button" class="btn ghost tiny" id="btn-chat-memory">📌 기억해 두기</button>
+      </div>
+      <div class="chat-thread" id="chat-thread"></div>
+      <div class="chat-quick" id="chat-quick">
+        <button type="button" class="chip" data-chat-q="예산을 30만 원으로 줄이면 어떻게 달라져?">💰 예산을 줄이면?</button>
+        <button type="button" class="chip" data-chat-q="아까 그 설계 대신 다른 방식은 없어?">🔀 다른 방식은?</button>
+        <button type="button" class="chip" data-chat-q="다음에 뭘 하면 좋을까?">👉 다음에 뭘 하지?</button>
+      </div>
+      <div class="chat-input-row">
+        <label class="sr-only" for="chat-input">이어서 물어보기</label>
+        <textarea id="chat-input" rows="2" maxlength="800" enterkeyhint="send" inputmode="text"
+          autocomplete="off" autocapitalize="off" spellcheck="false"
+          placeholder="예: 아까 그 설계에서 예산을 30만 원으로 줄이면 어떻게 달라져?"></textarea>
+        <button type="button" class="btn primary" id="btn-chat-send">보내기</button>
+      </div>
+      <p class="chat-hint">결론이 나온 뒤에도 계속 물어볼 수 있어요. 나온 이야기는 기록에도 함께 저장됩니다.</p>
+    </section>
+
     <div class="spacer tall"></div>
   </main>
 
@@ -591,6 +646,17 @@
     </button>
   </header>
   <div class="sheet-body" id="detail-body"></div>
+</aside>
+
+<!-- 📌 v1.2.8 — 챙길 안건 기억함 -->
+<aside class="sheet" id="sheet-memory" aria-hidden="true" aria-label="챙길 안건 기억함">
+  <header class="sheet-head">
+    <h2>📌 기억함 · 챙길 안건</h2>
+    <button class="icon-btn small" id="sheet-memory-close" type="button" aria-label="닫기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <div class="sheet-body" id="memory-body"></div>
 </aside>
 
 <div
@@ -747,7 +813,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="demo.js?v=1.2.7"></script>
-<script src="app.js?v=1.2.7"></script>
+<script src="demo.js?v=1.2.8"></script>
+<script src="app.js?v=1.2.8"></script>
 </body>
 </html>
