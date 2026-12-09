@@ -17,3 +17,8 @@ android/captures/
 !jarvis-debug.apk
 !ai-talk-debug.apk
 !dreamteam-debug.apk
+
+# 드림팀 안드로이드 빌드 산출물
+dreamteam/android/.gradle/
+dreamteam/android/**/build/
+dreamteam/android/local.properties
