@@ -118,7 +118,7 @@ JAVA_HOME=/workspace/build-tools/jdk-17.0.21.1+2 \
 GRADLE_USER_HOME=/workspace/build-tools/gradle-home \
 ANDROID_HOME=/workspace/build-tools/sdk \
 ./gradlew --offline :app:assembleDebug
-# → app/build/outputs/apk/debug/app-debug.apk  (com.pickle.jarvis, versionCode 2, v1.1.0)
+# → app/build/outputs/apk/debug/app-debug.apk  (com.pickle.jarvis, versionCode 3, v1.2.0)
 ```
 
 APK는 `https://appassets.androidplatform.net/assets/www/index.html` 로 엽니다(정상 Origin → API CORS 해결).

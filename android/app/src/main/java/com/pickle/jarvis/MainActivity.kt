@@ -142,7 +142,7 @@ class MainActivity : AppCompatActivity() {
         s.useWideViewPort = true
         s.loadWithOverviewMode = true
         s.cacheMode = WebSettings.LOAD_DEFAULT
-        s.userAgentString = s.userAgentString + " JarvisOneApp/1.1.0"
+        s.userAgentString = s.userAgentString + " JarvisOneApp/1.2.0"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
@@ -400,7 +400,7 @@ class MainActivity : AppCompatActivity() {
     /** 웹에서 부르는 네이티브 기능 */
     inner class Bridge {
         @JavascriptInterface
-        fun appVersion(): String = "1.1.0"
+        fun appVersion(): String = "1.2.0"
 
         @JavascriptInterface
         fun isApp(): Boolean = true
@@ -470,7 +470,7 @@ class MainActivity : AppCompatActivity() {
             o.put("platform", "android")
             o.put("sdk", Build.VERSION.SDK_INT)
             o.put("model", Build.MODEL)
-            o.put("version", "1.1.0")
+            o.put("version", "1.2.0")
             o.put("tts", ttsReady)
             return o.toString()
         }
