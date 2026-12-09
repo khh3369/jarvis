@@ -3807,6 +3807,8 @@
     const acts = [];
     if (diag && diag.mismatch) acts.push({ key: 'fix-base', label: '🔄 키-주소 자동 맞추고 전체 다시' });
     if (vaultOtherKeyFor(base, key)) acts.push({ key: 'vault-key', label: '🔑 보관함 다른 키로 전체 다시' });
+    /* 기록에서 다시 열었는데 실패 정보가 없으면 '전체 다시 시도'가 첫 버튼 */
+    if (!diag || !diag.failed) acts.push({ key: 'retry', label: '🔄 전체 다시 시도' });
     acts.push(g
       ? { key: 'gemini', label: '✨ Gemini 무료로 전환해 전체 다시' }
       : { key: 'gemini', label: '✨ Gemini 무료 키 넣고 전체 다시' });
@@ -3820,7 +3822,7 @@
     const primary = acts[0];
     const rest = acts.slice(1);
     const n = (D.ais || []).length;
-    const failed = diag.failed || n;
+    const failed = diag.failed || 0;
     return '<div class="fp-card" role="dialog" aria-modal="true" aria-labelledby="fp-title">' +
       '<span class="fp-ico" aria-hidden="true">😵</span>' +
       '<b class="fp-title" id="fp-title">참여 AI ' + n + '명 모두 답을 못 받았어요</b>' +
@@ -3833,7 +3835,7 @@
         }).join('') + '</div>'
         : '') +
       '<div class="fp-foot">' +
-        '<span class="fp-count">' + failed + '명 중 ' + failed + '명 실패</span>' +
+        '<span class="fp-count">' + (failed ? (n + '명 중 ' + failed + '명 실패') : '답을 받은 AI가 아직 없어요') + '</span>' +
         '<button type="button" class="fp-close" data-fpact="close">닫기</button>' +
       '</div>' +
     '</div>';
@@ -8287,7 +8289,7 @@
     if (D.status === 'stopped') {
       const okN = D.proposals.filter(function (p) { return p.text; }).length;
       /* v1.3.4 — 한 명도 답을 못 받았으면 바로 '전체 다시 시도' */
-      if (!okN && D.proposals.length) {
+      if (!okN) {
         bar.innerHTML = '<button type="button" class="btn ghost" data-act="opinion">💬 내 의견</button>' +
           '<button type="button" class="btn primary" data-act="retry-all">🔄 전체 다시 시도</button>';
         return;
@@ -8643,7 +8645,7 @@
     restoreRoom(rec);
     /* v1.3.4 — 제안이 하나도 없는 방(전원 실패)을 다시 열면 바로 해결 카드를 띄웁니다. */
     try {
-      if (D && (D.proposals || []).length && !(D.proposals || []).some(function (p) { return p.text; })) {
+      if (D && (D.ais || []).length >= 2 && !(D.proposals || []).some(function (p) { return p.text; })) {
         D.status = 'stopped';
         renderActions();
         showBatchRecovery();
