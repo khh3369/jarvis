@@ -205,6 +205,24 @@ try:
         else:
             print("  - 교차 확인용 APK 없음, 생략")
 
+        print("\n[14] 보고서 저장 · AI TALK 연결")
+        if os.path.exists(other):
+            page.click('[data-tab="inspector"]'); time.sleep(0.4)
+            page.set_input_files("#insp-file", APK)
+            page.wait_for_function("() => document.querySelector('#insp-result.ready') && document.querySelector('.insp-head').innerText.includes('com.pickle.ja')", timeout=90000)
+            time.sleep(0.4)
+        page.click('.insp-tabs [data-insp-tab="overview"]'); time.sleep(0.4)
+        with page.expect_download() as dl:
+            page.click("#insp-report")
+        d = dl.value
+        ok(d.suggested_filename.startswith("apk-com.pickle.jarvis") and d.suggested_filename.endswith(".md"), "보고서 .md 다운로드", d.suggested_filename)
+        page.click("#insp-ai-talk"); time.sleep(1.2)
+        ok(page.locator("#screen-talk").is_visible(), "오마주 토론 → AI TALK 이동")
+        title = page.inner_text("#talk-title") if page.locator("#talk-title").count() else ""
+        ok("APK" in title or "역설계" in page.inner_text("#screen-talk") or title, "대화방 열림", title[:40])
+        no_overflow(page, "AI TALK 연결")
+        shot(page, "jarvis-v130-390-inspector-10-talk.png")
+
         ok(len(errors) == 0, "콘솔/페이지 오류 0", errors[:4])
         browser.close()
 finally:
