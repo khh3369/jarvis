@@ -1229,6 +1229,7 @@
         (run.error ? '<div class="hm-blocked">⚠️ ' + J.esc(run.error) + '</div>' : '') +
         (run.notice ? '<p class="xs muted" style="margin-top:6px">' + J.esc(run.notice) + '</p>' : '') +
         (run.answer ? '<div class="hm-answer">' + (run.status === 'running' ? '<pre class="hm-stream">' + J.esc(run.answer) + '</pre>' : J.md(run.answer)) + '</div>' : '') +
+        (run.status === 'running' ? '<div class="row wrap hm-actions"><button class="mini-btn" data-hmact="stop">■ 중지</button></div>' : '') +
         (run.answer && run.status !== 'running' ? '<div class="row wrap hm-actions">' +
           '<button class="mini-btn" data-hmact="copy">복사</button>' +
           '<button class="mini-btn" data-hmact="save">.md 저장</button>' +
@@ -1263,6 +1264,7 @@
         }
         if (act === 'telegram') H.sendRunTelegram(run);
         if (act === 'again') H.run(run.request);
+        if (act === 'stop') H.stop();
       });
     });
   }
@@ -1356,7 +1358,7 @@
   H.renderDiag = function (force) {
     var host = $('hm-diag-body');
     if (!host) return;
-    var items = (force || !state().diag.at) ? H.diagnose() : (state().diag.items || H.diagnose());
+    var items = H.diagnose();   /* 열 때마다 지금 상태로 다시 진단 (승인 기록은 유지) */
     var miss = items.filter(function (i) { return i.status === 'miss' || i.status === 'todo'; }).length;
     var done = state().diag.done || {};
     host.innerHTML =
