@@ -226,6 +226,10 @@ try:
            "설정 상단·열쇠 보관함에 마법사 진입점")
         ok(page.locator("#keys-group .keys-head").count() == 1, "열쇠 보관함 머리에 1분 세팅 버튼")
         shot(page, "alpha-v162-04-settings-keys-390.png")
+        page.locator("#keycard-groq").scroll_into_view_if_needed()
+        time.sleep(0.3)
+        shot(page, "alpha-v162-04b-keys-vault-390.png")
+        page.evaluate("() => window.scrollTo(0, 0)")
 
         # ================================================== D. 1분 세팅 마법사
         print("\n[D] 🚀 1분 세팅 마법사 — 클립보드 자동 감지 → 1탭 저장")
