@@ -97,6 +97,24 @@ console.log('\n[3] 접두어 자동 감지 · 저장 검증');
   ok(moved && J3.keyList('gemini').length === 1 && J3.keyList('openrouter').length === 0, '잘못 넣은 키를 제 칸으로 옮김');
 }
 
+console.log('\n[3b] 앱 저장소가 지워져도 열쇠 복원 (SharedPreferences 미러)');
+{
+  const J = fresh();
+  const store = { json: '' };
+  global.AndroidBridge = { saveVault: (j) => { store.json = j; }, loadVault: () => store.json };
+  J.addKey('gemini', 'AIzaSyJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJJ');
+  ok(store.json.indexOf('AIzaSyJJ') !== -1, '열쇠를 네이티브 저장소에 한 벌 더 남긴다', store.json.slice(0, 40));
+  /* WebView 저장소가 비워진 상황 */
+  global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  J.load();
+  eq(J.keyList('gemini').length, 1, '저장소가 비면 백업에서 복원');
+  ok(J.vaultMirrorRestored === 1, '복원한 열쇠 수 기록', J.vaultMirrorRestored);
+  delete global.AndroidBridge;
+  const J2b = fresh();
+  J2b.addKey('gemini', 'AIzaSyKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK');
+  ok(J2b.keyList('gemini').length === 1, '브라우저(브리지 없음)에서도 그대로 동작');
+}
+
 console.log('\n[4] 연결 확인(ai.test)이 저장된 키를 쓰는가 — v1.4.2 결함 회귀');
 (async () => {
   const J = fresh();

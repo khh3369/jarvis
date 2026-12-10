@@ -402,6 +402,25 @@ class MainActivity : AppCompatActivity() {
 
     /** 웹에서 부르는 네이티브 기능 */
     inner class Bridge {
+        /* ---------- v1.4.3: 열쇠 보관함 백업(WebView 저장소가 지워져도 살아남게) ---------- */
+
+        /** 웹의 열쇠 보관함 JSON을 SharedPreferences 에 남겨 둡니다. */
+        @JavascriptInterface
+        fun saveVault(json: String) {
+            try {
+                if (json.length > 200000) return
+                getSharedPreferences("jarvis_vault", MODE_PRIVATE).edit().putString("vault", json).apply()
+            } catch (e: Exception) { }
+        }
+
+        /** 남겨 둔 열쇠 보관함 JSON. 없으면 빈 문자열. */
+        @JavascriptInterface
+        fun loadVault(): String {
+            return try {
+                getSharedPreferences("jarvis_vault", MODE_PRIVATE).getString("vault", "") ?: ""
+            } catch (e: Exception) { "" }
+        }
+
         @JavascriptInterface
         fun appVersion(): String = "1.4.3"
 

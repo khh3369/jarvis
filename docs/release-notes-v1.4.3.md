@@ -60,6 +60,7 @@ if (key) h.authorization = 'Bearer ' + key;   // ← 빈 키면 헤더 자체가
 | 거절 진단 | 401/403/402일 때 **서비스 · 키 마스크 · HTTP 상태 · 사유(제공사 원문)** 를 카드에 표시. 사유 해석: 키 값 오류 / 만료 / 권한·API 미사용 / Referer 제한 / 정지 / 크레딧 |
 | 즉시 수정 | 대화 말풍선 안 `열쇠 거절` 카드에 `🔑 다른 키로 바꾸기` · `이 키 지우기` · `↻ 다시 시도`. 429(한도)와 **401(거절)을 구분**해 표시 |
 | 한도/거절 분리 | 거절된 키를 429 쿨다운으로 세지 않음 → 상단 배지가 "무료 한도 N초"로 잘못 바뀌지 않음 |
+| APK 저장 보강 | `domStorageEnabled` 유지 + 열쇠 보관함을 **SharedPreferences(`jarvis_vault`)** 에 한 벌 더 저장. WebView 저장소가 지워지면 앱을 열 때 자동 복원. 백업 규칙에 `root`·`database`·`sharedpref` 추가(WebView localStorage 인 `app_webview` 포함) |
 
 ---
 
@@ -96,4 +97,8 @@ if (key) h.authorization = 'Bearer ' + key;   // ← 빈 키면 헤더 자체가
 
 ## 5. APK
 `versionCode 8` · `versionName 1.4.3` (`android/app/build.gradle.kts`), `MainActivity` 버전 문자열도 1.4.3 으로 통일.
-`domStorageEnabled=true` 유지 + `web/` 를 `assets/www` 로 동기화해 재빌드.
+
+- `WebSettings.domStorageEnabled = true` / `databaseEnabled = true` (기존 유지) — Origin 은 `https://appassets.androidplatform.net` 로 고정이라 앱을 껐다 켜도 localStorage 가 그대로입니다.
+- 새 `AndroidBridge.saveVault(json)` / `loadVault()` — 열쇠 보관함을 `SharedPreferences("jarvis_vault")` 에 미러링합니다. `J.load()` 에서 기기 저장소에 열쇠가 하나도 없으면 미러에서 자동 복원(브라우저에서는 동작하지 않음, 실패해도 조용히 넘어감).
+- 백업 규칙(`backup_rules.xml`·`data_extraction_rules.xml`)에 `root`·`database`·`sharedpref` 도메인을 추가해 WebView 저장소(`app_webview`)까지 백업·기기 이전 대상에 포함.
+- 서명·해시: `jarvis-one-debug.apk` (3,815,xxx bytes) — 빌드 후 루트에 복사, 로컬·배포본 sha256 일치 확인.

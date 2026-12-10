@@ -198,6 +198,26 @@
       st.settings.models[sv] = Object.assign(d.settings.models[sv], st.settings.models[sv] || {});
     });
     st.settings.local = Object.assign(d.settings.local, st.settings.local || {});
+    /* 이 기기 저장소가 비었는데 앱에 백업이 있으면 되살립니다 (앱 재실행·저장소 정리 대비) */
+    try {
+      var hasAny = ['gemini', 'openrouter', 'openai', 'anthropic'].some(function (sv) { return (st.settings.keys[sv] || []).length > 0; });
+      if (!hasAny) {
+        var mirror = J.vaultMirror.pull();
+        if (mirror && mirror.keys) {
+          var restored = 0;
+          ['gemini', 'openrouter', 'openai', 'anthropic'].forEach(function (sv) {
+            var list = Array.isArray(mirror.keys[sv]) ? mirror.keys[sv] : [];
+            if (list.length) restored += list.length;
+            st.settings.keys[sv] = list.filter(function (k) { return k && typeof k.key === 'string' && k.key.length > 7; })
+              .map(function (k) { return { id: k.id || ('k' + Math.random().toString(36).slice(2, 8)), key: k.key, at: k.at || Date.now(), label: k.label || '열쇠' }; });
+          });
+          if (restored) {
+            if (mirror.activeKey && typeof mirror.activeKey === 'object') st.settings.activeKey = mirror.activeKey;
+            J.vaultMirrorRestored = restored;
+          }
+        }
+      }
+    } catch (e) {}
     return st;
   };
 
@@ -221,6 +241,32 @@
   J.saveAll = function () { J.saveSettings(); J.saveChat(); J.saveHistory(); J.saveRooms(); J.saveReminders(); };
 
   /* ---------------------------------------------- 열쇠 보관함 */
+  /* 앱(APK)에서 WebView 저장소가 지워져도 열쇠가 살아남도록 SharedPreferences 에 한 벌 더 둡니다. (v1.4.3)
+     브라우저에서는 조용히 아무 일도 하지 않습니다. */
+  J.vaultMirror = {
+    available: function () {
+      try { return !!(root.AndroidBridge && root.AndroidBridge.saveVault && root.AndroidBridge.loadVault); } catch (e) { return false; }
+    },
+    pull: function () {
+      try {
+        if (!J.vaultMirror.available()) return null;
+        var raw = root.AndroidBridge.loadVault();
+        if (!raw) return null;
+        var v = JSON.parse(raw);
+        if (!v || typeof v !== 'object' || !v.keys || typeof v.keys !== 'object') return null;
+        return v;
+      } catch (e) { return null; }
+    },
+    push: function () {
+      try {
+        if (!J.vaultMirror.available() || !J.ST) return false;
+        root.AndroidBridge.saveVault(JSON.stringify({
+          keys: J.ST.settings.keys, activeKey: J.ST.settings.activeKey, at: Date.now()
+        }));
+        return true;
+      } catch (e) { return false; }
+    }
+  };
   /* 열쇠가 바뀌면 상단 배지·연결 시트가 바로 따라오도록 (v1.4.2) */
   J.afterKeyChange = function (opts) {
     opts = opts || {};
@@ -230,6 +276,7 @@
       else if (J.app && J.app.refreshState) J.app.refreshState();
     } catch (e) {}
     try { if (J.aiBar && J.aiBar.update) J.aiBar.update(); } catch (e) {}
+    try { J.vaultMirror.push(); } catch (e) {}
   };
   J.keyList = function (service) {
     var l = (J.ST.settings.keys || {})[service];
