@@ -151,9 +151,13 @@
     { type: 'money', re: /(결제|구매|주문|입금|송금|예약|결제해)/i, target: '결제·예약', impact: '돈이 나가거나 예약이 확정됩니다' },
     { type: 'install', re: /(설치|apk)/i, target: '기기', impact: '기기에 프로그램이 설치됩니다' }
   ];
+  /* 되돌리기 어려운 '동작'이 실제로 요청된 경우에만 승인 카드를 띄웁니다.
+     "텔레그램 토큰 넣는 법 알려줘" 같은 질문에는 카드가 뜨지 않습니다. */
+  var ACTION_VERB = /(보내|전송|발송|삭제|지워|설치|결제|구매|주문|예약|취소|변경|바꿔|게시|업로드|공유해|초기화|비우|송금|입금|전송해|보내줘|삭제해)/;
   function risksOf(request) {
     var t = String(request || '');
     var out = [];
+    if (!ACTION_VERB.test(t)) return out;
     RISK.forEach(function (r) { if (r.re.test(t)) out.push({ type: r.type, target: r.target, impact: r.impact }); });
     return out;
   }
@@ -631,16 +635,30 @@
       setStep(run, 'intent', 'done', plan.goal + (skill ? ' · 📚 스킬 재사용: ' + skill.name : ''));
       if (skill) H.touchSkill(skill);
 
+      if (!J.ai.ready()) {
+        run.status = 'blocked';
+        run.blocked = 'AI 연결이 필요합니다. 무료 열쇠를 넣거나 체험 모드를 켜면 흐름을 볼 수 있습니다.';
+        setStep(run, 'exec', 'fail', 'AI 연결 없음 — 열쇠를 넣어 주세요');
+        setStep(run, 'debug', 'skip', '');
+        setStep(run, 'fix', 'skip', '');
+        setStep(run, 'learn', 'skip', '');
+        return finish(run, t0);
+      }
+
       /* ZeroClaw 승인 게이트 — 외부 전송·삭제·결제·설치가 걸린 요청은 실행 전에 확인 */
       if (plan.risks.length) {
         run.gateWaiting = true;
         if (doc) H.paintRun();
         var g0 = tg();
         var whereDetail = plan.risks.map(function (r) { return r.target; }).join(' · ');
-        if (plan.risks.some(function (r) { return r.type === 'external'; }) && g0.token && g0.chatId) {
-          whereDetail = '텔레그램' + (g0.me ? ' @' + g0.me : '') + ' · 대화 ' + g0.chatId;
-        } else if (plan.risks.some(function (r) { return r.type === 'external'; })) {
-          whereDetail = '외부 채널 (텔레그램 미연결)';
+        if (plan.risks.some(function (r) { return r.type === 'external'; })) {
+          if (/텔레그램|telegram|봇/i.test(request)) {
+            whereDetail = g0.token && g0.chatId
+              ? ('텔레그램' + (g0.me ? ' @' + g0.me : '') + ' · 대화 ' + g0.chatId)
+              : '텔레그램 (아직 연결 안 됨)';
+          } else {
+            whereDetail = '외부 채널 — 메일·문자·SNS는 모바일 Lite에서 미지원';
+          }
         }
         var ap = await H.askApproval({
           action: 'run:' + plan.risks.map(function (r) { return r.type; }).join(','),
@@ -662,15 +680,6 @@
         }
       }
 
-      if (!J.ai.ready()) {
-        run.status = 'blocked';
-        run.blocked = 'AI 연결이 필요합니다. 무료 열쇠를 넣거나 체험 모드를 켜면 흐름을 볼 수 있습니다.';
-        setStep(run, 'exec', 'fail', 'AI 연결 없음 — 열쇠를 넣어 주세요');
-        setStep(run, 'debug', 'skip', '');
-        setStep(run, 'fix', 'skip', '');
-        setStep(run, 'learn', 'skip', '');
-        return finish(run, t0);
-      }
       run.demo = !!J.demoActive();
 
       setStep(run, 'exec', 'run', '노드가 처리 중…');
@@ -708,6 +717,9 @@
         if (!res.pass) {
           setStep(run, 'send', 'skip', '검증을 통과하지 못해 보내지 않았습니다');
           receipt({ action: 'run:send', what: clip(request, 100), where: '외부 채널', impact: '미전송', status: 'blocked', detail: '자가 검증 미통과' });
+        } else if (!/텔레그램|telegram|봇/i.test(request)) {
+          setStep(run, 'send', 'fail', '이 채널(메일·문자·SNS)은 모바일 Lite에서 아직 보낼 수 없습니다 — 텔레그램만 연결됩니다');
+          receipt({ action: 'run:send', what: clip(request, 100), where: '외부 채널', impact: '전송 보류', status: 'blocked', detail: '모바일 Lite는 텔레그램만 전송 지원' });
         } else if (!tg().token || !tg().chatId) {
           setStep(run, 'send', 'fail', '텔레그램 봇 토큰·대화 ID 없음 — 4층 구조에서 연결하세요');
           receipt({ action: 'run:send', what: clip(request, 100), where: '텔레그램', impact: '전송 보류', status: 'blocked', detail: '봇 토큰·대화 ID 없음' });
@@ -862,10 +874,12 @@
     var it = items.filter(function (x) { return x.id === id; })[0];
     if (!it) return;
     var go = it.action && it.action.go;
-    var rec = receipt({ action: 'next-update', what: it.title, where: '다음 업데이트', impact: it.next, status: 'approved', detail: '사용자가 자가 진단에서 [컨펌하고 진행]' });
-    st.diag.done = st.diag.done || {};
-    if (go === 'note') st.diag.done[id] = Date.now();
-    save();
+    if (go === 'note') {
+      receipt({ action: 'next-update', what: it.title, where: '다음 업데이트', impact: it.next, status: 'approved', detail: '사용자가 자가 진단에서 [컨펌하고 진행]' });
+      st.diag.done = st.diag.done || {};
+      st.diag.done[id] = Date.now();
+      save();
+    }
     if (go === 'token') { H.showView('stack'); setTimeout(function () { var i = $('hm-tg-token'); if (i) i.focus(); }, 260); if (doc) J.toast('아래에 봇 토큰을 넣어 주세요'); return; }
     if (go === 'hub') { if (J.app) J.app.go('hub'); return; }
     if (go === 'skills') { H.showView('skills'); return; }

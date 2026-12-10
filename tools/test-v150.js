@@ -78,6 +78,8 @@ console.log('\n[2] 계획 — 의도 · 단계 · 위험');
   ok(del.risks.some(r => r.type === 'delete'), '삭제 요청 → 삭제 위험');
   const money = H.plan('보험료 결제해줘');
   ok(money.risks.some(r => r.type === 'money'), '결제 요청 → 금전 위험');
+  const q = H.plan('텔레그램 토큰 넣는 법 알려줘');
+  eq(q.risks.length, 0, '질문에는 승인 카드가 뜨지 않음(동작 동사 없음)');
   eq(H.classify('앱 만들어줘'), 'app', '앱 제작 분류');
   eq(H.classify('시세 좀 찾아봐'), 'research', '조사 분류');
 }
@@ -248,6 +250,14 @@ console.log('\n[6] 승인 게이트 · 툴 영수증');
   const sendStep = ar.steps.filter(s => s.id === 'send')[0];
   ok(sendStep && sendStep.status === 'fail' && sendStep.detail.includes('토큰'), '토큰 없으면 전송 보류를 알림', sendStep && sendStep.detail);
   ok(H3.receipts().some(r => r.action === 'run:send' && r.status === 'blocked'), '전송 보류 영수증');
+
+  /* 텔레그램이 아닌 외부 채널 — 미지원을 정직하게 */
+  const pr3 = H3.run('이번 주 할 일을 정리해서 메일로 보내줘');
+  await new Promise(r => setTimeout(r, 20));
+  H3.resolveApproval(H3._t.pendingKeys()[0], true);
+  const mr = await pr3;
+  const mailStep = mr.steps.filter(s => s.id === 'send')[0];
+  ok(mailStep && mailStep.status === 'fail' && mailStep.detail.includes('아직 보낼 수 없습니다'), '메일 전송은 미지원을 분명히 표시', mailStep && mailStep.detail);
 
   /* 연결 없음 */
   const J4 = fresh(); const H4 = J4.hermes;
