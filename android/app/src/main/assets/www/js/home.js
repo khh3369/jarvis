@@ -452,10 +452,10 @@
     render();
     var roomId = '';
     var poll = setInterval(function () {
-      var room = room();
-      if (!room) return;
-      roomId = room.id;
-      var sys = (room.messages || []).filter(function (x) { return x.type === 'sys'; }).map(function (x) { return String(x.text || ''); }).join(' ');
+      var cur = room();
+      if (!cur) return;
+      roomId = cur.id;
+      var sys = (cur.messages || []).filter(function (x) { return x.type === 'sys'; }).map(function (x) { return String(x.text || ''); }).join(' ');
       var stage = /3단계|완성/.test(sys) ? 3 : /2단계/.test(sys) ? 2 : /1단계/.test(sys) ? 1 : 1;
       var changed = false;
       m.progress.steps.forEach(function (s, i) {

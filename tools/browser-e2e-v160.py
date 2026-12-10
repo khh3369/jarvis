@@ -209,6 +209,33 @@ try:
         ok(no_overflow(page), "390px 가로 넘침 없음")
         shot(page, "alpha-v160-03-dreamteam-390.png")
 
+        # ================================================== C2. AI TALK 위임
+        print("\n[C2] 한마디 지시 → AI TALK 토론 → 홈 대화")
+        page.fill("#kore-input", "전기차 vs 하이브리드, 지금 뭐 살까?")
+        time.sleep(0.2)
+        ok("AI 단톡방" in page.locator("#kore-route").inner_text(), "의도: AI 단톡방", page.locator("#kore-route").inner_text())
+        page.click("#kore-send")
+        page.wait_for_selector("#kore-flow .krun", timeout=8000)
+        page.wait_for_function("() => { const ms = document.querySelectorAll('#kore-flow .kmsg.kore'); const last = ms[ms.length-1]; return last && last.querySelector('.krun.done'); }", timeout=60000)
+        time.sleep(0.5)
+        ok(page.evaluate("() => J.app.tab") == "home", "위임해도 화면은 홈 그대로", page.evaluate("() => J.app.tab"))
+        rooms = page.evaluate("() => (J.ST.rooms||[]).length")
+        ok(rooms >= 1, "AI TALK 대화방이 실제로 만들어짐", rooms)
+        ok(page.locator("#kore-flow .kmsg.kore").last.locator("[data-kgo='talk']").count() == 1, "AI TALK 열기 버튼")
+        shot(page, "alpha-v160-09-talk-delegated-390.png")
+
+        # ================================================== C3. 두뇌 위임
+        print("\n[C3] 내 기억 질문 → 두뇌 근거로 답")
+        page.fill("#kore-input", "내 보험과 이번 달 납입일을 정리해줘")
+        time.sleep(0.2)
+        ok("두뇌" in page.locator("#kore-route").inner_text(), "의도: 내 두뇌에서 찾기", page.locator("#kore-route").inner_text())
+        page.click("#kore-send")
+        page.wait_for_function("() => { const ms = document.querySelectorAll('#kore-flow .kmsg.kore'); const last = ms[ms.length-1]; if (!last) return false; const tx = last.querySelector('.ktext'); const go = last.querySelector('[data-kgo=brain]'); return !!(tx && go); }", timeout=30000)
+        time.sleep(0.3)
+        ok(page.locator("#kore-flow .kmsg.kore").last.locator("[data-kgo='brain']").count() == 1, "두뇌 열기 버튼")
+        ok(no_overflow(page), "390px 가로 넘침 없음")
+        shot(page, "alpha-v160-10-brain-delegated-390.png")
+
         # ================================================== E. 하단 탭 6개
         print("\n[E] 하단 탭 6개가 390px에서 겹치지 않음")
         boxes = []
