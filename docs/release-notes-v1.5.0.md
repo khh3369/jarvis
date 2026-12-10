@@ -148,7 +148,7 @@
 ## 10. APK
 `versionCode 9` · `versionName 1.5.0` (aapt 확인). `MainActivity` 버전 문자열·UserAgent도 1.5.0으로 통일. `tools/sync-assets.sh`로 `web/` → `assets/www` 동기화 후 빌드.
 
-- 파일: `jarvis-one-debug.apk` · 3,847,4xx bytes
+- 파일: `jarvis-one-debug.apk` · 3,876,534 bytes
 - sha256: `43f046acd0167b8f3279470a07ec7b9e1c67e7068a5f119c596368fe3616ef9d`
 - 배포 후 로컬·원격 sha256 일치 확인, 웹 `web/`(200) · 루트(200) · `web/js/hermes.js`(200) · APK(200) 확인
 - 라이브 스모크(Chromium 390×844): `J.VERSION 1.5.0` · 스튜디오 🧠 칩 → 자율 엔진 · 탭 5개 390px에 맞음 · 진단 6항목 · 4층 4카드 · 두뇌 핵심 사실 · 콘솔 오류 0 · 가로 넘침 0
