@@ -221,10 +221,11 @@
     J.ST.settings.seenIntro = true;
     J.saveSettings();
     J.sheet({
-      title: '이렇게 쓰면 됩니다',
+      title: '알파가 먼저 마중 나옵니다',
       body: '<div style="padding:4px 0 8px">' +
-        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">✍️</span><div><b>한 줄만 쓰세요</b><p class="small muted" style="margin-top:2px">“유튜브 요약해서 블로그 글로”처럼 편하게. 앱이 알맞은 방식을 고릅니다.</p></div></div>' +
-        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">⚡</span><div><b>버튼 한 번이면 끝</b><p class="small muted" style="margin-top:2px">4단계 완주 · AI 토론 · 앱 제작까지 손 대지 않아도 진행됩니다.</p></div></div>' +
+        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">🙋</span><div><b>한마디만 하세요</b><p class="small muted" style="margin-top:2px">“여수 여행 2박 3일 일정 짜줘”처럼 편하게. 알파가 의도를 읽고 알맞은 방식으로 처리합니다.</p></div></div>' +
+        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">⚡</span><div><b>결과는 이 화면에서</b><p class="small muted" style="margin-top:2px">뒤에서 자율 엔진 · AI TALK · 드림팀 · 두뇌가 일하고, 알파가 같은 화면에 대령합니다.</p></div></div>' +
+        '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">🧭</span><div><b>직접 쓰던 길도 그대로</b><p class="small muted" style="margin-top:2px">하단 탭(AI TALK·스튜디오·두뇌·드림팀·자동화)과 세부 기능은 그대로 있습니다.</p></div></div>' +
         '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">🔑</span><div><b>열쇠는 한 번만</b><p class="small muted" style="margin-top:2px">무료 키를 넣으면 실제 AI가 답합니다. 체험 모드는 필요할 때만 설정에서 켜세요.</p></div></div>' +
         '</div>' +
         '<button class="btn primary block mt8" id="intro-go">시작하기</button>' +

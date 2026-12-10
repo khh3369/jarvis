@@ -86,7 +86,7 @@
 | Playwright E2E `tools/browser-e2e-v160.py` (390×844) | **모두 통과** — 알파 브랜드·아이콘 200 · 마중 홈 진입/지시/결과 · 드림팀·AI TALK·두뇌 위임 · 429 카운트다운 감소·0초 복구·재시도(중복 없음) · 탭 6개 겹침 0 · 콘솔 오류 0 · 가로 넘침 0 |
 | 회귀 스모크 `tools/smoke-v160.py` | 통과 — 스튜디오·AI TALK·두뇌·드림팀·자동화·설정·뒤로 가기 |
 | 스크린샷 | `downloads/alpha-v160-01-home-390.png` ~ `10-brain-delegated-390.png` (+`08-studio-smoke-390.png`) |
-| APK | `versionCode 10` · `versionName 1.6.0` · 표시 이름 `알파 에이전트` · SHA-256 `6054e71907435511ef7b1df2f652578302ef7748794b307e7775ce79466eebbc` (3,980,952B) |
+| APK | `versionCode 10` · `versionName 1.6.0` · 표시 이름 `알파 에이전트` · SHA-256 `97f77905470270f37dadcfb142bfe10e41b9cd8f7bfb57b8870e9ba9fe1a3b41` (3,980,952B) |
 
 ---
 
