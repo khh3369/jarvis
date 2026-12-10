@@ -1085,6 +1085,7 @@
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     });
     $('talk-mic').addEventListener('click', function () {
+      if (J.voice) { J.voice.listen({ input: 'talk-input', autoSend: false }); return; }
       if (root.AndroidBridge && root.AndroidBridge.startListening) { root.AndroidBridge.startListening(); return; }
       var SR = root.SpeechRecognition || root.webkitSpeechRecognition;
       if (!SR) { J.toast('이 기기에서는 음성 입력을 지원하지 않습니다'); return; }
@@ -1092,7 +1093,7 @@
       rec.onresult = function (e) {
         var t = '';
         for (var i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript;
-        ta.value = t; ta.dispatchEvent(new Event('input'));
+        ta.value = J.voice ? J.voice.fix(t) : t; ta.dispatchEvent(new Event('input'));
       };
       rec.start();
     });

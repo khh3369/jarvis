@@ -6,12 +6,14 @@
   'use strict';
 
   var J = root.J = root.J || {};
-  J.VERSION = '1.6.0';
+  J.VERSION = '1.6.1';
   J.BRAND = '알파 에이전트';
   J.CORE_NAME = '알파';
   J.APK_FILE = 'jarvis-one-debug.apk';
   J.APK_URL = 'https://khh3369.github.io/jarvis/jarvis-one-debug.apk';
   J.LIVE_URL = 'https://khh3369.github.io/jarvis/';
+  J.WATCH_URL = 'https://khh3369.github.io/jarvis/watch/';
+  J.WATCH_ACTION = 'com.pickle.jarvis.WATCH_COMMAND';
 
   var LS = {
     settings: 'jarvisOne.settings.v1',
@@ -118,7 +120,10 @@
   J.isFreeModel = function (id) { return /:free\s*$/i.test(String(id || '')); };
 
   /* ---------------------------------------------- 상태 */
-  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function clone(o) {
+    if (J.compat && J.compat.clone) { try { return J.compat.clone(o); } catch (e) {} }
+    return JSON.parse(JSON.stringify(o));
+  }
   J.clone = clone;
 
   J.defaults = function () {
@@ -150,7 +155,12 @@
         limits: {},
         local: { base: '', key: 'magpie', model: 'hermes3' },
         lastMode: 'auto',
-        seenIntro: false
+        seenIntro: false,
+        /* v1.6.1 — 음성(듣기·말하기). settings.speak 는 voice.on 의 옛 이름입니다 */
+        voice: { on: false, rate: 1.0, pitch: 1.0, voiceURI: '', stt: 'auto', autoSend: true, correct: true, lang: 'ko-KR' },
+        /* v1.6.1 — 수신 전화 발신자 안내 · 갤럭시 워치 리모컨 (APK 전용) */
+        callAnnounce: false,
+        watchRemote: false
       },
       chat: { currentId: '', sessions: [] },
       history: [],
@@ -159,15 +169,22 @@
     };
   };
 
+  /* 저장은 compat 의 안전 저장소를 거칩니다 (시크릿 모드·용량 초과에서도 앱이 살아 있게) */
   function readJSON(key, fallback) {
     try {
-      var raw = root.localStorage && root.localStorage.getItem(key);
+      var raw = J.compat && J.compat.storageGet ? J.compat.storageGet(key)
+        : (root.localStorage && root.localStorage.getItem(key));
       if (!raw) return fallback;
       var v = JSON.parse(raw);
       return v == null ? fallback : v;
     } catch (e) { return fallback; }
   }
   function writeJSON(key, value) {
+    if (J.compat && J.compat.storageSet) {
+      var ok = J.compat.storageSet(key, JSON.stringify(value));
+      J.storageMode = J.compat.storageMode ? J.compat.storageMode() : (ok ? 'local' : 'memory');
+      return ok;
+    }
     try {
       if (root.localStorage) root.localStorage.setItem(key, JSON.stringify(value));
       return true;
@@ -203,6 +220,13 @@
       st.settings.models[sv] = Object.assign(d.settings.models[sv], st.settings.models[sv] || {});
     });
     st.settings.local = Object.assign(d.settings.local, st.settings.local || {});
+    /* v1.6.1 — 음성 설정 정규화 (옛 speak 스위치와 같은 값) */
+    if (!st.settings.voice || typeof st.settings.voice !== 'object') st.settings.voice = d.settings.voice;
+    st.settings.voice = Object.assign(d.settings.voice, st.settings.voice || {});
+    if (st.settings.voice.voiceURI == null) st.settings.voice.voiceURI = '';
+    st.settings.voice.on = !!(st.settings.voice.on || st.settings.speak);
+    if (typeof st.settings.callAnnounce !== 'boolean') st.settings.callAnnounce = false;
+    if (typeof st.settings.watchRemote !== 'boolean') st.settings.watchRemote = false;
     /* 이 기기 저장소가 비었는데 앱에 백업이 있으면 되살립니다 (앱 재실행·저장소 정리 대비) */
     try {
       var hasAny = ['gemini', 'openrouter', 'openai', 'anthropic'].some(function (sv) { return (st.settings.keys[sv] || []).length > 0; });
@@ -528,7 +552,10 @@
   };
 
   /* ---------------------------------------------- 유틸 */
-  J.uid = function (p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); };
+  J.uid = function (p) {
+    if (J.compat && J.compat.uuid) return J.compat.uuid(p || 'x');
+    return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  };
   J.esc = function (s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];

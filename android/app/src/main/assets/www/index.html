@@ -6,6 +6,7 @@
 <title>알파 에이전트 — AI 마중 홈 · AI TALK · 두뇌 · 드림팀</title>
 <meta name="description" content="앱을 열면 알파가 먼저 마중 나옵니다. 한마디만 하면 알아서 알맞은 AI를 불러 처리하고, AI TALK·드림팀·두뇌·자율 엔진까지 하나의 앱에서.">
 <meta name="theme-color" content="#F7F7F5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B1512">
 <meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,6 +14,8 @@
 <meta name="apple-mobile-web-app-title" content="알파 에이전트">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon-64.png" sizes="64x64" type="image/png">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="mask-icon" href="icons/icon.svg" color="#10A37F">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
@@ -24,13 +27,7 @@
   <header class="topbar" id="topbar">
     <div class="brand">
       <button class="brand-mark" type="button" data-goto="home" id="brand-home" aria-label="알파 홈으로" title="알파 홈">
-        <svg viewBox="0 0 100 100">
-          <circle cx="50" cy="50" r="43" fill="none" stroke="#fff" stroke-width="3" opacity=".32"/>
-          <path d="M13 32a43 43 0 0 1 34-14" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".95"/>
-          <circle cx="79" cy="21" r="4.6" fill="#fff"/>
-          <path d="M30 76 50 26l20 50" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M38 58h24" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
-        </svg>
+        <img src="icons/brand-mark-96.png" alt="" width="24" height="24" decoding="async">
       </button>
       <div class="brand-text">
         <h1>알파 에이전트</h1>
@@ -56,13 +53,26 @@
     <section class="screen home" id="screen-home" data-module="home">
       <div class="kore-hero">
         <div class="kore-core" id="kore-core" aria-hidden="true">
+          <span class="kc-glow"></span>
+          <svg class="kc-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+            <defs>
+              <linearGradient id="kcg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#9CF3D6" stop-opacity=".95"/>
+                <stop offset=".5" stop-color="#37C79B" stop-opacity=".7"/>
+                <stop offset="1" stop-color="#0F5132" stop-opacity=".2"/>
+              </linearGradient>
+            </defs>
+            <circle class="kc-arc" cx="60" cy="60" r="54" fill="none" stroke="url(#kcg)" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="126 44"/>
+            <path d="M60 3.4l4.6 7.6-4.6 3.6-4.6-3.6z" fill="#9CF3D6" opacity=".9"/>
+            <path d="M60 116.6l4.6-7.6-4.6-3.6-4.6 3.6z" fill="#37C79B" opacity=".5"/>
+            <circle cx="103" cy="85" r="2.4" fill="#DFFBF0" opacity=".95"/>
+          </svg>
           <span class="kc-ring r1"></span>
           <span class="kc-ring r2"></span>
           <span class="kc-orb"></span>
-          <span class="kc-glow"></span>
-          <span class="kc-sphere"><i></i></span>
+          <span class="kc-sphere"><img src="icons/brand-orb-192.png" alt="" width="76" height="76" decoding="async"></span>
         </div>
-        <p class="kore-kicker" id="kore-kicker">알파 · 마중</p>
+        <p class="kore-kicker" id="kore-kicker"><span class="k-spark" aria-hidden="true">✦</span> 알파 · 마중</p>
         <h2 class="kore-greet" id="kore-greet">안녕하세요, 대표님.</h2>
         <p class="kore-sub" id="kore-sub">한마디만 하세요. 알아서 알맞은 방식으로 처리합니다.</p>
         <div class="kore-stats" id="kore-stats"></div>
@@ -76,8 +86,11 @@
           <button class="tool-btn" id="kore-cam" aria-label="사진으로 지시" title="사진으로 지시">
             <svg viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.2A2 2 0 0 1 10.2 5h3.6a2 2 0 0 1 1.6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.4"/></svg>
           </button>
-          <button class="tool-btn" id="kore-mic" aria-label="말로 지시" title="말로 지시">
+          <button class="tool-btn" id="kore-mic" aria-label="말로 지시" title="말로 지시 (길게 누르면 목소리 설정)">
             <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <button class="tool-btn kore-vbtn" id="kore-voice" aria-label="목소리 · 음성 설정" title="목소리 · 음성 설정">
+            <svg viewBox="0 0 24 24"><path d="M4 14v-4M8 17V7M12 20V4M16 17V7M20 14v-4"/></svg>
           </button>
           <span class="kore-hint" id="kore-route">✨ 자동 판단</span>
           <button class="send-btn" id="kore-send" aria-label="보내기" title="보내기">
@@ -109,6 +122,7 @@
           <button class="chip" data-goto="brain"><span class="em">🧠</span>두뇌</button>
           <button class="chip" data-goto="dreamteam"><span class="em">🚀</span>드림팀</button>
           <button class="chip" data-goto="hub"><span class="em">🤖</span>자동화</button>
+          <button class="chip" data-voice="1"><span class="em">🎙️</span>목소리</button>
           <button class="chip" data-nav="more"><span class="em">⋯</span>더보기</button>
         </div>
       </div>
@@ -613,7 +627,7 @@
       </div>
       <div id="set-root"></div>
       <div class="wrap center xs muted" style="margin-top:22px;line-height:1.8">
-        알파 에이전트 v<span id="set-ver">1.6.0</span><br>
+        알파 에이전트 v<span id="set-ver">1.6.1</span><br>
         열쇠는 이 기기에만 저장됩니다. 서버로 보내지 않습니다.
       </div>
     </section>
@@ -654,6 +668,7 @@
 <div id="sheet-host"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="js/compat.js"></script>
 <script src="js/core.js"></script>
 <script src="js/avatars.js"></script>
 <script src="js/engine.js"></script>
@@ -674,6 +689,7 @@
 <script src="js/hermes.js"></script>
 <script src="js/parts.js"></script>
 <script src="js/twin.js"></script>
+<script src="js/voice.js"></script>
 <script src="js/boot.js"></script>
 </body>
 </html>

@@ -124,6 +124,17 @@
         hMiss = hd.filter(function (x) { return x.status === 'miss' || x.status === 'todo'; }).length;
       }
     } catch (eH) {}
+    /* v1.6.1 — 음성·전화·워치 요약 */
+    var vsum = '이 기기에서 지원 여부를 확인 중';
+    if (J.voice) {
+      var vcap = J.voice.capabilities();
+      var vset = J.voice.settings();
+      vsum = (vcap.native ? 'Android 음성 인식' : vcap.webSpeech ? '웹 음성 인식' : '음성 인식 없음') +
+        ' · ' + (J.voice.current() || '한국어 목소리 없음') +
+        ' · ' + ({ auto: '자동', fast: '빠른 인식', ai: '고정밀 AI' }[vset.stt] || '자동');
+    }
+    var native2 = !!(root.AndroidBridge && root.AndroidBridge.setCallAnnounce);
+
     host.innerHTML =
       /* 시작 */
       '<div class="set-group">' +
@@ -167,6 +178,35 @@
         '<div class="set-row"><div class="si">📚</div><div class="stx">' +
           '<b>학습된 스킬</b><span>' + (hSkills ? ('검증을 통과한 해결 패턴 ' + hSkills + '개를 재사용합니다') : '자율 실행이 검증을 통과하면 자동으로 쌓입니다') + '</span></div>' +
           '<div class="sx"><button class="btn ghost sm" id="set-hermes-skills">보기</button></div></div>' +
+      '</div>' +
+
+      /* 음성 (v1.6.1) */
+      '<div class="set-group">' +
+        '<h4>음성 · 목소리</h4>' +
+        '<div class="set-row"><div class="si">🎙️</div><div class="stx">' +
+          '<b>음성 지시 · 목소리 선택</b><span>' + vsum + '</span></div>' +
+          '<div class="sx"><button class="btn soft sm" id="set-voice">설정</button></div></div>' +
+        '<div class="set-row"><div class="si">🔊</div><div class="stx"><b>답변을 말로 읽기</b><span>고른 목소리 · 속도 · 음높이로 읽습니다</span></div>' +
+        '<div class="sx"><button class="switch' + on((J.voice ? J.voice.settings().on : st.speak)) + '" id="sw-voice" role="switch" aria-checked="' + checked(J.voice ? J.voice.settings().on : st.speak) + '"></button></div></div>' +
+        '<div class="set-row"><div class="si">🎧</div><div class="stx"><b>미리 듣기</b><span>지금 고른 목소리로 한 문장 읽어 봅니다</span></div>' +
+        '<div class="sx"><button class="btn ghost sm" id="set-voice-preview">듣기</button></div></div>' +
+      '</div>' +
+
+      /* 전화 · 워치 (v1.6.1) */
+      '<div class="set-group">' +
+        '<h4>전화 수신 안내 · 워치 리모컨</h4>' +
+        '<div class="set-row"><div class="si">☎️</div><div class="stx">' +
+          '<b>발신자 음성 안내</b><span>' + (native2 ? '벨이 울리면 “○○님에게 전화가 왔습니다”라고 읽어 줍니다' : 'APK(안드로이드 앱)에서 동작합니다 — 지금은 준비만 됩니다') + '</span></div>' +
+          '<div class="sx"><button class="switch' + on(st.callAnnounce) + '" id="sw-call" role="switch" aria-checked="' + checked(st.callAnnounce) + '"></button></div></div>' +
+        '<div class="set-row"><div class="si">🧪</div><div class="stx"><b>안내 미리 듣기</b><span>연락처 이름으로 한 번 읽어 봅니다</span></div>' +
+          '<div class="sx"><button class="btn ghost sm" id="set-call-test">테스트</button></div></div>' +
+        '<div class="set-row"><div class="si">⌚</div><div class="stx">' +
+          '<b>워치 리모컨 알림</b><span>' + (native2 ? '갤럭시 워치에서 말로 지시하고 결과를 시계로 받습니다' : 'APK + 워치 앱 알림으로 동작합니다') + '</span></div>' +
+          '<div class="sx"><button class="switch' + on(st.watchRemote) + '" id="sw-watch" role="switch" aria-checked="' + checked(st.watchRemote) + '"></button></div></div>' +
+        '<div class="set-row"><div class="si">🌐</div><div class="stx"><b>워치 웹 리모컨</b><span>' + J.WATCH_URL + '</span></div>' +
+          '<div class="sx"><button class="btn ghost sm" id="set-watch-copy">복사</button></div></div>' +
+        '<div class="set-row"><div class="si">❔</div><div class="stx"><b>연결 방법</b><span>워치 알림 켜기 · 시계에서 알파에게 말하기 · 결과를 시계로</span></div>' +
+          '<div class="sx"><button class="btn ghost sm" id="set-watch-guide">보기</button></div></div>' +
       '</div>' +
 
       /* 화면 */
@@ -216,6 +256,36 @@
     if (sv) sv.textContent = J.VERSION;
   }
   S.render = function () { render(); if (J.app && J.app.refreshState) J.app.refreshState(); };
+
+  /* 갤럭시 워치 연결 안내 (v1.6.1) */
+  S.watchGuide = function () {
+    var steps = [
+      ['1', '폰에서 알파 에이전트 APK를 엽니다', '설정 › 전화 수신 안내 · 워치 리모컨 › ⌚ 워치 리모컨 알림을 켭니다.'],
+      ['2', '알림 권한을 허용합니다', 'Android 13 이상은 알림 권한이 필요합니다. 처음 켤 때 한 번만 묻습니다.'],
+      ['3', '시계에서 알림을 엽니다', '갤럭시 워치 울트라에 같은 알림이 미러링됩니다. 알림의 🎙️ “알파에게 말하기”를 누르고 말합니다.'],
+      ['4', '결과를 시계로 받습니다', '알파가 처리한 결과가 다시 워치 알림으로 옵니다. 열어서 읽거나, 폰의 알파 홈에서 이어서 봅니다.'],
+      ['5', '웹 리모컨도 있습니다', J.WATCH_URL + ' — 시계 브라우저에서 열면 원형 화면에 큰 마이크 버튼이 나옵니다.']
+    ];
+    J.sheet({
+      title: '⌚ 워치 리모컨 연결',
+      body: '<p class="small muted">갤럭시 워치 울트라(Wear OS)에서 알파에게 말로 지시하고 결과를 시계로 받는 방법입니다. 별도 워치 앱 설치 없이 알림으로 동작합니다.</p>' +
+        '<div class="wt-steps">' + steps.map(function (s) {
+          return '<div class="wt-step"><span class="n">' + s[0] + '</span><div><b>' + J.esc(s[1]) + '</b><p>' + J.esc(s[2]) + '</p></div></div>';
+        }).join('') + '</div>' +
+        '<div class="row mt12" style="gap:8px"><button class="btn soft sm grow" id="wg-copy">주소 복사</button>' +
+        '<button class="btn ghost sm grow" id="wg-test">알림 미리 보기</button></div>' +
+        '<p class="xs muted mt12" style="line-height:1.6">준비물: 폰의 알파 에이전트 APK(v1.6.1 이상), 워치와 폰의 블루투스/Wi-Fi 연결, 워치 알림 표시 켜기. ' +
+        '웹 리모컨은 시계 브라우저에서 열고, Gemini 열쇠를 한 번 넣으면 폰 없이도 답합니다.</p>',
+      onMount: function (sheet) {
+        sheet.querySelector('#wg-copy').addEventListener('click', function () { J.copy(J.WATCH_URL); });
+        sheet.querySelector('#wg-test').addEventListener('click', function () {
+          var br = root.AndroidBridge;
+          if (br && br.showWatchRemote) { try { br.showWatchRemote(); J.toast('알림을 띄웠습니다'); } catch (e) {} return; }
+          J.toast('APK에서 알림으로 미리 보여 드립니다');
+        });
+      }
+    });
+  };
 
   /* ---------------------------------------------- 열쇠 저장 · 확인 (v1.4.3) */
   function note(svc, msg, tone) {
@@ -314,7 +384,51 @@
   }
 
   function bind() {
+    /* v1.6.1 — 음성 · 전화 · 워치 */
     var host = $('set-root');
+    var voiceBtn = host.querySelector('#set-voice');
+    if (voiceBtn) voiceBtn.addEventListener('click', function () { if (J.voice) J.voice.sheet(); });
+    var voiceSw = host.querySelector('#sw-voice');
+    if (voiceSw) voiceSw.addEventListener('click', function () {
+      var on2 = J.voice ? !J.voice.settings().on : !st.speak;
+      if (J.voice) J.voice.setOn(on2); else { st.speak = on2; J.saveSettings(); }
+      this.classList.toggle('on', on2); this.setAttribute('aria-checked', checked(on2));
+      var sp = host.querySelector('#sw-speak');
+      if (sp) { sp.classList.toggle('on', on2); sp.setAttribute('aria-checked', checked(on2)); }
+      J.toast(on2 ? '답변을 읽어 드립니다' : '읽어주기를 껐습니다');
+    });
+    var vPrev = host.querySelector('#set-voice-preview');
+    if (vPrev) vPrev.addEventListener('click', function () { if (J.voice) J.voice.preview(); });
+    var callSw = host.querySelector('#sw-call');
+    if (callSw) callSw.addEventListener('click', function () {
+      var br = root.AndroidBridge;
+      if (!br || !br.setCallAnnounce) { J.toast('전화 안내는 APK(안드로이드 앱)에서 동작합니다'); return; }
+      st.callAnnounce = !st.callAnnounce;
+      J.saveSettings();
+      try { br.setCallAnnounce(st.callAnnounce); } catch (e) {}
+      this.classList.toggle('on', st.callAnnounce); this.setAttribute('aria-checked', checked(st.callAnnounce));
+      J.toast(st.callAnnounce ? '전화가 오면 누구인지 알려 드립니다' : '전화 안내를 껐습니다');
+    });
+    var callTest = host.querySelector('#set-call-test');
+    if (callTest) callTest.addEventListener('click', function () {
+      var br = root.AndroidBridge;
+      if (br && br.testCallAnnounce) { try { br.testCallAnnounce('홍길동'); } catch (e) {} return; }
+      if (J.voice) J.voice.speak('홍길동님에게 전화가 왔습니다.', { force: true });
+    });
+    var watchSw = host.querySelector('#sw-watch');
+    if (watchSw) watchSw.addEventListener('click', function () {
+      var br = root.AndroidBridge;
+      if (!br || !br.setWatchRemote) { J.toast('워치 리모컨은 APK(안드로이드 앱)에서 동작합니다'); return; }
+      st.watchRemote = !st.watchRemote;
+      J.saveSettings();
+      try { br.setWatchRemote(st.watchRemote); } catch (e) {}
+      this.classList.toggle('on', st.watchRemote); this.setAttribute('aria-checked', checked(st.watchRemote));
+      J.toast(st.watchRemote ? '워치 알림을 켰습니다 — 시계에서 알파에게 말하세요' : '워치 알림을 껐습니다');
+    });
+    var wCopy = host.querySelector('#set-watch-copy');
+    if (wCopy) wCopy.addEventListener('click', function () { J.copy(J.WATCH_URL); });
+    var wGuide = host.querySelector('#set-watch-guide');
+    if (wGuide) wGuide.addEventListener('click', function () { S.watchGuide(); });
     var st = J.ST.settings;
 
     host.querySelector('#sw-auto').addEventListener('click', function () {

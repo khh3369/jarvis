@@ -144,7 +144,7 @@ try:
         ok(page.title().startswith("알파 에이전트"), "브라우저 타이틀 알파 에이전트", page.title())
         brand = page.locator(".brand-text h1").inner_text()
         ok(brand.strip() == "알파 에이전트", "상단 브랜드명 알파 에이전트", brand)
-        ok(page.locator(".brand-mark svg path").count() >= 2, "상단 로고 = 새 알파(A) 심볼")
+        ok(page.evaluate("() => { const i = document.querySelector('.brand-mark img'); return !!i && i.naturalWidth > 0; }"), "상단 로고 = 알파 심볼(어벤져스 마크)")
         man = json.loads(page.evaluate("async () => await (await fetch('manifest.json')).text()"))
         ok(man["name"].startswith("알파 에이전트"), "manifest 이름 알파 에이전트", man["name"])
         ok(any(i["src"] == "icons/icon-512.png" for i in man["icons"]), "manifest 새 아이콘 연결")
@@ -172,7 +172,7 @@ try:
         ok("1학습스킬" in compact, "학습 스킬 수 반영", stats.replace("\n", " "))
         ok(page.locator("#kore-chips .chip").count() >= 6, "자주 쓰는 빠른 지시 칩")
         ok(page.locator("#kore-input").get_attribute("placeholder").find("여수") >= 0, "큰 지시 입력창")
-        shot(page, "alpha-v160-01-home-390.png")
+        shot(page, "alpha-v160-reg-01-home-390.png")
 
         page.fill("#kore-input", "지금 뭐부터 하면 좋을까? 오늘 할 일 알려줘")
         time.sleep(0.2)
@@ -189,7 +189,7 @@ try:
         homedata = json.loads(page.evaluate("() => localStorage.getItem('alphaAgent.home.v1')"))
         ok(len(homedata["msgs"]) >= 2, "홈 대화가 기기에 저장")
         ok(no_overflow(page), "390px 가로 넘침 없음")
-        shot(page, "alpha-v160-02-answer-390.png")
+        shot(page, "alpha-v160-reg-02-answer-390.png")
 
         # ================================================== C. 모듈 위임 (드림팀)
         print("\n[C] 한마디 지시 → 뒤에서 드림팀 → 같은 화면 결과")
@@ -207,7 +207,7 @@ try:
         ok(page.locator("#kore-flow .kstep.done").count() >= 4, "4단계 모두 완료 표시")
         ok(last.locator("[data-kgo='dreamteam']").count() == 1, "드림팀 전체 보기 버튼")
         ok(no_overflow(page), "390px 가로 넘침 없음")
-        shot(page, "alpha-v160-03-dreamteam-390.png")
+        shot(page, "alpha-v160-reg-03-dreamteam-390.png")
 
         # ================================================== C2. AI TALK 위임
         print("\n[C2] 한마디 지시 → AI TALK 토론 → 홈 대화")
@@ -222,7 +222,7 @@ try:
         rooms = page.evaluate("() => (J.ST.rooms||[]).length")
         ok(rooms >= 1, "AI TALK 대화방이 실제로 만들어짐", rooms)
         ok(page.locator("#kore-flow .kmsg.kore").last.locator("[data-kgo='talk']").count() == 1, "AI TALK 열기 버튼")
-        shot(page, "alpha-v160-09-talk-delegated-390.png")
+        shot(page, "alpha-v160-reg-09-talk-delegated-390.png")
 
         # ================================================== C3. 두뇌 위임
         print("\n[C3] 내 기억 질문 → 두뇌 근거로 답")
@@ -234,7 +234,7 @@ try:
         time.sleep(0.3)
         ok(page.locator("#kore-flow .kmsg.kore").last.locator("[data-kgo='brain']").count() == 1, "두뇌 열기 버튼")
         ok(no_overflow(page), "390px 가로 넘침 없음")
-        shot(page, "alpha-v160-10-brain-delegated-390.png")
+        shot(page, "alpha-v160-reg-10-brain-delegated-390.png")
 
         # ================================================== E. 하단 탭 6개
         print("\n[E] 하단 탭 6개가 390px에서 겹치지 않음")
@@ -256,7 +256,7 @@ try:
         page.click("#brand-home")
         time.sleep(0.3)
         ok(page.locator("#screen-home").is_visible(), "상단 로고 누르면 홈으로 복귀")
-        shot(page, "alpha-v160-04-tabs-390.png")
+        shot(page, "alpha-v160-reg-04-tabs-390.png")
 
         # ================================================== D. 429 카운트다운
         print("\n[D] 429 한도 — 1초 카운트다운 → 0초 자동 해제")
@@ -281,7 +281,7 @@ try:
         s2 = cd_seconds(card2)
         ok(s2 is not None and s1 is not None and s2 < s1, "1초마다 줄어드는 카운트다운", f"{s1} → {s2}")
         ok(no_overflow(page2), "390px 가로 넘침 없음")
-        shot(page2, "alpha-v160-05-limit-countdown-390.png")
+        shot(page2, "alpha-v160-reg-05-limit-countdown-390.png")
 
         # 0초가 될 때까지 (Retry-After 4초)
         page2.wait_for_function("() => { const el = document.querySelector('#kore-flow .rc-cd'); return el && /00:00|지금/.test(el.textContent); }", timeout=20000)
@@ -293,7 +293,7 @@ try:
         badge2 = page2.locator("#aibar .ai-chip[data-aisvc='gemini'] .ai-tx i").inner_text()
         ok(badge2.strip() in ("접속됨",), "0초가 되면 배지가 접속됨으로 자동 복구", badge2)
         ok(page2.locator("#kore-flow .rc-cd").inner_text().find("00:00") >= 0, "복구 카드 00:00")
-        shot(page2, "alpha-v160-06-limit-cleared-390.png")
+        shot(page2, "alpha-v160-reg-06-limit-cleared-390.png")
         page2.locator("#kore-flow [data-rc='retry']").click()
         page2.wait_for_function("() => document.querySelectorAll('#kore-flow .kmsg.kore .kbody .ktext').length > 0", timeout=15000)
         time.sleep(0.4)
@@ -304,7 +304,7 @@ try:
         ok(lim == 0, "풀린 뒤 저장된 한도도 정리", lim)
         ok(page2.locator("#kore-flow .kmsg.user").count() == 1, "재시도해도 내 지시가 중복되지 않음", page2.locator("#kore-flow .kmsg.user").count())
         ok(no_overflow(page2), "390px 가로 넘침 없음")
-        shot(page2, "alpha-v160-07-limit-retry-390.png")
+        shot(page2, "alpha-v160-reg-07-limit-retry-390.png")
 
         # ================================================== F. 콘솔 오류
         print("\n[F] 콘솔 오류 · 넘침")

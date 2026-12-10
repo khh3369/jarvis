@@ -13,7 +13,9 @@
   var KIND = {
     jarvis: { emoji: '⚡', label: '알파' },
     dreamteam: { emoji: '🚀', label: '드림팀' },
-    talk: { emoji: '💬', label: 'AI TALK' }
+    talk: { emoji: '💬', label: 'AI TALK' },
+    call: { emoji: '☎️', label: '전화' },
+    watch: { emoji: '⌚', label: '워치' }
   };
 
   function records() {

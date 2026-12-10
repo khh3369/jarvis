@@ -323,6 +323,15 @@
       if (r.mode === 'studio' || r.mode === 'brain') {
         J.addRecord('jarvis', { id: m.id, refId: m.id, title: J.clip(text || '알파 지시', 40), summary: m.text || '', at: Date.now() });
       }
+      /* ⌚ 워치에서 온 지시면 결과를 시계 알림으로 돌려줍니다 (v1.6.1) */
+      if (H.watchPending) {
+        H.watchPending = false;
+        try {
+          if (root.AndroidBridge && root.AndroidBridge.replyWatch) {
+            root.AndroidBridge.replyWatch(m.text || '처리했습니다');
+          }
+        } catch (e) {}
+      }
     }
   }
   H.send = send;
@@ -395,7 +404,7 @@
     m.text = out;
     m.streaming = false;
     updateBubble(m);
-    if (J.ST.settings.speak && J.studio && J.studio.speak) J.studio.speak(out);
+    if (J.ST.settings.speak) { if (J.voice) J.voice.speak(out); else if (J.studio && J.studio.speak) J.studio.speak(out); }
   }
 
   /* ------------------------------------------------ ② 드림팀 (조사 → 완성) */
@@ -594,9 +603,10 @@
     if (o.text) { ta.value = o.text; autoGrow(ta); updateRouteHint(); J.toast('음성을 받았습니다 — 보내기를 누르세요'); }
   };
 
+  /* v1.6.1 — 음성은 J.voice 한 곳에서: 빠른 인식 → 네이티브 → 고정밀 AI */
   function startVoice() {
     J.haptic(9);
-    if (root.AndroidBridge && root.AndroidBridge.startListening) { root.AndroidBridge.startListening(); J.toast('말하세요'); return; }
+    if (J.voice) { J.voice.listen({ input: 'kore-input', sendId: 'kore-send' }); return; }
     var SR = root.SpeechRecognition || root.webkitSpeechRecognition;
     if (!SR) { J.toast('이 기기에서는 음성 입력을 지원하지 않습니다'); return; }
     try {
@@ -616,7 +626,67 @@
     } catch (e) { J.toast('음성 입력을 시작하지 못했습니다'); }
   }
 
+  /* 마이크를 길게 누르면 목소리·인식 설정 (짧게 누르면 듣기) */
+  function bindMicHold(btn) {
+    if (!btn) return;
+    var t = null, held = false;
+    function down(e) {
+      held = false;
+      t = root.setTimeout(function () {
+        held = true;
+        if (J.voice) J.voice.sheet();
+        else J.toast('이 기기에서는 목소리 설정을 열 수 없습니다');
+      }, 520);
+    }
+    function up() { if (t) { root.clearTimeout(t); t = null; } }
+    btn.addEventListener('pointerdown', down);
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointerleave', up);
+    btn.addEventListener('pointercancel', up);
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); if (J.voice) J.voice.sheet(); });
+    btn.addEventListener('click', function (e) { if (held) { e.preventDefault(); e.stopPropagation(); held = false; } });
+  }
+
   /* ------------------------------------------------ 초기화 */
+  /* ⌚ 안드로이드 워치 알림 → 알파 (v1.6.1) */
+  root.__alphaRemote = function (raw) {
+    var text = '';
+    try {
+      var o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      text = (o && (o.text || o.command)) || '';
+    } catch (e) { text = String(raw || ''); }
+    text = J.voice ? J.voice.fix(text) : String(text || '').trim();
+    if (!text) return;
+    if (J.app && J.app.tab !== 'home') J.app.go('home');
+    var ta = $('kore-input');
+    if (ta) { ta.value = text; autoGrow(ta); updateRouteHint(); }
+    H.watchPending = true;
+    if (J.toast) J.toast('⌚ 워치에서 온 지시를 처리합니다');
+    send(text);
+  };
+
+  /* ☎️ 수신 전화 기록 (Android 리시버 → 앱) */
+  root.__alphaCallEvent = function (raw) {
+    var list = [];
+    try { list = typeof raw === 'string' ? JSON.parse(raw) : (raw || []); } catch (e) { list = []; }
+    if (!list || !list.length) return;
+    var last = list[list.length - 1];
+    list.forEach(function (c) {
+      var who = (c && c.name) ? c.name : ((c && c.number) ? '모르는 번호 ' + c.number : '번호 없음');
+      if (J.addRecord) J.addRecord('call', {
+        id: 'call-' + (c && c.at ? c.at : Date.now()),
+        title: '☎️ ' + who + ' 님에게 전화가 왔었습니다',
+        summary: (c && c.text) || '',
+        at: (c && c.at) || Date.now()
+      });
+    });
+    if (J.toast) {
+      var who2 = (last && last.name) ? last.name : ((last && last.number) ? '모르는 번호' : '전화');
+      J.toast('☎️ ' + who2 + ' 님에게 전화가 왔었습니다');
+    }
+    if (J.library && J.library.render) { try { J.library.render(); } catch (e) {} }
+  };
+
   H.init = function () {
     load();
     var ta = $('kore-input');
@@ -631,6 +701,11 @@
       send();
     });
     $('kore-mic').addEventListener('click', startVoice);
+    bindMicHold($('kore-mic'));
+    var vbtn = $('kore-voice');
+    if (vbtn) vbtn.addEventListener('click', function () { if (J.voice) J.voice.sheet(); });
+    var vchip = doc.querySelector('[data-voice]');
+    if (vchip) vchip.addEventListener('click', function () { if (J.voice) J.voice.sheet(); });
     $('kore-cam').addEventListener('click', function () { $('kore-caminput').click(); });
     $('kore-caminput').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];

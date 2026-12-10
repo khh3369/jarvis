@@ -454,13 +454,10 @@
 
   /* ------------------------------------------------ 음성 · 읽기 */
   var recog = null;
+  /* v1.6.1 — 음성은 J.voice 로 통일 (빠른 인식·네이티브·고정밀 AI) */
   function startVoice() {
     J.haptic(10);
-    if (root.AndroidBridge && root.AndroidBridge.startListening) {
-      root.AndroidBridge.startListening();
-      J.toast('말하세요');
-      return;
-    }
+    if (J.voice) { J.voice.listen({ input: 'st-input', sendId: 'st-send' }); return; }
     var SR = root.SpeechRecognition || root.webkitSpeechRecognition;
     if (!SR) { J.toast('이 기기에서는 음성 입력을 지원하지 않습니다'); return; }
     try {
@@ -500,6 +497,12 @@
   function speak(text) {
     var t = J.plain(text).slice(0, 1500);
     if (!t) return;
+    /* v1.6.1 — 고른 목소리·속도로 (J.voice) */
+    if (J.voice) {
+      if (J.voice.isSpeaking()) { J.voice.stopSpeak(); return; }
+      J.voice.speak(text, { force: true });
+      return;
+    }
     if (root.AndroidBridge && root.AndroidBridge.speak) {
       root.AndroidBridge.speak(t);
       root.AndroidBridge.setSpeechRate && root.AndroidBridge.setSpeechRate(J.ST.settings.speechRate || 1);

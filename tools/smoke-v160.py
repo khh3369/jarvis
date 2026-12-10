@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""알파 에이전트 v1.6.0 — 기존 탭 회귀 스모크 (390×844)
+"""알파 에이전트 v1.6.1 — 기존 탭 회귀 스모크 (390×844)
    스튜디오·AI TALK·두뇌·드림팀·자동화·설정이 그대로 살아 있는지, 뒤로 가기가 홈으로 오는지,
    더보기에서 홈으로 갈 수 있는지, 콘솔 오류·가로 넘침이 없는지 확인합니다.
 실행: LD_LIBRARY_PATH=/workspace/work/libs/extract/usr/lib/x86_64-linux-gnu python3 tools/smoke-v160.py
@@ -70,14 +70,14 @@ try:
 
         page.evaluate("() => J.app.go('settings')"); time.sleep(0.5)
         st = page.locator("#set-root").inner_text()
-        ok("알파 에이전트" in st and "1.6.0" in st, "설정에 브랜드·버전 표시")
-        ok(page.locator("#set-ver").inner_text().startswith("1.6.0"), "설정 하단 버전 1.6.0")
+        ok("알파 에이전트" in st and "1.6.1" in st, "설정에 브랜드·버전 표시")
+        ok(page.locator("#set-ver").inner_text().startswith("1.6.1"), "설정 하단 버전 1.6.1")
 
         page.evaluate("() => window.__jvBack()"); time.sleep(0.3)
         ok(page.locator("#screen-home").is_visible(), "뒤로 가기 → 홈")
         ok(page.evaluate("() => document.documentElement.scrollWidth <= 391"), "가로 넘침 없음")
         ok(len(errors) == 0, "콘솔 오류 0 " + str(errors[:2]))
-        page.screenshot(path=f"{OUT}/alpha-v160-08-studio-smoke-390.png")
+        page.screenshot(path=f"{OUT}/alpha-v161-smoke-studio-390.png")
         b.close()
 finally:
     srv.terminate()

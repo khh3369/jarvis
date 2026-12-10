@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<meta name="theme-color" content="#06120D">
+<title>알파 워치 리모컨</title>
+<meta name="description" content="갤럭시 워치 울트라에서 알파에게 말로 지시하는 원형 리모컨">
+<link rel="icon" href="../icons/favicon-64.png" sizes="64x64" type="image/png">
+<style>
+  :root{
+    --deep:#06120D; --deep2:#0B241A; --mint:#9CF3D6; --em:#37C79B; --em2:#10A37F;
+    --ink:#EAF6F0; --muted:#8FA9A0; --warn:#E7A452;
+    --safe-t:env(safe-area-inset-top, 0px); --safe-b:env(safe-area-inset-bottom, 0px);
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; height:100%; background:radial-gradient(circle at 50% 40%, #0C2A1F 0%, #06120D 72%); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;
+    overflow:hidden; -webkit-text-size-adjust:100%; }
+  body{ display:grid; place-items:center; min-height:100vh; min-height:100dvh; padding:calc(6px + var(--safe-t)) 6px calc(6px + var(--safe-b)); }
+  .watch{ position:relative; width:min(94vmin, 420px); height:min(94vmin, 420px); border-radius:50%;
+    background:radial-gradient(circle at 50% 38%, #0F3527 0%, #071710 62%, #06120D 100%);
+    box-shadow:0 0 0 1.5px rgba(156,243,214,.22), inset 0 0 40px rgba(55,199,155,.10), 0 24px 60px -24px #000;
+    display:grid; place-items:center; overflow:hidden; }
+  .ring{ position:absolute; inset:6%; border-radius:50%; border:1.4px solid rgba(55,199,155,.22); pointer-events:none; }
+  .ring.arc{ border-color:transparent; border-top-color:rgba(156,243,214,.85); border-right-color:rgba(55,199,155,.35);
+    animation:spin 9s linear infinite; }
+  .ring.arc2{ inset:11%; border:1px dashed rgba(55,199,155,.18); animation:spin 22s linear infinite reverse; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  .core{ position:relative; z-index:2; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:16% 22%; gap:2px; pointer-events:none; }
+  .core .mic{ pointer-events:auto; }
+  .brand{ display:flex; align-items:center; gap:6px; font-size:11px; letter-spacing:.16em; color:var(--mint); text-transform:uppercase; font-weight:800; opacity:.9; }
+  .brand img{ width:16px; height:16px; border-radius:5px; }
+  h1{ font-size:clamp(14px, 4.8vmin, 20px); font-weight:800; letter-spacing:-.03em; line-height:1.25; margin:2px 0 0; }
+  .sub{ font-size:clamp(9px, 2.8vmin, 11.5px); color:var(--muted); line-height:1.4; max-width:20ch; }
+  .mic{ margin-top:6px; width:clamp(76px, 27vmin, 116px); height:clamp(76px, 27vmin, 116px); border-radius:50%; border:0;
+    background:radial-gradient(circle at 40% 32%, #1B7C5D, #0A3C2C 72%); color:#fff; display:grid; place-items:center;
+    box-shadow:0 0 0 2px rgba(156,243,214,.35), 0 0 28px rgba(55,199,155,.35), inset 0 -6px 16px rgba(0,0,0,.35);
+    transition:transform .18s cubic-bezier(.22,.61,.36,1), box-shadow .2s; cursor:pointer; }
+  .mic:active{ transform:scale(.95); }
+  .mic svg{ width:38%; height:38%; fill:none; stroke:#EAFFF7; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+  .mic.on{ box-shadow:0 0 0 3px rgba(156,243,214,.5), 0 0 46px rgba(55,199,155,.6); animation:pulse 1.3s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.035); } }
+  .wave{ display:flex; align-items:center; justify-content:center; gap:3px; height:16px; margin-top:6px; opacity:0; transition:opacity .2s; }
+  .wave.on{ opacity:1; }
+  .wave i{ width:3px; height:100%; border-radius:2px; background:linear-gradient(var(--mint), var(--em2)); transform:scaleY(.3); }
+  .status{ font-size:clamp(9px, 2.8vmin, 11.5px); color:var(--muted); line-height:1.35; min-height:2.6em; margin-top:4px; }
+  .answer{ position:absolute; inset:0; border-radius:50%; background:rgba(4,14,10,.94); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    display:none; flex-direction:column; padding:14% 12%; z-index:5; }
+  .answer.on{ display:flex; }
+  .answer .txt{ flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; font-size:clamp(10px, 3.1vmin, 13px); line-height:1.5; white-space:pre-wrap; margin:6px 0; }
+  .answer .close{ align-self:center; min-height:40px; padding:0 16px; border-radius:999px; border:1px solid rgba(156,243,214,.3);
+    background:transparent; color:var(--mint); font-weight:700; font-size:12px; }
+  .quick{ position:absolute; z-index:3; width:clamp(46px,15.5vmin,60px); height:clamp(46px,15.5vmin,60px); border-radius:50%;
+    border:1px solid rgba(55,199,155,.28); background:rgba(10,40,29,.82); color:var(--mint);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; cursor:pointer; line-height:1; }
+  .quick:active{ transform:scale(.94); }
+  .quick b{ font-size:clamp(13px,4.2vmin,17px); font-weight:400; }
+  .quick span{ font-size:clamp(7px,2.2vmin,9px); color:var(--muted); margin-top:2px; letter-spacing:0; white-space:nowrap; }
+  .q1{ left:7%; top:25%; }
+  .q2{ right:7%; top:25%; }
+  .q3{ left:7%; bottom:25%; }
+  .q4{ right:7%; bottom:25%; }
+  .gear{ position:absolute; top:9%; right:22%; z-index:4; width:30px; height:30px; border-radius:50%; border:0;
+    background:rgba(255,255,255,.07); color:var(--muted); font-size:13px; display:grid; place-items:center; }
+  .sheet{ position:absolute; inset:0; z-index:9; background:rgba(4,14,10,.97); border-radius:50%; display:none; flex-direction:column; padding:13% 11%; }
+  .sheet.on{ display:flex; }
+  .sheet h2{ font-size:12px; margin:0 0 6px; color:var(--mint); letter-spacing:.06em; }
+  .sheet label{ font-size:10px; color:var(--muted); margin-top:6px; display:block; }
+  .sheet input{ width:100%; min-height:36px; border-radius:10px; border:1px solid rgba(156,243,214,.25); background:rgba(255,255,255,.05);
+    color:var(--ink); font-size:11px; padding:0 9px; outline:0; margin-top:3px; }
+  .sheet .row{ display:flex; gap:6px; margin-top:8px; }
+  .sheet button{ flex:1; min-height:38px; border-radius:999px; border:0; font-size:11.5px; font-weight:750; }
+  .sheet .ok{ background:linear-gradient(135deg,var(--em2),var(--em)); color:#04140E; }
+  .sheet .no{ background:rgba(255,255,255,.08); color:var(--ink); }
+  .toast{ position:absolute; left:50%; bottom:12%; transform:translate(-50%,10px); background:rgba(20,22,25,.94); color:#fff;
+    padding:7px 12px; border-radius:10px; font-size:10.5px; opacity:0; transition:opacity .2s, transform .2s; z-index:20; pointer-events:none; max-width:80%; text-align:center; }
+  .toast.on{ opacity:1; transform:translate(-50%,0); }
+  @media (prefers-reduced-motion: reduce){ *{ animation-duration:.01ms !important; animation-iteration-count:1 !important; } }
+</style>
+</head>
+<body>
+<div class="watch" id="watch" aria-label="알파 워치 리모컨">
+  <span class="ring"></span><span class="ring arc"></span><span class="ring arc2"></span>
+
+  <button class="quick q1" data-q="오늘 할 일 3개만 정리해줘" aria-label="오늘 할 일" title="오늘 할 일"><b>🗒️</b><span>할 일</span></button>
+  <button class="quick q2" data-q="이번 달 카드값과 보험료를 정리해줘" aria-label="지출" title="이번 달 지출"><b>💳</b><span>지출</span></button>
+  <button class="quick q3" data-q="여수 가족여행 2박 3일 일정을 짜줘" aria-label="여행" title="여수 여행"><b>🧭</b><span>여행</span></button>
+  <button class="quick q4" data-q="내 두뇌에서 보험 내용을 찾아줘" aria-label="두뇌" title="내 두뇌"><b>🧠</b><span>두뇌</span></button>
+
+  <button class="gear" id="gear" aria-label="설정">⚙️</button>
+
+  <div class="core">
+    <div class="brand"><img src="../icons/favicon-64.png" alt=""> 알파</div>
+    <h1 id="title">무엇을 도와드릴까요?</h1>
+    <p class="sub" id="sub">가운데를 눌러 말하세요</p>
+    <button class="mic" id="mic" aria-label="말해서 지시하기">
+      <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <div class="wave" id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="answer" id="answer" role="dialog" aria-label="알파의 답">
+    <h2 style="font-size:11px;letter-spacing:.08em;color:#9CF3D6;margin:0 0 4px">알파</h2>
+    <div class="txt" id="ansText"></div>
+    <button class="close" id="ansClose">닫기</button>
+  </div>
+
+  <div class="sheet" id="sheet" role="dialog" aria-label="설정">
+    <h2>연결 설정</h2>
+    <label for="key">Gemini 열쇠 (이 시계에만 저장)</label>
+    <input id="key" type="password" placeholder="AIza…" autocomplete="off" spellcheck="false">
+    <label for="bridge">브리지 주소 (선택 · 폰/PC)</label>
+    <input id="bridge" type="url" placeholder="http://192.168.0.10:8787/ask" autocomplete="off">
+    <div class="row">
+      <button class="ok" id="save">저장</button>
+      <button class="no" id="close">닫기</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var LS = { key: 'alphaWatch.key', bridge: 'alphaWatch.bridge' };
+  var state = { listening: false, busy: false };
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('on'); }, 2200);
+  }
+  function status(msg) { $('status').textContent = msg || ''; }
+
+  function fix(text) {
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
+    var map = [
+      [/(알바|알빠|자비스)/g, '알파'], [/(에이 ?아이 ?토크|아이톡)/gi, 'AI TALK'],
+      [/(드림 ?팀)/g, '드림팀'], [/(두늬)/g, '두뇌'], [/(여서|요수)/g, '여수'],
+      [/(오늘 ?할일)/g, '오늘 할 일'], [/(이박 ?삼일)/g, '2박 3일']
+    ];
+    for (var i = 0; i < map.length; i++) t = t.replace(map[i][0], map[i][1]);
+    return t;
+  }
+
+  function speak(text) {
+    try {
+      if (!window.speechSynthesis) return;
+      var u = new SpeechSynthesisUtterance(String(text).slice(0, 400));
+      u.lang = 'ko-KR'; u.rate = 1.0;
+      var vs = speechSynthesis.getVoices() || [];
+      for (var i = 0; i < vs.length; i++) if (/^ko/i.test(vs[i].lang)) { u.voice = vs[i]; break; }
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function showAnswer(text) {
+    $('ansText').textContent = text;
+    $('answer').classList.add('on');
+    speak(text);
+  }
+
+  /* ---------- 듣기 */
+  function wave(on) {
+    $('wave').classList.toggle('on', !!on);
+    var bars = $('wave').getElementsByTagName('i');
+    stopWave();
+    if (!on) return;
+    var t0 = Date.now();
+    (function tick() {
+      var t = (Date.now() - t0) / 240;
+      for (var i = 0; i < bars.length; i++) {
+        bars[i].style.transform = 'scaleY(' + (0.3 + 0.7 * Math.abs(Math.sin(t + i * 0.8))).toFixed(3) + ')';
+      }
+      wave._raf = requestAnimationFrame(tick);
+    })();
+  }
+  function stopWave() { if (wave._raf) cancelAnimationFrame(wave._raf); wave._raf = null; }
+
+  function listen() {
+    if (state.busy) return;
+    if (state.listening) { stopListen(); return; }
+    if (!SR) { ask(prompt('말 대신 입력 (음성 인식 미지원)')); return; }
+    var r = new SR();
+    r.lang = 'ko-KR'; r.interimResults = true; r.continuous = false;
+    state.listening = true;
+    $('mic').classList.add('on'); wave(true);
+    status('듣고 있습니다…');
+    r.onresult = function (e) {
+      var t = '';
+      for (var i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript;
+      status(fix(t));
+    };
+    r.onerror = function () { status('알아듣지 못했습니다 — 다시 눌러 주세요'); };
+    r.onend = function () {
+      state.listening = false; $('mic').classList.remove('on'); wave(false);
+      var said = fix($('status').textContent || '');
+      if (said && said.indexOf('듣고') !== 0 && said.length > 1) ask(said);
+      else status('가운데를 눌러 말하세요');
+    };
+    try { r.start(); } catch (e) { state.listening = false; $('mic').classList.remove('on'); wave(false); }
+  }
+  function stopListen() {
+    state.listening = false; $('mic').classList.remove('on'); wave(false);
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  }
+
+  /* ---------- 묻기 */
+  function ask(text) {
+    if (!text || state.busy) return;
+    $('title').textContent = '알파가 듣는 중';
+    $('sub').textContent = text.length > 28 ? text.slice(0, 28) + '…' : text;
+    state.busy = true;
+    status('생각하는 중…');
+
+    var bridge = localStorage.getItem(LS.bridge) || '';
+    var key = localStorage.getItem(LS.key) || '';
+    var req = bridge
+      ? fetch(bridge, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, source: 'watch' }) })
+          .then(function (r) { return r.text(); }).then(function (t) {
+            try { var j = JSON.parse(t); return j.answer || j.text || t; } catch (e) { return t; }
+          })
+      : key
+        ? fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(key), {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: '한국어로 짧고 분명하게, 세 문장 안으로 답하세요.\n\n' + text }] }] })
+          })
+          .then(function (r) { return r.text(); }).then(function (t) {
+            if (t.indexOf('error') !== -1 && t.indexOf('"error"') !== -1) throw new Error('API 오류');
+            var j = JSON.parse(t);
+            var c = (j.candidates && j.candidates[0]) || {};
+            var parts = (c.content && c.content.parts) || [];
+            var out = '';
+            for (var i = 0; i < parts.length; i++) out += parts[i].text || '';
+            return out || '빈 답변을 받았습니다';
+          })
+        : Promise.reject(new Error('연결이 필요합니다'));
+
+    req.then(function (answer) {
+      status('');
+      $('title').textContent = '알파';
+      showAnswer(answer);
+    }).catch(function (e) {
+      status('');
+      $('title').textContent = '연결이 필요합니다';
+      $('sub').textContent = '⚙️ 를 눌러 Gemini 열쇠나 브리지 주소를 넣어 주세요';
+      toast((e && e.message) || '연결 실패');
+    }).then(function () { state.busy = false; });
+  }
+
+  /* ---------- 설정 */
+  $('gear').addEventListener('click', function () {
+    $('key').value = localStorage.getItem(LS.key) || '';
+    $('bridge').value = localStorage.getItem(LS.bridge) || '';
+    $('sheet').classList.add('on');
+  });
+  $('close').addEventListener('click', function () { $('sheet').classList.remove('on'); });
+  $('save').addEventListener('click', function () {
+    var k = $('key').value.trim();
+    var b = $('bridge').value.trim();
+    if (k) localStorage.setItem(LS.key, k); else localStorage.removeItem(LS.key);
+    if (b) localStorage.setItem(LS.bridge, b); else localStorage.removeItem(LS.bridge);
+    $('sheet').classList.remove('on');
+    toast(k || b ? '저장했습니다' : '지웠습니다');
+    $('title').textContent = '무엇을 도와드릴까요?';
+    $('sub').textContent = '가운데를 눌러 말하세요';
+  });
+  $('mic').addEventListener('click', listen);
+  $('ansClose').addEventListener('click', function () {
+    $('answer').classList.remove('on');
+    try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-q]'), function (b) {
+    b.addEventListener('click', function () { ask(b.getAttribute('data-q')); });
+  });
+  window.addEventListener('resize', function () { document.body.style.overflow = 'hidden'; });
+  if (window.speechSynthesis && speechSynthesis.getVoices) speechSynthesis.getVoices();
+})();
+</script>
+</body>
+</html>

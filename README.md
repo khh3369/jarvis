@@ -5,9 +5,11 @@
 
 - **웹(진입점)**: https://khh3369.github.io/jarvis/
 - **앱(APK)**: https://khh3369.github.io/jarvis/jarvis-one-debug.apk
-- **현재 버전**: v1.6.0 (versionCode 10) — 🧠 **알파 자율 엔진(Hermes Lite)**(계획→실행→자기 검증→자가 수정→스킬 학습) · 🛡️ ZeroClaw 승인 게이트·툴 영수증 · 🔑 gbrain+mem0 핵심 사실·[[위키링크]] 출처 · 🩺 자가 진단·다음 업데이트 컨펌 · 🛰️ OpenClaw 4층 구조·텔레그램 준비
-- **v1.6.0 새 것**: 🏠 AI 마중 홈(알파가 먼저 마중) · 🎨 브랜드·앱 아이콘(알파 A) · ⏱️ 429 한도 실시간 카운트다운
-- 릴리스 노트: [v1.6.0](docs/release-notes-v1.6.0.md) · [v1.5.0](docs/release-notes-v1.5.0.md) · [v1.4.3](docs/release-notes-v1.4.3.md) · [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
+- **워치 리모컨**: https://khh3369.github.io/jarvis/watch/
+- **현재 버전**: v1.6.1 (versionCode 11) — 🧠 **알파 자율 엔진(Hermes Lite)**(계획→실행→자기 검증→자가 수정→스킬 학습) · 🛡️ ZeroClaw 승인 게이트·툴 영수증 · 🔑 gbrain+mem0 핵심 사실·[[위키링크]] 출처 · 🩺 자가 진단·다음 업데이트 컨펌 · 🛰️ OpenClaw 4층 구조·텔레그램 준비
+- **v1.6.1 새 것**: 🛡️ 어벤져스 로고(앱·상단·코어) · 🌍 전 기기 호환 계층(폴리필·저장소 폴백·CSS 폴백) · ✨ 제미나이 스타일 다듬기 · 🎙️ 고인식률 음성 지시(빠른 인식+고정밀 AI 받아쓰기·한국어 보정) · 🔊 목소리 선택·속도·미리 듣기 · ☎️ 수신 전화 발신자 음성 안내 · ⌚ 갤럭시 워치 리모컨(알림 RemoteInput + 원형 웹)
+- **v1.6.0**: 🏠 AI 마중 홈(알파가 먼저 마중) · 🎨 브랜드·앱 아이콘(알파 A) · ⏱️ 429 한도 실시간 카운트다운
+- 릴리스 노트: [v1.6.1](docs/release-notes-v1.6.1.md) · [v1.6.0](docs/release-notes-v1.6.0.md) · [v1.5.0](docs/release-notes-v1.5.0.md) · [v1.4.3](docs/release-notes-v1.4.3.md) · [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
 - PC형 풀버전 설계: [docs/jarvis-hermes-pc-plan.md](docs/jarvis-hermes-pc-plan.md)
 - 이전 앱은 그대로 남아 있습니다: `debate/`(AI TALK v1.3.4) · `dreamteam/`(1인 AI 드림팀 v1.0.0) · `legacy/jarvis/`(자비스 v1.0.0 · 옛 이름 보존)
 
@@ -27,6 +29,9 @@
 | 🧠 두뇌 | 옵시디언식 마크다운 노트·[[위키링크]]·#태그, Canvas 지식 그래프, 백링크·관련 자료, 내 볼트 RAG 질문, 내보내기 |
 | 🧩 파트별 AI | 스튜디오·두뇌·드림팀·AI TALK·자동화·앱 분해마다 다른 성격의 AI를 배치하고, 결과를 두뇌로 이어 붙임 |
 | 🗂️ 기록 | 알파 대화·드림팀 결과·AI TALK 방을 한곳에서 검색·복원 + 기억 알람 |
+| 🎙️ 음성 | 빠른 기기 인식 + 고정밀 AI 받아쓰기(Gemini 오디오·Whisper) · 한국어 명령 보정 · 목소리 선택/속도/음높이/미리 듣기 · Android TTS 폴백 |
+| ☎️ 전화 안내 | 전화가 오면 연락처 이름을 읽어 줍니다(APK) · 알림·기록에 남김 |
+| ⌚ 워치 리모컨 | 갤럭시 워치 울트라 알림에서 말로 지시 → 결과를 시계로 · 원형 웹 리모컨 `/watch/` |
 | ⚙️ 설정 | 열쇠 한 번만(제미나이·OpenRouter·OpenAI·Claude·내 서버), 무료/유료 1개 전환, 무료 모델 자동 세팅, 프롬프트 10종 |
 
 ## 📊 실시간 AI 접속 상태 바 (v1.4.3)

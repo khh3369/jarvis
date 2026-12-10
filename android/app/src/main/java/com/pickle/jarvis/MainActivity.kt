@@ -60,6 +60,9 @@ class MainActivity : AppCompatActivity() {
     private var cameraUri: Uri? = null
     private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingShareJson: String? = null
+    /* v1.6.1 — 워치에서 온 지시 · 전화 수신 기록 */
+    private var pendingWatch: String? = null
+    private var lastCallCount = 0
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -122,6 +125,9 @@ class MainActivity : AppCompatActivity() {
         setupTts()
         requestStartupPermissions()
         handleShare(intent)
+        handleWatch(intent)
+        if (AppPrefs.watchRemote(this)) WatchRemote.show(this)
+        registerCallReceiver()
         setupBack()
 
         webView.loadUrl("https://$assetHost/assets/www/index.html")
@@ -145,7 +151,7 @@ class MainActivity : AppCompatActivity() {
         s.useWideViewPort = true
         s.loadWithOverviewMode = true
         s.cacheMode = WebSettings.LOAD_DEFAULT
-        s.userAgentString = s.userAgentString + " JarvisOneApp/1.6.0"
+        s.userAgentString = s.userAgentString + " JarvisOneApp/1.6.1"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
@@ -186,7 +192,11 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 applyBars(isDark = false)
-                Handler(Looper.getMainLooper()).postDelayed({ deliverPendingShare() }, 400)
+                Handler(Looper.getMainLooper()).postDelayed({
+                    deliverPendingShare()
+                    deliverPendingWatch()
+                    deliverCalls()
+                }, 400)
             }
         }
 
@@ -260,7 +270,9 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShare(intent)
+        handleWatch(intent)
         deliverPendingShare()
+        deliverPendingWatch()
     }
 
     private fun handleShare(intent: Intent?) {
@@ -292,6 +304,80 @@ class MainActivity : AppCompatActivity() {
         val json = pendingShareJson ?: return
         pendingShareJson = null
         webView.evaluateJavascript("window.__jvShare && window.__jvShare($json)", null)
+    }
+
+    /* ------------------------------------------------ ⌚ 워치 리모컨 (v1.6.1) */
+    private fun handleWatch(intent: Intent?) {
+        if (intent == null) return
+        val text = intent.getStringExtra("text")
+        val fromAction = intent.action == WatchRemote.ACTION_COMMAND
+        val stored = AppPrefs.takeWatchCommand(this)
+        val cmd = when {
+            !text.isNullOrBlank() -> text
+            !stored.isNullOrBlank() -> stored
+            else -> null
+        }
+        if (cmd != null) pendingWatch = cmd
+        if (fromAction) intent.action = Intent.ACTION_MAIN
+    }
+
+    private fun deliverPendingWatch() {
+        val cmd = pendingWatch ?: return
+        pendingWatch = null
+        val obj = JSONObject().put("text", cmd).put("at", System.currentTimeMillis())
+        webView.post { webView.evaluateJavascript("window.__alphaRemote && window.__alphaRemote(" + obj.toString() + ")", null) }
+    }
+
+    private fun deliverCalls() {
+        val raw = AppPrefs.takeEvents(this)
+        if (raw.isBlank() || raw == "[]") return
+        try {
+            val js = "window.__alphaCallEvent && window.__alphaCallEvent(" + JSONObject.quote(raw) + ")"
+            webView.post { webView.evaluateJavascript(js, null) }
+        } catch (e: Exception) {}
+    }
+
+    /* 앱이 떠 있는 동안은 런타임 리시버로 한 번 더 받습니다 (기기·OS 편차 대비) */
+    private var callReceiver: CallAnnouncerReceiver? = null
+    private fun registerCallReceiver() {
+        try {
+            if (callReceiver != null) return
+            val r = CallAnnouncerReceiver()
+            val f = android.content.IntentFilter(android.telephony.TelephonyManager.ACTION_PHONE_STATE_CHANGED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(r, f, android.content.Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(r, f)
+            }
+            callReceiver = r
+        } catch (e: Exception) {
+            callReceiver = null
+        }
+    }
+
+    private fun requestCallPermissions() {
+        val needed = mutableListOf<String>()
+        if (!granted(Manifest.permission.READ_PHONE_STATE)) needed.add(Manifest.permission.READ_PHONE_STATE)
+        if (!granted(Manifest.permission.READ_CALL_LOG)) needed.add(Manifest.permission.READ_CALL_LOG)
+        if (!granted(Manifest.permission.READ_CONTACTS)) needed.add(Manifest.permission.READ_CONTACTS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (needed.isNotEmpty()) {
+            try { permissionLauncher.launch(needed.toTypedArray()) } catch (e: Exception) {}
+        }
+    }
+
+    private fun callStateJson(): String {
+        val o = JSONObject()
+        o.put("enabled", AppPrefs.callAnnounce(this))
+        o.put("phone", granted(Manifest.permission.READ_PHONE_STATE))
+        o.put("callLog", granted(Manifest.permission.READ_CALL_LOG))
+        o.put("contacts", granted(Manifest.permission.READ_CONTACTS))
+        o.put("notify", CallAnnouncerReceiver.hasNotifyPermission(this))
+        o.put("watch", AppPrefs.watchRemote(this))
+        return o.toString()
     }
 
     /* ------------------------------------------------ 음성 · TTS */
@@ -422,7 +508,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun appVersion(): String = "1.6.0"
+        fun appVersion(): String = "1.6.1"
 
         @JavascriptInterface
         fun isApp(): Boolean = true
@@ -552,6 +638,50 @@ class MainActivity : AppCompatActivity() {
         fun startListening() = runOnUiThread { this@MainActivity.startListening() }
 
         @JavascriptInterface
+        fun startVoice() = runOnUiThread { this@MainActivity.startListening() }
+
+        /* v1.6.1 — 전화 수신 안내 */
+        @JavascriptInterface
+        fun setCallAnnounce(on: Boolean) = runOnUiThread {
+            AppPrefs.setCallAnnounce(this@MainActivity, on)
+            if (on) requestCallPermissions()
+        }
+
+        @JavascriptInterface
+        fun getCallState(): String = callStateJson()
+
+        @JavascriptInterface
+        fun testCallAnnounce(name: String) = runOnUiThread {
+            val who = if (name.isBlank()) "홍길동" else name
+            speakNative(who + "님에게 전화가 왔습니다.")
+        }
+
+        /* v1.6.1 — ⌚ 워치 리모컨 */
+        @JavascriptInterface
+        fun setWatchRemote(on: Boolean) = runOnUiThread {
+            AppPrefs.setWatchRemote(this@MainActivity, on)
+            if (on) {
+                WatchRemote.show(this@MainActivity)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    !granted(Manifest.permission.POST_NOTIFICATIONS)) {
+                    requestCallPermissions()
+                }
+            } else WatchRemote.hide(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun showWatchRemote() = runOnUiThread {
+            AppPrefs.setWatchRemote(this@MainActivity, true)
+            WatchRemote.show(this@MainActivity)
+        }
+
+        @JavascriptInterface
+        fun replyWatch(text: String) = runOnUiThread {
+            if (text.isBlank()) return@runOnUiThread
+            WatchRemote.reply(this@MainActivity, "알파", text, pending = false)
+        }
+
+        @JavascriptInterface
         fun stopListening() {}
 
         @JavascriptInterface
@@ -570,7 +700,7 @@ class MainActivity : AppCompatActivity() {
             o.put("platform", "android")
             o.put("sdk", Build.VERSION.SDK_INT)
             o.put("model", Build.MODEL)
-            o.put("version", "1.4.3")
+            o.put("version", "1.6.1")
             o.put("tts", ttsReady)
             return o.toString()
         }
@@ -604,6 +734,8 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() { super.onPause(); webView.onPause() }
 
     override fun onDestroy() {
+        try { if (callReceiver != null) unregisterReceiver(callReceiver) } catch (e: Exception) {}
+        callReceiver = null
         try { tts?.stop(); tts?.shutdown() } catch (e: Exception) {}
         tts = null
         if (::webView.isInitialized) { webView.loadUrl("about:blank"); webView.destroy() }
