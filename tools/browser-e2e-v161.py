@@ -145,9 +145,23 @@ time.sleep(1.0)
 
 errors = []
 
+AUDIO = []
+
 def api(route, request):
     if request.method == "OPTIONS":
         return route.fulfill(status=204, headers=CORS, body="")
+    try:
+        j = json.loads(request.post_data or "{}")
+        parts = [p for c in j.get("contents", []) for p in c.get("parts", [])]
+        audio = [p for p in parts if "inline_data" in p]
+        if audio:
+            AUDIO.append({"mime": audio[0]["inline_data"].get("mime_type"),
+                          "len": len(audio[0]["inline_data"].get("data") or "")})
+    except Exception:
+        pass
+    if "generateContent" in (request.url or ""):
+        return route.fulfill(status=200, headers=dict(CORS, **{"content-type": "application/json"}),
+                             body=json.dumps({"candidates": [{"content": {"parts": [{"text": "알바 오늘 할일 정리해줘"}]}}]}, ensure_ascii=False))
     return route.fulfill(status=200, headers=dict(CORS, **{"content-type": "application/json"}),
                          body=json.dumps({"choices": [{"message": {"content": ANSWER}}]}, ensure_ascii=False))
 
@@ -191,7 +205,7 @@ def tab_boxes(page):
 
 try:
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
 
         # ================================================== A. 로고 · 홈
         print("\n[A] 어벤져스 로고 · 마중 홈")
@@ -279,6 +293,33 @@ try:
         page.wait_for_function("() => document.querySelectorAll('#kore-flow .kmsg.kore .ktext').length > 0", timeout=15000)
         ok("오늘 할 일 3개" in page.locator("#kore-flow .kmsg.kore .ktext").last.inner_text(), "답변이 홈에 도착")
         shot(page, "alpha-v161-05-voice-answer-390.png")
+
+        # ================================================== C2. 고정밀 AI 인식
+        print("\n[C2] 고정밀 AI 인식 — 녹음 → Gemini 오디오 받아쓰기")
+        ctx_ai = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2,
+                               locale="ko-KR", permissions=["microphone"])
+        pgai = new_page(ctx_ai)
+        seed(pgai, settings({"voice": {"on": False, "rate": 1.0, "pitch": 1.0, "voiceURI": "",
+                                       "stt": "ai", "autoSend": False, "correct": True, "lang": "ko-KR"}}))
+        pgai.goto(f"http://127.0.0.1:{PORT}/index.html", wait_until="networkidle")
+        time.sleep(0.9)
+        pgai.click("#kore-mic")
+        pgai.wait_for_selector("#vx-ov:not([hidden])", timeout=5000)
+        time.sleep(0.5)
+        ok("고정밀" in pgai.locator("#vx-mode").inner_text(), "고정밀 AI 인식 모드 표시", pgai.locator("#vx-mode").inner_text())
+        time.sleep(1.2)
+        ok("녹음" in pgai.locator("#vx-status").inner_text(), "마이크 녹음 중 안내", pgai.locator("#vx-status").inner_text())
+        AUDIO.clear()
+        pgai.click("#vx-send")
+        pgai.wait_for_function("() => document.querySelector('#vx-ta') && document.querySelector('#vx-ta').value.length > 2", timeout=20000)
+        time.sleep(0.4)
+        ok(len(AUDIO) == 1 and AUDIO[0]["mime"] == "audio/wav" and AUDIO[0]["len"] > 8000,
+           "녹음을 WAV 로 Gemini 오디오에 전송", AUDIO)
+        ai_text = pgai.evaluate("() => document.querySelector('#vx-ta').value")
+        ok(ai_text == "알파 오늘 할 일 정리해줘", "AI 받아쓰기 + 한국어 보정", ai_text)
+        ok(pgai.locator("#vx-ov").is_hidden(), "받아쓰기 후 패널 닫힘")
+        shot(pgai, "alpha-v161-13-voice-ai-mode-390.png")
+        ctx_ai.close()
 
         # ================================================== B. 다중 해상도
         print("\n[B] 320 · 390 · 1280 레이아웃")

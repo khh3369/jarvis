@@ -292,6 +292,7 @@
     $('vx-cancel').addEventListener('click', function () { V.stop(); closePanel(); });
     $('vx-again').addEventListener('click', function () {
       var ta = $('vx-ta'); if (ta) ta.value = '';
+      V.stop();
       startListen();
     });
     $('vx-send').addEventListener('click', function () { finish(true); });
@@ -361,9 +362,16 @@
   function setText(text) { var ta = $('vx-ta'); if (ta) ta.value = text; }
 
   function finish(send) {
+    var s = session;
+    /* 고정밀 모드: 아직 녹음 중이면 먼저 멈추고 받아쓰기로 넘깁니다 */
+    if (s && s.stopCapture && !s.captured) {
+      s.sendAfter = !!send;
+      setStatus('녹음을 마치고 AI가 받아쓰는 중…');
+      try { s.stopCapture(true); } catch (e) {}
+      return;
+    }
     var ta = $('vx-ta');
     var text = V.fix(ta ? ta.value : '');
-    var s = session;
     V.stop();
     closePanel();
     if (!text) { J.toast('들은 내용이 없습니다'); return; }
@@ -426,7 +434,7 @@
     stopLevels();
     try { if (s && s.rec && s.rec.state === 'recording') s.rec.stop(); } catch (e) {}
     try { if (s && s.stream) s.stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} }); } catch (e) {}
-    try { if (s && s.ctx && s.ctx.close) s.ctx.close(); } catch (e) {}
+    try { if (s && s.ctx && s.ctx.state !== 'closed' && s.ctx.close) s.ctx.close(); } catch (e) {}
     try { if (s && s.recog) s.recog.stop(); } catch (e) {}
     try { if (s && s.cancelNative && root.AndroidBridge && root.AndroidBridge.stopListening) root.AndroidBridge.stopListening(); } catch (e) {}
   };
@@ -559,7 +567,8 @@
       try { if (s.stream) s.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
       stopLevels();
       var wav = encodeWav(chunks, rate, 16000);
-      try { if (s.ctx && s.ctx.close) s.ctx.close(); } catch (e) {}
+      try { if (s.ctx && s.ctx.state !== 'closed' && s.ctx.close) s.ctx.close(); } catch (e) {}
+      s.ctx = null;
       if (!wav || wav.byteLength < 4000) { setStatus('녹음이 너무 짧습니다. 다시 시도해 주세요.'); return; }
       setStatus('AI가 받아쓰는 중입니다…');
       transcribe(wav).then(function (text) {
@@ -569,7 +578,9 @@
         setText(fixed);
         setStatus('받아쓰기 완료 — 확인하고 보내세요.');
         s.got = true;
-        if (s.autoSend) finish(true);
+        var go = s.autoSend || s.sendAfter;
+        s.sendAfter = false;
+        if (go) finish(true);
       }).catch(function (e) {
         if (!session) return;
         setStatus('받아쓰지 못했습니다: ' + ((e && e.message) || '알 수 없는 오류') + ' — 빠른 인식을 써 보세요.');
