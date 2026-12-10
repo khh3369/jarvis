@@ -933,7 +933,7 @@
         });
         sheet.querySelector('#rm-speak').addEventListener('click', function () {
           J.ST.settings.speak = !J.ST.settings.speak;
-          J.saveSettings();
+          if (J.voice) { var vv = J.voice.settings(); vv.on = J.ST.settings.speak; J.voice.save(); } else J.saveSettings();
           this.classList.toggle('on', J.ST.settings.speak);
           this.setAttribute('aria-checked', J.ST.settings.speak ? 'true' : 'false');
         });

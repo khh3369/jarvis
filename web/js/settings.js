@@ -551,8 +551,12 @@
       if (rv) rv.classList.toggle('kakao', st.kakao);
     });
     host.querySelector('#sw-speak').addEventListener('click', function () {
-      st.speak = !st.speak; J.saveSettings();
+      st.speak = !st.speak;
+      /* v1.6.1 — 음성 모듈과 같은 스위치 (한쪽을 끄면 둘 다 꺼짐) */
+      if (J.voice) { var vv = J.voice.settings(); vv.on = st.speak; J.voice.save(); } else J.saveSettings();
       this.classList.toggle('on', st.speak); this.setAttribute('aria-checked', checked(st.speak));
+      var vs = host.querySelector('#sw-voice');
+      if (vs) { vs.classList.toggle('on', st.speak); vs.setAttribute('aria-checked', checked(st.speak)); }
       J.toast(st.speak ? '답변을 읽어 드립니다' : '읽어주기를 껐습니다');
     });
     var hs = host.querySelector('#set-hermes-stack');

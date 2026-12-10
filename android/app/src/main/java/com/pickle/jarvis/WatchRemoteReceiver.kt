@@ -127,7 +127,7 @@ object WatchRemote {
                 PendingIntent.FLAG_UPDATE_CURRENT or
                     (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
             )
-            val b = NotificationCompat.Builder(context, if (pending) CH else CH)
+            val b = NotificationCompat.Builder(context, CH)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle(title)
                 .setContentText(if (body.length > 120) body.take(120) + "…" else body)
