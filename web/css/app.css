@@ -529,6 +529,8 @@ html[data-theme="dark"] .reminder{ background:rgba(231,164,82,.1); }
 .keycard .kh span{ display:block; font-size:var(--fs-2xs); color:var(--muted); }
 .keycard .kh .ok{ margin-left:auto; font-size:var(--fs-2xs); font-weight:700; color:var(--ok); }
 .keycard .kh .ok.off{ color:var(--faint); }
+.keycard .kh .ok.bad{ color:var(--danger); }
+.keycard .kh .ok.warn{ color:var(--warn); }
 .keycard .kl{ margin-top:10px; display:flex; gap:6px; }
 .keycard .kl input{ flex:1; min-height:44px; border-radius:11px; border:1px solid var(--line-2); background:var(--surface-2); padding:0 12px; font-size:var(--fs-sm); outline:0; font-family:ui-monospace,Menlo,monospace; min-width:0; }
 .keycard .kl .btn{ min-height:44px; padding:0 14px; }
@@ -1091,3 +1093,134 @@ html[data-theme="dark"] .recover-card{ border-color: rgba(240,192,90,.32); }
 .rc-meta span::before{ content: "· "; color: var(--muted); }
 .rc-actions{ display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .rc-actions .btn{ flex: 1 1 150px; }
+
+/* =========================================================
+   v1.4.3 — 실시간 AI 접속 상태 바
+   접속됨(초록) · 생각 중(펄스) · 한도 대기(남은 초) · 미연결(흐림)
+   ========================================================= */
+.aibar{
+  position:sticky; top:56px; z-index:39;
+  background:var(--bg);
+  border-bottom:1px solid transparent;
+  transition:border-color .2s var(--ease);
+}
+.aibar.stuck{ border-bottom-color:var(--line); }
+.aibar-inner{
+  display:flex; align-items:stretch; gap:5px;
+  padding:4px 12px 8px;
+  overflow-x:auto; overflow-y:hidden;
+  scrollbar-width:none; -webkit-overflow-scrolling:touch;
+}
+.aibar-inner::-webkit-scrollbar{ display:none; }
+.aibar-lead{
+  flex:none; display:inline-flex; align-items:center; gap:3px; padding:0;
+  font-size:9px; font-weight:800; letter-spacing:.06em; color:var(--faint);
+}
+.aibar-lead .lp{ width:6px; height:6px; border-radius:50%; background:var(--line-2); display:block; }
+.aibar-lead .lp.on{ background:var(--brand-2); animation:aiDotPulse 1.1s var(--ease) infinite; }
+
+.ai-chip{
+  flex:1 1 0; min-width:74px; min-height:42px;
+  display:flex; align-items:center; gap:4px;
+  padding:5px 4px 5px 6px; border-radius:12px;
+  background:var(--surface); border:1px solid var(--line);
+  text-align:left; color:inherit;
+  transition:transform .16s var(--ease), border-color .16s, background .16s;
+}
+.ai-chip:active{ transform:scale(.97); }
+.ai-wrap{ position:relative; flex:none; display:grid; place-items:center; }
+.ai-av.ai-av-bar{ width:22px; height:22px; border-radius:7px; }
+.ai-av.ai-av-bar svg{ width:66%; height:66%; }
+.ai-dot{
+  position:absolute; right:-3px; bottom:-3px; width:9px; height:9px; border-radius:50%;
+  background:var(--faint); border:2px solid var(--surface);
+}
+.ai-dot.on{ background:var(--ok); }
+.ai-dot.busy{ background:var(--brand-2); }
+.ai-dot.limit{ background:var(--warn); }
+.ai-dot.error{ background:var(--danger); }
+.ai-dot.off{ background:var(--faint); }
+.ai-tx{ min-width:0; display:flex; flex-direction:column; line-height:1.18; }
+.ai-tx b{ font-size:10px; font-weight:750; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ai-tx i{ font-style:normal; font-size:8.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ai-chip.st-on .ai-tx i{ color:var(--ok); }
+.ai-chip.st-busy .ai-tx i{ color:var(--brand-2); font-weight:700; }
+.ai-chip.st-limit .ai-tx i{ color:var(--warn); }
+.ai-chip.st-error{ border-color:color-mix(in srgb, var(--danger) 34%, var(--line)); }
+.ai-chip.st-error .ai-tx i{ color:var(--danger); }
+.ai-chip.st-off{ opacity:.56; }
+.ai-chip.st-off .ai-av{ filter:grayscale(1); }
+.ai-chip.st-busy .ai-wrap::after{
+  content:''; position:absolute; inset:-4px; border-radius:11px;
+  border:2px solid var(--brand-2); opacity:.7;
+  animation:aiPulse 1.4s var(--ease) infinite;
+}
+@keyframes aiPulse{ 0%{ transform:scale(.86); opacity:.7; } 70%{ transform:scale(1.2); opacity:0; } 100%{ opacity:0; } }
+@keyframes aiDotPulse{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+
+/* 접속 상태 상세 시트 */
+.aish{ background:var(--surface); border:1px solid var(--line); border-radius:var(--r-md); padding:14px; }
+.aish-top{ display:flex; align-items:center; gap:10px; }
+.aish-tx{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.aish-tx b{ font-size:var(--fs); }
+.aish-tx span{ font-size:var(--fs-2xs); color:var(--muted); }
+.aish-badge{ flex:none; font-size:11px; font-weight:750; border-radius:999px; padding:3px 9px; background:var(--surface-3); color:var(--muted); }
+.aish-badge.on{ background:var(--brand-soft); color:var(--ok); }
+.aish-badge.busy{ background:var(--brand-soft); color:var(--brand-2); }
+.aish-badge.limit{ background:var(--warn-soft); color:var(--warn); }
+.aish-badge.error{ background:var(--danger-soft); color:var(--danger); }
+.aish-rows{ margin-top:12px; border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+.aish-rows > div{ display:flex; gap:10px; font-size:var(--fs-xs); }
+.aish-rows b{ flex:none; width:62px; color:var(--muted); font-weight:600; }
+.aish-rows span{ color:var(--ink-2); min-width:0; overflow-wrap:anywhere; }
+.aish-rows span.ok{ color:var(--ok); }
+.aish-rows span.bad{ color:var(--danger); }
+.aish-rows span.warn{ color:var(--warn); }
+
+/* =========================================================
+   v1.4.3 — 열쇠 칩 · 저장 피드백 · 거절 카드
+   ========================================================= */
+.keypill .kdot{ width:7px; height:7px; border-radius:50%; background:var(--faint); flex:none; }
+.keypill .kdot.ok{ background:var(--ok); }
+.keypill .kdot.bad{ background:var(--danger); }
+.keypill .kdot.limit{ background:var(--warn); }
+.keypill .kdot.unknown{ background:var(--faint); }
+.keypill .kval{ font-family:ui-monospace,Menlo,monospace; }
+.keypill .kmeta{ font-family:inherit; font-size:9.5px; color:var(--muted); white-space:nowrap; }
+.keypill.saved{ animation:keySaved 1.4s var(--ease) 1; }
+@keyframes keySaved{
+  0%{ box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-2) 42%, transparent); background:color-mix(in srgb, var(--brand-2) 22%, var(--surface-3)); }
+  100%{ box-shadow:0 0 0 0 transparent; }
+}
+.keycard.flash{ border-color:color-mix(in srgb, var(--brand-2) 46%, var(--line)); box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--brand-2) 26%, transparent); }
+.kcheck{ margin-top:8px; font-size:var(--fs-2xs); color:var(--muted); line-height:1.55; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.kcheck.ok{ color:var(--ok); }
+.kcheck.bad{ color:var(--danger); }
+.kcheck.warn{ color:var(--warn); }
+.kcheck .kdet{ display:block; width:100%; font-size:11px; color:var(--faint); overflow-wrap:anywhere; }
+.kcheck .spin{ width:10px; height:10px; border-radius:50%; border:2px solid var(--line-2); border-top-color:var(--brand-2); animation:spin .8s linear infinite; display:inline-block; }
+@keyframes spin{ to{ transform:rotate(360deg); } }
+.kn{ margin-top:8px; font-size:var(--fs-2xs); line-height:1.5; padding:6px 9px; border-radius:9px; background:var(--surface-3); color:var(--muted); }
+.kn.ok{ background:var(--brand-soft); color:var(--brand); }
+.kn.bad{ background:var(--danger-soft); color:var(--danger); }
+.kn.warn{ background:var(--warn-soft); color:var(--warn); }
+
+.keyfail-card{
+  width:100%; background:var(--surface); border:1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+  border-radius:var(--r-md); padding:14px; box-shadow:var(--shadow-1);
+}
+.kf-head{ display:flex; gap:10px; align-items:flex-start; }
+.kf-ico{ font-size:18px; line-height:1.2; }
+.kf-tx{ display:flex; flex-direction:column; gap:3px; min-width:0; }
+.kf-tx b{ font-size:var(--fs-sm); }
+.kf-tx span{ font-size:var(--fs-2xs); color:var(--muted); overflow-wrap:anywhere; }
+.kf-tx .kf-detail{ color:var(--faint); font-size:11px; }
+.kf-tx .kf-when{ color:var(--faint); font-size:11px; }
+.kf-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+
+@media (prefers-reduced-motion: reduce){
+  .ai-chip.st-busy .ai-wrap::after,
+  .aibar-lead .lp.on,
+  .keypill.saved,
+  .kcheck .spin{ animation:none !important; }
+}

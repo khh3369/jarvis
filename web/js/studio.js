@@ -83,12 +83,13 @@
         J.avatar('jarvis', { cls: 'av', title: who }) +
         '<div class="body"><div class="who"><b>' + J.esc(who) + '</b><span>' + J.fmtTime(m.at) + '</span>' +
         (m.demo ? '<span class="pill" style="padding:1px 7px;font-size:11px">체험</span>' : '') + '</div>' +
-        '<div class="bubble' + ((m.nokey || m.recover) ? ' bare' : '') + '">' + (m.nokey ? J.nokeyCard() : m.recover ? J.aiRecoverCard(m.recover) : (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>')) + '</div>' +
-        (m.streaming || m.nokey || m.recover ? '' : actionsHTML(m)) + '</div>';
+        '<div class="bubble' + ((m.nokey || m.recover || m.keyfail) ? ' bare' : '') + '">' + (m.nokey ? J.nokeyCard() : m.recover ? J.aiRecoverCard(m.recover) : m.keyfail ? J.aiKeyCard(m.keyfail, { retry: true }) : (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>')) + '</div>' +
+        (m.streaming || m.nokey || m.recover || m.keyfail ? '' : actionsHTML(m)) + '</div>';
       if (m.nokey) {
         J.bindNokeyCard(el, { onTrial: m.retry || function () { J.toast('🎭 체험 모드를 켰습니다 — 같은 질문을 한 번 더 보내면 예시 답변이 나옵니다'); } });
       }
       if (m.recover && J.bindRecoverCard) J.bindRecoverCard(el, { onRetry: m.retryFn });
+      if (m.keyfail && J.bindKeyCard) J.bindKeyCard(el, { fail: m.keyfail, onRetry: m.retryFn, onChanged: function () { render(); } });
     }
     return el;
   }
@@ -133,6 +134,12 @@
       b.classList.add('bare');
       b.innerHTML = J.aiRecoverCard(m.recover);
       if (J.bindRecoverCard) J.bindRecoverCard(b, { onRetry: m.retryFn });
+      return;
+    }
+    if (m.keyfail && J.aiKeyCard) {
+      b.classList.add('bare');
+      b.innerHTML = J.aiKeyCard(m.keyfail, { retry: true });
+      if (J.bindKeyCard) J.bindKeyCard(b, { fail: m.keyfail, onRetry: m.retryFn, onChanged: function () { render(); } });
       return;
     }
     b.innerHTML = m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>';
@@ -379,6 +386,18 @@
           render();
           runAnswer(prompt, s, imgs, rawText);
         };
+      } else if (e && e.fail && e.fail.kind === 'key') {
+        /* 열쇠 거절 — 어느 서비스의 어떤 키가 왜인지 카드로 */
+        m.keyfail = e.fail;
+        m.error = true;
+        m.retryFn = function () {
+          var idx = s.messages.indexOf(m);
+          if (idx >= 0) s.messages.splice(idx, 1);
+          J.saveChat();
+          render();
+          runAnswer(prompt, s, imgs, rawText);
+        };
+        if (J.aiBar && J.aiBar.update) J.aiBar.update();
       } else {
         m.text = '⚠️ ' + J.aiFriendly(e);
         m.error = true;

@@ -7,11 +7,43 @@
   'use strict';
   var J = root.J = root.J || {};
 
-  var cooldown = {};            // key fp -> until
+  var cooldown = {};            // key fp -> until  (429 무료 한도)
+  var badKeys = {};             // key fp -> until  (401/403 열쇠 거절 — 한도와 구분)
   var globalLimit = 0;          // 무료 한도(429)로 쉬는 중인 시각
   var lastFail = null;          // 마지막 실패 {service, model, kind, status, detail}
+  var activity = {};            // service -> 지금 호출 중인 수 (실시간 접속 상태 바)
+  var activityListeners = [];
   function fp(key) { return String(key || '').slice(0, 8) + '|' + String(key || '').length; }
-  J.aiKeysSpent = function () { cooldown = {}; globalLimit = 0; };
+  J.aiKeysSpent = function () { cooldown = {}; badKeys = {}; globalLimit = 0; };
+
+  /* ---------------------------------------------- 실시간 호출 상태 (v1.4.3)
+     어떤 AI가 지금 실제로 불리고 있는지 화면(접속 상태 바)이 바로 알 수 있게 합니다. */
+  function emitActivity() {
+    activityListeners.forEach(function (fn) {
+      try { fn(J.aiBusyServices()); } catch (e) {}
+    });
+  }
+  J.aiBusyServices = function () {
+    return Object.keys(activity).filter(function (s) { return activity[s] > 0; });
+  };
+  J.aiIsBusy = function (service) { return (activity[service] || 0) > 0; };
+  J.aiOnActivity = function (fn) {
+    if (typeof fn !== 'function') return function () {};
+    activityListeners.push(fn);
+    return function () {
+      activityListeners = activityListeners.filter(function (x) { return x !== fn; });
+    };
+  };
+  function actStart(service) {
+    if (!service) return;
+    activity[service] = (activity[service] || 0) + 1;
+    emitActivity();
+  }
+  function actEnd(service) {
+    if (!service) return;
+    activity[service] = Math.max(0, (activity[service] || 1) - 1);
+    emitActivity();
+  }
 
   /* ---------------------------------------------- 무료 한도(429) 복구 도구 */
   /* 무료 모델 풀 — 429가 나면 같은 열쇠로 다른 무료 모델을 차례로 시도합니다. */
@@ -78,8 +110,13 @@
     if (globalLimit > now) max = Math.max(max, globalLimit - now);
     return max;
   };
-  J.aiForgetKey = function (key) { try { delete cooldown[fp(key)]; } catch (e) {} };
-  J.aiClearPressure = function () { cooldown = {}; globalLimit = 0; };
+  J.aiForgetKey = function (key) { try { delete cooldown[fp(key)]; delete badKeys[fp(key)]; } catch (e) {} };
+  /* 이 열쇠 하나가 429로 쉬는 중이면 남은 ms */
+  J.aiKeyCooldown = function (key) {
+    var until = cooldown[fp(key)] || 0;
+    return until > Date.now() ? until - Date.now() : 0;
+  };
+  J.aiClearPressure = function () { cooldown = {}; badKeys = {}; globalLimit = 0; };
   J.aiLastFail = function () { return lastFail; };
 
   function noteLimit(key, ms) {
@@ -211,7 +248,7 @@
   }
 
   /* ------------------------------- 단발/스트림 1회 호출 */
-  async function once(o) {
+  async function onceRaw(o) {
     var service = o.service, key = o.key, model = o.model;
     var url = chatUrl(service, o.base);
     var body = bodyFor(service, model, o.messages, { stream: !!o.onDelta, maxTokens: o.maxTokens, temperature: o.temperature });
@@ -238,7 +275,8 @@
       }
       if (st === 429) noteLimit(key, (retryAfter ? retryAfter * 1000 : 30e3));
       throw err(kind, (kind === 'limit' ? '요청 한도를 넘었습니다(429).' : kind === 'key' ? '열쇠가 거절되었습니다(' + st + ').' : kind === 'model' ? '모델을 찾지 못했습니다(404).' : '요청이 실패했습니다(' + st + ').'),
-        { status: st, detail: detail, service: service, model: model, retryAfter: retryAfter });
+        { status: st, detail: detail, service: service, model: model, retryAfter: retryAfter,
+          keyMask: key ? J.maskKey(key) : '', keyService: J.serviceOfKey ? J.serviceOfKey(key) : '' });
     }
 
     var ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -281,8 +319,58 @@
     return full;
   }
 
-  function startCooldown(key, ms) { if (key) cooldown[fp(key)] = Date.now() + (ms || 60e3); }
-  function cooling(key) { return (cooldown[fp(key)] || 0) > Date.now(); }
+  /* 호출 중 표시(접속 상태 바)를 감싸는 껍데기 — 실패해도 반드시 내려 놓습니다. */
+  async function once(o) {
+    actStart(o && o.service);
+    var t0 = Date.now();
+    try {
+      var r = await onceRaw(o);
+      noteKeyResult(o && o.service, o && o.key, { ok: true, ms: Date.now() - t0, model: o && o.model });
+      return r;
+    } catch (e) {
+      if (e && e.kind && e.kind !== 'aborted') {
+        noteKeyResult(o && o.service, o && o.key, {
+          ok: false, kind: e.kind, status: e.status || 0, detail: e.detail || '',
+          model: (e.model || (o && o.model) || ''), ms: Date.now() - t0
+        });
+      }
+      throw e;
+    } finally {
+      actEnd(o && o.service);
+    }
+  }
+
+  /* 마지막 확인 결과를 열쇠별로 기록 — 칩/카드가 "어느 키가 왜"를 그대로 보여 줍니다. */
+  function keyIdOf(service, key) {
+    var k = J.cleanKey ? J.cleanKey(key) : String(key || '');
+    var e = J.keyList(service).filter(function (x) { return (J.cleanKey ? J.cleanKey(x.key) : x.key) === k; })[0];
+    return e ? e.id : '';
+  }
+  function noteKeyResult(service, key, res) {
+    if (!service || service === 'local' || !J.setKeyStatus) return;
+    try {
+      var prev = J.keyStatus(service);
+      var id = keyIdOf(service, key);
+      if (prev && prev.keyId === id && !!prev.ok === !!res.ok && (prev.kind || '') === (res.kind || '') &&
+        (prev.status || 0) === (res.status || 0) && Date.now() - (prev.at || 0) < 120000) return;
+      J.setKeyStatus(service, {
+        keyId: id,
+        keyMask: J.maskKey ? J.maskKey(J.cleanKey ? J.cleanKey(key) : key) : '',
+        ok: !!res.ok,
+        kind: res.kind || '',
+        status: res.status || 0,
+        detail: J.clip ? J.clip(String(res.detail || ''), 180) : String(res.detail || ''),
+        ms: res.ms || 0,
+        model: res.model || ''
+      });
+    } catch (e) {}
+    try { if (J.aiBar && J.aiBar.update) J.aiBar.update(); } catch (e) {}
+  }
+
+  /* 열쇠 거절(401/403)은 '한도'가 아니므로 따로 표시합니다 (v1.4.3) */
+  function startBad(key, ms) { if (key) badKeys[fp(key)] = Date.now() + (ms || 5 * 60e3); }
+  function cooling(key) { return (cooldown[fp(key)] || 0) > Date.now() || (badKeys[fp(key)] || 0) > Date.now(); }
+  J.aiKeyRejected = function (key) { return (badKeys[fp(key)] || 0) > Date.now(); };
 
   /* ------------------------------- 후보 사슬 만들기
      round 0: 목표 모델 → 무료 모델 풀 → 다른 서비스
@@ -416,7 +504,7 @@
             lastErr = e;
             if (!firstErr) firstErr = e;
             var k = classify(e);
-            if (k === 'key' && c.key) startCooldown(c.key, 5 * 60e3);
+            if (k === 'key' && c.key) startBad(c.key, 5 * 60e3);
           }
         }
         /* 모든 후보 소진 — 429/서버 혼잡이면 잠시 기다렸다가 다른 무료 모델로 다시.
@@ -445,20 +533,34 @@
       throw e2;
     },
 
-    /* 지정 서비스로만 (설정의 연결 테스트) */
+    /* 지정 서비스로만 (설정의 연결 테스트)
+       v1.4.3 — 저장된 열쇠를 반드시 사용합니다.
+       (v1.4.2까지는 키를 안 넘기면 빈 키로 나가서, 정상 키도 항상 401이었습니다) */
     async test(service, key, model) {
       var svc = service;
       var info = J.SERVICES[svc];
-      var m = model || (J.ST.settings.models[svc] || {}).fast || (info && info.models.fast);
+      if (!info) throw err('unknown', '알 수 없는 서비스입니다.', { service: svc });
+      var stored = svc === 'local' ? (J.ST.settings.local.key || '') : J.activeKey(svc);
+      var k = J.cleanKey ? J.cleanKey(key || stored) : String(key || stored || '');
+      var m = model || (J.ST.settings.models[svc] || {}).fast || (info.models && info.models.fast);
       var base = svc === 'local' ? J.ST.settings.local.base : info.base;
-      var k = key || (svc === 'local' ? J.ST.settings.local.key : '');
+      if (svc === 'local' && !base) throw err('nolocal', '내 서버 주소가 없습니다. 주소를 먼저 넣어 주세요.', { service: svc });
+      if (svc !== 'local' && !k) throw err('nokey', '저장된 열쇠가 없습니다. 열쇠를 먼저 저장해 주세요.', { service: svc });
       var t0 = Date.now();
-      var text = await once({
-        service: svc, key: k, model: m, base: base,
-        messages: [{ role: 'user', content: '연결 확인. "ok"라고만 답해.' }],
-        maxTokens: 12, temperature: 0
-      });
-      return { ok: true, ms: Date.now() - t0, text: String(text).slice(0, 60), model: m };
+      try {
+        var text = await once({
+          service: svc, key: k, model: m, base: base,
+          messages: [{ role: 'user', content: '연결 확인. "ok"라고만 답해.' }],
+          maxTokens: 12, temperature: 0
+        });
+        return { ok: true, ms: Date.now() - t0, text: String(text).slice(0, 60), model: m, service: svc, keyMask: J.maskKey(k) };
+      } catch (e) {
+        e.service = e.service || svc;
+        e.model = e.model || m;
+        e.keyMask = J.maskKey(k);
+        e.status = e.status || 0;
+        throw e;
+      }
     },
 
     /* 데모 응답 */
@@ -488,11 +590,50 @@
       status: s.status || 0,
       service: s.service || '',
       model: s.model || '',
+      keyMask: s.keyMask || '',
+      keyService: s.keyService || '',
       detail: J.clip ? J.clip(String(s.detail || s.message || ''), 160) : String(s.detail || ''),
       at: Date.now()
     };
   }
   J.aiFailOf = failOf;
+
+  /* 거절 사유를 제공사 응답에서 사람 말로 (v1.4.3) */
+  J.aiWhyRejected = function (e) {
+    var st = (e && e.status) || 0;
+    var d = String((e && e.detail) || '');
+    if (/expired|만료/i.test(d)) return '키가 만료되었습니다 — 새 키를 발급해 주세요';
+    if (/API[_ ]?KEY[_ ]?INVALID|api key not valid|invalid api key|incorrect api key/i.test(d)) return '키 값이 올바르지 않습니다(오타·일부만 복사)';
+    if (/referer|referrer|origin not allowed|site .*not authorized/i.test(d)) return '이 주소(Referer)에서는 쓸 수 없는 키입니다';
+    if (/PERMISSION_DENIED|permission|not authorized|forbidden/i.test(d)) return '이 키에 해당 API 권한이 없습니다(프로젝트에서 API 사용 설정 확인)';
+    if (/suspended|disabled|deactivated/i.test(d)) return '이 키·프로젝트가 정지되었습니다';
+    if (/billing|insufficient|credit|결제/i.test(d) && st !== 429) return '결제·크레딧 문제입니다(무료 키로 바꾸면 계속 쓸 수 있습니다)';
+    if (st === 401) return '키가 거절되었습니다(401) — 값이 정확한지 다시 확인해 주세요';
+    if (st === 403) return '권한이 없습니다(403) — 키 권한·API 사용 설정을 확인해 주세요';
+    return '제공사가 거절 사유를 알려주지 않았습니다';
+  };
+  /* 짧은 한 줄 — 토스트용 (긴 설명은 카드가 담당) */
+  J.aiShort = function (e) {
+    var kind = (e && e.kind) || '';
+    if (kind === 'nokey') return '저장된 열쇠가 없습니다 — 먼저 열쇠를 넣어 주세요';
+    if (kind === 'nolocal') return '내 서버 주소가 없습니다';
+    if (kind === 'network') return '인터넷 연결을 확인해 주세요';
+    if (kind === 'limit') return '무료 한도(429) — 잠시 뒤 다시';
+    if (kind === 'model') return '모델 ID를 찾지 못했습니다(404)';
+    var st = (e && e.status) || 0;
+    var svc = e && e.service ? svcLabel(e.service) + ' ' : '';
+    return svc + '거절 (HTTP ' + (st || 401) + ') · ' + J.aiWhyRejected(e);
+  };
+  /* 키 앞자리와 칸이 어긋났을 때 안내 */
+  J.aiKeyMismatch = function (fail) {
+    if (!fail || !fail.keyMask || !fail.service) return '';
+    var svc = J.serviceOfKey ? J.serviceOfKey(fail.keyMask) : '';
+    /* 마스크된 키는 앞자리 판별이 안 되므로 원래 fail에 기록된 serviceOfKey를 우선 */
+    if (fail.keyService && fail.keyService !== fail.service) {
+      return ' ' + svcLabel(fail.keyService) + ' 키를 ' + svcLabel(fail.service) + ' 칸에 넣은 것으로 보입니다 — 칸을 바꿔 주세요.';
+    }
+    return '';
+  };
 
   var stateT = null;
   function scheduleState() {
@@ -517,10 +658,15 @@
         return '무료 한도(429) — ' + svcLabel(f.service) + (f.model ? ' · ' + f.model : '') +
           ' 한도가 찼습니다.' + (left > 0 ? ' 약 ' + left + '초 뒤 자동으로 다시 시도합니다.' : ' 잠시 뒤 다시 시도해 주세요.');
       }
-      if (f && f.kind === 'key') return svcLabel(f.service) + ' 열쇠가 거절되었습니다(HTTP ' + (f.status || 401) + '). 설정에서 키를 확인해 주세요.';
+      if (f && f.kind === 'key') {
+        return svcLabel(f.service) + ' 열쇠' + (f.keyMask ? ' ' + f.keyMask : '') + '이(가) 거절되었습니다(HTTP ' +
+          (f.status || 401) + ' · ' + J.aiWhyRejected({ status: f.status, detail: f.detail }) + ').' +
+          (f.detail ? ' 제공사: ' + J.clip(f.detail, 80) + ' ' : '') + '설정 › 열쇠 보관함에서 이 키를 고치거나 다른 키로 바꿔 주세요.';
+      }
       return '연결된 열쇠로는 답하지 못했습니다. 설정 › 연결 상태를 확인해 주세요.';
     }
-    if (k === 'key') return '열쇠가 거절되었습니다(HTTP ' + st + '). 설정에서 키를 다시 확인해 주세요.';
+    if (k === 'key') return (e.service ? svcLabel(e.service) + ' ' : '') + '열쇠' + (e.keyMask ? ' ' + e.keyMask : '') +
+      '이(가) 거절되었습니다(HTTP ' + st + ' · ' + J.aiWhyRejected(e) + '). 설정 › 열쇠 보관함에서 이 키를 확인하거나 다른 키로 바꿔 주세요.';
     if (k === 'limit') {
       var svc = e.service ? svcLabel(e.service) + ' · ' + (e.model || '') + ' — ' : '';
       return svc + '무료 한도(429)에 걸렸습니다. 잠시 뒤 다시 시도하거나 다른 서비스 키를 넣어 주세요.';
@@ -570,6 +716,54 @@
       b.addEventListener('click', function () {
         if (b.getAttribute('data-rc') === 'keys') { J.openKeySetup(); return; }
         if (typeof opts.onRetry === 'function') opts.onRetry();
+      });
+    });
+  };
+
+  /* ------------------------------- 열쇠 거절 카드 (v1.4.3)
+     "어느 서비스의 어떤 키가 왜 거절됐는지"를 한 장에 보여 주고 바로 고치게 합니다. */
+  J.aiKeyCard = function (fail, opts) {
+    opts = opts || {};
+    fail = fail || {};
+    var svc = fail.service ? svcLabel(fail.service) : '연결된 열쇠';
+    var why = J.aiWhyRejected(fail);
+    var st = fail.status ? 'HTTP ' + fail.status : '';
+    var detail = fail.detail ? J.clip(String(fail.detail), 140) : '';
+    var mismatch = J.aiKeyMismatch(fail);
+    var last = J.keyStatus && fail.service ? J.keyStatus(fail.service) : null;
+    var when = last && last.at ? J.fmtWhen(last.at) : '';
+    return '<div class="keyfail-card" role="group" aria-label="열쇠 거절 안내">' +
+      '<div class="kf-head"><span class="kf-ico" aria-hidden="true">🔑</span>' +
+      '<div class="kf-tx"><b>' + J.esc(svc) + ' 열쇠가 거절되었습니다</b>' +
+      '<span>' + J.esc(fail.keyMask || '') + (st ? ' · ' + J.esc(st) : '') + ' — ' + J.esc(why) + '</span>' +
+      (detail ? '<span class="kf-detail">제공사: ' + J.esc(detail) + '</span>' : '') +
+      (mismatch ? '<span class="kf-detail">' + J.esc(mismatch.trim()) + '</span>' : '') +
+      (when ? '<span class="kf-when">마지막 확인 ' + J.esc(when) + '</span>' : '') +
+      '</div></div>' +
+      '<div class="kf-actions">' +
+      '<button class="btn primary sm" data-kf="keys" type="button">🔑 다른 키로 바꾸기</button>' +
+      '<button class="btn ghost sm" data-kf="del" type="button">이 키 지우기</button>' +
+      (opts.retry ? '<button class="btn ghost sm" data-kf="retry" type="button">↻ 다시 시도</button>' : '') +
+      '</div></div>';
+  };
+  J.bindKeyCard = function (scope, opts) {
+    opts = opts || {};
+    var fail = opts.fail || {};
+    if (!scope || !scope.querySelectorAll) return;
+    scope.querySelectorAll('[data-kf]').forEach(function (b) {
+      if (b.__kfBound) return;
+      b.__kfBound = true;
+      b.addEventListener('click', function () {
+        var act = b.getAttribute('data-kf');
+        if (act === 'keys') { J.openKeySetup(); return; }
+        if (act === 'del') {
+          var svc = fail.service;
+          var e = svc ? J.activeEntry(svc) : null;
+          if (e) { J.removeKey(svc, e.id); J.toast((J.SERVICES[svc] || {}).label + ' 열쇠를 지웠습니다'); }
+          if (typeof opts.onChanged === 'function') opts.onChanged();
+          return;
+        }
+        if (act === 'retry' && typeof opts.onRetry === 'function') opts.onRetry();
       });
     });
   };

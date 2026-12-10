@@ -9,27 +9,100 @@
 
   var S = {};
   J.settings = S;
+  S.checking = {};        // 서비스 → 연결 확인 중
+  S.flash = {};           // 서비스 → 방금 저장한 키 id (칩 하이라이트)
+  S.notice = {};          // 서비스 → 저장 안내(정리한 문자 등) — 다시 그려도 남깁니다
 
   function on(sw) { return sw ? ' on' : ''; }
   function checked(sw) { return sw ? 'true' : 'false'; }
+
+  /* 마지막 확인 결과 — 저장된 키 id와 일치할 때만 이 키의 결과로 표시 */
+  function statusOf(svc, keyId) {
+    var ks = J.keyStatus(svc);
+    if (!ks) return null;
+    if (ks.keyId && keyId && ks.keyId !== keyId) return null;
+    return ks;
+  }
+  function statusTone(ks) {
+    if (!ks) return '';
+    if (ks.ok) return 'ok';
+    if (ks.kind === 'limit') return 'limit';
+    if (ks.kind === 'key' || ks.kind === 'credit' || ks.kind === 'model') return 'bad';
+    return 'unknown';
+  }
+  function statusShort(ks) {
+    if (!ks) return '';
+    if (ks.ok) return '✓ 유효';
+    if (ks.kind === 'limit') return '⏳ 한도';
+    if (ks.status) return '✕ ' + ks.status;
+    if (ks.kind === 'network') return '· 확인 못 함';
+    return '? 확인 필요';
+  }
+  function checkLine(svc, keyId) {
+    if (S.checking[svc]) {
+      return '<div class="kcheck checking" data-kcheck="' + svc + '"><span class="spin" aria-hidden="true"></span>저장된 열쇠로 연결을 확인하는 중…</div>';
+    }
+    var ks = statusOf(svc, keyId);
+    if (!ks) return '<div class="kcheck idle" data-kcheck="' + svc + '">저장하면 바로 한 번 연결을 확인해 드립니다</div>';
+    if (ks.ok) {
+      return '<div class="kcheck ok" data-kcheck="' + svc + '">✓ 연결 정상 · ' + (ks.ms ? ks.ms + 'ms' : '응답 받음') +
+        (ks.model ? ' · ' + J.esc(ks.model) : '') + ' · ' + J.esc(J.fmtWhen(ks.at)) + '</div>';
+    }
+    if (ks.kind === 'limit') {
+      return '<div class="kcheck warn" data-kcheck="' + svc + '">⏳ 무료 한도(429) — 이 키는 잠시 쉬는 중입니다. 몇 분 뒤 다시 확인해 주세요.</div>';
+    }
+    if (ks.kind === 'network') {
+      return '<div class="kcheck idle" data-kcheck="' + svc + '">· 연결 확인을 못 했습니다(네트워크). 인터넷을 확인하고 [연결 확인]을 눌러 주세요.</div>';
+    }
+    var why = J.aiWhyRejected(ks);
+    var mism = '';
+    var k = J.activeKey(svc);
+    var guess = J.serviceOfKey(k);
+    if (guess && guess !== svc) {
+      mism = '<button class="mini-btn" style="border:1px solid var(--line);margin-left:6px" data-keymove="' + svc + '|' + guess + '">' +
+        J.SERVICES[guess].label + ' 칸으로 옮기기</button>';
+    }
+    var mask = ks.keyMask || (k ? J.maskKey(k) : '');
+    return '<div class="kcheck bad" data-kcheck="' + svc + '">✕ ' + (mask ? J.esc(mask) + ' · ' : '') + (ks.status ? 'HTTP ' + ks.status + ' · ' : '') + J.esc(why) +
+      (ks.detail ? '<span class="kdet">' + J.esc(J.clip(ks.detail, 120)) + '</span>' : '') + mism + '</div>';
+  }
+
+  function keyPill(svc, k, active, ksAll) {
+    var isActive = active && active.id === k.id;
+    var ks = ksAll && (!ksAll.keyId || ksAll.keyId === k.id) ? ksAll : null;
+    var tone = statusTone(ks);
+    var justSaved = S.flash[svc] === k.id || (k.at && Date.now() - k.at < 120000);
+    var meta = (justSaved && !(ks && ks.ok === false)) ? '방금 저장됨' : (ks ? statusShort(ks) : J.fmtWhen(k.at));
+    return '<span class="keypill' + (isActive ? ' on' : '') + (S.flash[svc] === k.id ? ' saved' : '') + '" data-keyid="' + k.id + '">' +
+      '<i class="kdot ' + tone + '" aria-hidden="true"></i>' +
+      (isActive ? '<span class="use">사용</span>' : '') +
+      '<span class="kval">' + J.esc(J.maskKey(k.key)) + '</span>' +
+      '<span class="kmeta">' + J.esc(meta) + '</span>' +
+      '<button class="x" data-keyuse="' + svc + '|' + k.id + '" aria-label="이 키 사용" title="이 키 사용">✓</button>' +
+      '<button class="x" data-keydel="' + svc + '|' + k.id + '" aria-label="삭제" title="삭제">✕</button></span>';
+  }
 
   function keyCard(svc) {
     var info = J.SERVICES[svc];
     var list = J.keyList(svc);
     var active = J.activeEntry(svc);
-    return '<div class="keycard" data-svc="' + svc + '">' +
+    var ks = J.keyStatus(svc);
+    var ksA = statusOf(svc, active && active.id);
+    var head = !list.length ? { cls: 'off', txt: '없음' }
+      : (ksA && ksA.ok === false && (ksA.kind === 'key' || ksA.kind === 'credit')) ? { cls: 'bad', txt: '거절' }
+      : (ksA && ksA.ok === true) ? { cls: '', txt: '정상 ' + list.length }
+      : (ksA && ksA.kind === 'limit') ? { cls: 'warn', txt: '한도 ' + list.length }
+      : { cls: '', txt: '저장 ' + list.length };
+    return '<div class="keycard' + (S.flash[svc] ? ' flash' : '') + '" data-svc="' + svc + '" id="keycard-' + svc + '">' +
       '<div class="kh"><span class="em">' + info.emoji + '</span>' +
       '<div class="grow"><b>' + info.label + '</b><span>' + J.esc(info.hint) + '</span></div>' +
-      '<span class="ok' + (list.length ? '' : ' off') + '">' + (list.length ? '연결됨 ' + list.length : '없음') + '</span></div>' +
-      (list.length ? '<div class="keys">' + list.map(function (k) {
-        return '<span class="keypill' + (active && active.id === k.id ? ' on' : '') + '">' +
-          (active && active.id === k.id ? '<span class="use">사용</span>' : '') +
-          J.esc(J.maskKey(k.key)) +
-          '<button class="x" data-keyuse="' + svc + '|' + k.id + '" aria-label="이 키 사용" title="이 키 사용">✓</button>' +
-          '<button class="x" data-keydel="' + svc + '|' + k.id + '" aria-label="삭제" title="삭제">✕</button></span>';
-      }).join('') + '</div>' : '') +
-      '<div class="kl"><input type="text" data-keyin="' + svc + '" placeholder="' + J.esc(info.hint) + '" autocomplete="off" spellcheck="false" aria-label="' + info.label + ' 열쇠">' +
+      '<span class="ok' + (head.cls ? ' ' + head.cls : '') + '">' + J.esc(head.txt) + '</span></div>' +
+      (list.length ? '<div class="keys">' + list.map(function (k) { return keyPill(svc, k, active, ks); }).join('') + '</div>' : '') +
+      (list.length ? checkLine(svc, active && active.id) : '') +
+      '<div class="kl"><input type="text" data-keyin="' + svc + '" placeholder="' + J.esc(info.hint) + '" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="' + info.label + ' 열쇠">' +
       '<button class="btn soft sm" data-keysave="' + svc + '">저장</button></div>' +
+      '<div class="kn' + (S.notice[svc] ? ' ' + (S.notice[svc].tone || '') : '') + '" data-keynote="' + svc + '"' +
+        (S.notice[svc] ? '' : ' hidden') + '>' + (S.notice[svc] ? J.esc(S.notice[svc].text) : '') + '</div>' +
       '<div class="row" style="margin-top:8px;gap:8px">' +
       (list.length ? '<button class="mini-btn" style="border:1px solid var(--line)" data-keytest="' + svc + '">연결 확인</button>' : '') +
       (info.keyPage ? '<a class="mini-btn" style="border:1px solid var(--line)" href="' + info.keyPage + '" target="_blank" rel="noopener">키 발급 페이지 ↗</a>' : '') +
@@ -122,6 +195,102 @@
   }
   S.render = function () { render(); if (J.app && J.app.refreshState) J.app.refreshState(); };
 
+  /* ---------------------------------------------- 열쇠 저장 · 확인 (v1.4.3) */
+  function note(svc, msg, tone) {
+    if (msg) S.notice[svc] = { text: msg, tone: tone || '' };
+    else delete S.notice[svc];
+    var host = $('set-root');
+    if (!host) return;
+    var el = host.querySelector('[data-keynote="' + svc + '"]');
+    if (!el) return;
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.className = 'kn' + (tone ? ' ' + tone : '');
+    el.textContent = msg;
+  }
+
+  function commitKey(svc, san) {
+    var entry = J.addKey(svc, san.value);
+    if (entry) S.flash[svc] = entry.id;
+    var clean = J.keyCleanNote(san);
+    render();
+    if (!entry) { J.toast('열쇠를 저장하지 못했습니다'); return null; }
+    if (!entry.stored) {
+      var why = J.storageProblemText(entry.storageProblem);
+      note(svc, '⚠️ 이 기기에 저장하지 못했습니다 — ' + (why || '알 수 없는 이유'), 'bad');
+      J.toast('저장 실패 — ' + (why || '기기 저장 오류'));
+      return null;
+    }
+    J.toast(J.SERVICES[svc].label + ' 열쇠 저장됨 · 기기 저장 확인 ✓');
+    if (clean) note(svc, '✓ ' + clean, 'ok');
+    setTimeout(function () { S.flash[svc] = null; }, 8000);
+    verifyKey(svc);
+    return entry;
+  }
+
+  /* 저장된 키로 딱 한 번 가벼은 연결 확인 — 진짜 저장됐고 유효한지 보여 줍니다. */
+  async function verifyKey(svc) {
+    if (S.checking[svc]) return null;
+    S.checking[svc] = true;
+    render();
+    try {
+      var r = await J.ai.test(svc);
+      S.checking[svc] = false;
+      render();
+      return r;
+    } catch (e) {
+      S.checking[svc] = false;
+      render();
+      return e;
+    }
+  }
+  S.verifyKey = verifyKey;
+
+  function mismatchSheet(svc, detected, san) {
+    J.sheet({
+      title: '열쇠 종류가 다릅니다',
+      body: '<p class="small" style="line-height:1.7">붙여넣은 열쇠는 <b>' + J.SERVICES[detected].label + '</b> 열쇠로 보입니다.<br>' +
+        '지금은 <b>' + J.SERVICES[svc].label + '</b> 칸에 넣으려고 하셨습니다.<br>' +
+        '<span class="xs muted">' + J.SERVICES[detected].label + ' 칸으로 옮기면 바로 쓸 수 있습니다.</span></p>' +
+        (J.keyCleanNote(san) ? '<p class="xs muted">붙여넣은 값: ' + J.esc(J.keyCleanNote(san)) + '</p>' : '') +
+        '<div class="row mt16" style="flex-wrap:wrap;gap:8px">' +
+        '<button class="btn primary grow" id="km-right">' + J.SERVICES[detected].label + ' 칸으로 옮겨 저장</button>' +
+        '<button class="btn ghost" id="km-anyway">그대로 저장</button>' +
+        '</div>' +
+        '<p class="xs muted mt8">그대로 저장하면 ' + J.SERVICES[svc].label + ' 호출에서 401(거절)이 납니다.</p>',
+      onMount: function (sheet) {
+        sheet.querySelector('#km-right').addEventListener('click', function () {
+          J.closeSheet();
+          commitKey(detected, san);
+        });
+        sheet.querySelector('#km-anyway').addEventListener('click', function () {
+          J.closeSheet();
+          commitKey(svc, san);
+        });
+      }
+    });
+  }
+
+  function saveKeyFlow(svc) {
+    var host = $('set-root');
+    if (!host) return;
+    var inp = host.querySelector('[data-keyin="' + svc + '"]');
+    if (!inp) return;
+    var san = J.sanitizeKey(inp.value);
+    if (!san.value) { J.toast('열쇠를 붙여넣어 주세요'); inp.focus(); return; }
+    if (san.value.length < 8) {
+      note(svc, '열쇠가 너무 짧습니다 — 전체를 다시 복사해 붙여넣어 주세요', 'bad');
+      inp.focus();
+      return;
+    }
+    var detected = J.serviceOfKey(san.value);
+    if (detected && detected !== svc) { mismatchSheet(svc, detected, san); return; }
+    if (!detected) {
+      note(svc, '키 앞자리를 알아보지 못했습니다 — ' + (san.value.slice(0, 4) || '') + '… · 저장은 하되 연결 확인으로 유효한지 보겠습니다', 'warn');
+    }
+    commitKey(svc, san);
+  }
+
   function bind() {
     var host = $('set-root');
     var st = J.ST.settings;
@@ -158,40 +327,7 @@
 
     // 열쇠 저장
     host.querySelectorAll('[data-keysave]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var svc = b.dataset.keysave;
-        var inp = host.querySelector('[data-keyin="' + svc + '"]');
-        var key = (inp.value || '').trim();
-        if (!key) { J.toast('열쇠를 붙여넣어 주세요'); inp.focus(); return; }
-        var detected = J.serviceOfKey(key);
-        if (detected && detected !== svc) {
-          J.sheet({
-            title: '열쇠 종류가 다릅니다',
-            body: '<p class="small" style="line-height:1.7">붙여넣은 열쇠는 <b>' + J.SERVICES[detected].label + '</b> 열쇠로 보입니다.<br>' +
-              '지금은 <b>' + J.SERVICES[svc].label + '</b> 칸에 넣으려고 하셨습니다.</p>' +
-              '<div class="row mt16"><button class="btn primary grow" id="km-right">' + J.SERVICES[detected].label + ' 칸에 저장</button>' +
-              '<button class="btn ghost" id="km-anyway">그대로 저장</button></div>' +
-              '<p class="xs muted mt8">한 번만 맞게 넣으면 이후에는 자동으로 연결됩니다.</p>',
-            onMount: function (sheet) {
-              sheet.querySelector('#km-right').addEventListener('click', function () {
-                J.addKey(detected, key);
-                J.closeSheet();
-                render();
-                J.toast(J.SERVICES[detected].label + ' 연결 완료');
-              });
-              sheet.querySelector('#km-anyway').addEventListener('click', function () {
-                J.addKey(svc, key);
-                J.closeSheet(); render();
-                J.toast('저장했습니다');
-              });
-            }
-          });
-          return;
-        }
-        J.addKey(svc, key);
-        J.toast(J.SERVICES[svc].label + ' 열쇠를 저장했습니다');
-        render();
-      });
+      b.addEventListener('click', function () { saveKeyFlow(b.dataset.keysave); });
     });
     host.querySelectorAll('[data-keyin]').forEach(function (inp) {
       inp.addEventListener('keydown', function (e) {
@@ -224,10 +360,24 @@
         b.textContent = '확인 중…';
         try {
           var r = await J.ai.test(svc);
-          J.toast('연결 정상 · ' + r.ms + 'ms · ' + r.model);
+          J.toast('연결 정상 · ' + r.ms + 'ms · ' + r.model + ' · ' + r.keyMask);
         } catch (e) {
-          J.toast(J.aiFriendly(e));
-        } finally { b.textContent = old; }
+          J.toast(J.aiShort ? J.aiShort(e) : J.aiFriendly(e));
+        } finally { b.textContent = old; render(); }
+      });
+    });
+    host.querySelectorAll('[data-keymove]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var p = b.dataset.keymove.split('|');
+        var from = p[0], to = p[1];
+        var k = J.activeKey(from);
+        if (!k) return;
+        var e = J.relocateKey(from, to, k);
+        render();
+        if (e) {
+          J.toast(J.SERVICES[from].label + ' → ' + J.SERVICES[to].label + ' 칸으로 옮겼습니다');
+          verifyKey(to, false);
+        }
       });
     });
 
@@ -244,7 +394,7 @@
         st.local.base = host.querySelector('#local-base').value.trim();
         var r = await J.ai.test('local');
         J.toast('연결 정상 · ' + r.ms + 'ms');
-      } catch (e) { J.toast(J.aiFriendly(e)); }
+      } catch (e) { J.toast(J.aiShort ? J.aiShort(e) : J.aiFriendly(e)); }
       finally { b.textContent = old; }
     });
 

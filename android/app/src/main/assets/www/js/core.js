@@ -6,7 +6,7 @@
   'use strict';
 
   var J = root.J = root.J || {};
-  J.VERSION = '1.4.2';
+  J.VERSION = '1.4.3';
   J.APK_FILE = 'jarvis-one-debug.apk';
   J.APK_URL = 'https://khh3369.github.io/jarvis/jarvis-one-debug.apk';
   J.LIVE_URL = 'https://khh3369.github.io/jarvis/';
@@ -50,16 +50,55 @@
   };
   J.SERVICE_ORDER = ['gemini', 'openrouter', 'openai', 'anthropic', 'local'];
 
+  /* ---------------------------------------------- 키 문자열 정리 (v1.4.3)
+     복사·붙여넣기에서 섞이는 보이지 않는 문자·따옴표·공백·'Bearer ' 때문에
+     401이 나던 문제를 막습니다. 화면에 보이는 값과 저장되는 값을 같게 만듭니다. */
+  var INVISIBLE = /[\u200B-\u200F\u2028\u2029\u2060\uFEFF\u00A0\u180E\u0000-\u001F\u007F]/g;
+  J.sanitizeKey = function (raw) {
+    var s = String(raw == null ? '' : raw);
+    var notes = [];
+    var n = 0;
+    var a = s.replace(INVISIBLE, function () { n++; return ''; });
+    if (n) notes.push('보이지 않는 문자 ' + n + '개');
+    var b = a.trim();
+    var q = b.replace(/^[\s"'`“”‘’「」]+/, '').replace(/[\s"'`“”‘’「」]+$/, '');
+    if (q !== b) notes.push('따옴표·앞뒤 공백');
+    var c = q.replace(/^(?:authorization\s*:\s*)?bearer\s+/i, '');
+    if (c !== q) notes.push('Bearer 머리말');
+    var v = c.replace(/\s+/g, '');
+    if (v !== c) notes.push('중간 공백·줄바꿈');
+    return { value: v, notes: notes, changed: v !== s };
+  };
+  J.cleanKey = function (raw) { return J.sanitizeKey(raw).value; };
+  /* 사람이 읽는 정리 안내 — 바뀐 게 없으면 '' */
+  J.keyCleanNote = function (san) {
+    if (!san || !san.notes || !san.notes.length) return '';
+    return san.notes.join(' · ') + ' 제거 후 저장했습니다';
+  };
+
   /* 키 앞자리로 서비스를 알아냅니다 (키-주소 불일치 자동 감지). */
   J.serviceOfKey = function (key) {
-    var k = String(key || '').trim();
+    var k = J.cleanKey ? J.cleanKey(key) : String(key || '').trim();
     if (!k) return '';
-    if (/^AIza/.test(k)) return 'gemini';
+    if (/^AIza[0-9A-Za-z_\-]{6,}/.test(k) || /^AIza/.test(k)) return 'gemini';
     if (/^sk-or-/.test(k)) return 'openrouter';
     if (/^sk-ant-/.test(k)) return 'anthropic';
     if (/^sk-/.test(k)) return 'openai';
-    if (/^magpie$/.test(k)) return 'local';
+    if (/^magpie$/i.test(k)) return 'local';
     return '';
+  };
+  /* 키 생김새 — 화면 안내용 */
+  J.keyShape = function (key) {
+    var k = J.cleanKey ? J.cleanKey(key) : String(key || '').trim();
+    var svc = J.serviceOfKey(k);
+    var head = k.slice(0, 6);
+    return {
+      service: svc,
+      known: !!svc,
+      head: head,
+      short: k.length < 20,
+      label: svc ? J.SERVICES[svc].label : '알 수 없는 형식'
+    };
   };
   J.serviceOfBase = function (base) {
     var b = String(base || '').toLowerCase();
@@ -103,6 +142,8 @@
         },
         keys: { gemini: [], openrouter: [], openai: [], anthropic: [] },
         activeKey: {},
+        /* 서비스별 마지막 연결 확인 결과 — {keyId, keyMask, ok, kind, status, detail, ms, model, at} */
+        keyStatus: {},
         local: { base: '', key: 'magpie', model: 'hermes3' },
         lastMode: 'auto',
         seenIntro: false
@@ -146,9 +187,12 @@
       reminders: readJSON(LS.reminders, []) || []
     };
     // 중첩 기본값 보정
+    if (!st.settings.keys || typeof st.settings.keys !== 'object') st.settings.keys = { gemini: [], openrouter: [], openai: [], anthropic: [] };
     ['gemini', 'openrouter', 'openai', 'anthropic'].forEach(function (sv) {
       if (!Array.isArray(st.settings.keys[sv])) st.settings.keys[sv] = [];
     });
+    if (!st.settings.activeKey || typeof st.settings.activeKey !== 'object') st.settings.activeKey = {};
+    if (!st.settings.keyStatus || typeof st.settings.keyStatus !== 'object') st.settings.keyStatus = {};
     if (!st.settings.models || typeof st.settings.models !== 'object') st.settings.models = d.settings.models;
     Object.keys(d.settings.models).forEach(function (sv) {
       st.settings.models[sv] = Object.assign(d.settings.models[sv], st.settings.models[sv] || {});
@@ -185,22 +229,62 @@
       if (J.aiRefreshState) J.aiRefreshState();
       else if (J.app && J.app.refreshState) J.app.refreshState();
     } catch (e) {}
+    try { if (J.aiBar && J.aiBar.update) J.aiBar.update(); } catch (e) {}
   };
   J.keyList = function (service) {
     var l = (J.ST.settings.keys || {})[service];
     return Array.isArray(l) ? l : [];
   };
+  /* 기기에 실제로 저장됐는지 확인 — 저장 실패(용량·보안 모드)를 '저장됨'으로
+     거짓 표시하지 않기 위해 localStorage를 다시 읽어 봅니다. (v1.4.3) */
+  J.keyIsStored = function (service, id) {
+    try {
+      var raw = root.localStorage && root.localStorage.getItem(LS.settings);
+      if (!raw) return false;
+      var s = JSON.parse(raw) || {};
+      var l = (s.keys || {})[service] || [];
+      return l.some(function (k) { return k && k.id === id; });
+    } catch (e) { return false; }
+  };
+  /* 저장이 안 되는 이유 — 'quota' | 'blocked' | '' */
+  J.storageProblem = function () {
+    try {
+      if (!root.localStorage) return 'blocked';
+      var k = 'jarvisOne.probe.v1';
+      root.localStorage.setItem(k, '1');
+      root.localStorage.removeItem(k);
+      return '';
+    } catch (e) {
+      var n = (e && e.name) || '';
+      if (/Quota|quota/.test(n) || /quota/i.test(String(e && e.message))) return 'quota';
+      return 'blocked';
+    }
+  };
+  J.storageProblemText = function (p) {
+    if (p === 'quota') return '기기 저장 공간이 가득 찼습니다 — 기록을 조금 지우고 다시 저장해 주세요';
+    if (p === 'blocked') return '이 브라우저/앱에서 기기 저장이 막혀 있습니다(시크릿 모드·개인정보 보호 설정)';
+    return '';
+  };
   J.addKey = function (service, key) {
-    key = String(key || '').trim();
+    key = J.cleanKey ? J.cleanKey(key) : String(key || '').trim();
     if (!key) return null;
     var list = J.keyList(service);
-    var found = list.filter(function (k) { return k.key === key; })[0];
-    if (found) { J.setActiveKey(service, found.id); J.afterKeyChange({ key: key }); return found; }
+    var found = list.filter(function (k) { return J.cleanKey(k.key) === key; })[0];
+    if (found) {
+      J.setActiveKey(service, found.id);
+      found.stored = J.keyIsStored(service, found.id);
+      J.afterKeyChange({ key: key });
+      return found;
+    }
     var entry = { id: 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), key: key, at: Date.now(), label: '열쇠 ' + (list.length + 1) };
     list.push(entry);
     J.ST.settings.keys[service] = list;
     J.ST.settings.activeKey[service] = entry.id;
     J.saveSettings();
+    /* 저장된 뒤에만 '저장됨'이라고 말합니다 */
+    entry.stored = J.keyIsStored(service, entry.id);
+    if (!entry.stored) entry.storageProblem = J.storageProblem() || 'unknown';
+    J.clearKeyStatus(service);
     J.afterKeyChange({ key: key });
     return entry;
   };
@@ -217,6 +301,45 @@
     J.saveSettings();
     J.afterKeyChange();
   };
+  /* ---------------------------------------------- 열쇠별 마지막 확인 상태 (v1.4.3)
+     "어느 서비스의 어떤 키가 왜 거절됐는지"를 기억해 칩·카드에 그대로 보여 줍니다. */
+  J.setKeyStatus = function (service, patch) {
+    var st = J.ST.settings;
+    if (!st.keyStatus || typeof st.keyStatus !== 'object') st.keyStatus = {};
+    var cur = st.keyStatus[service] || {};
+    Object.keys(patch || {}).forEach(function (k) { cur[k] = patch[k]; });
+    cur.at = Date.now();
+    st.keyStatus[service] = cur;
+    J.saveSettings();
+    return cur;
+  };
+  J.keyStatus = function (service) {
+    return (J.ST.settings.keyStatus || {})[service] || null;
+  };
+  J.clearKeyStatus = function (service) {
+    var st = J.ST.settings;
+    if (!st.keyStatus) st.keyStatus = {};
+    delete st.keyStatus[service];
+    J.saveSettings();
+  };
+  /* 키를 다른 서비스 칸으로 옮깁니다 (잘못 붙여넣었을 때) */
+  J.relocateKey = function (from, to, key) {
+    var k = J.cleanKey ? J.cleanKey(key) : String(key || '').trim();
+    if (!from || !to || from === to || !k) return null;
+    var old = J.keyList(from).filter(function (x) { return J.cleanKey(x.key) === k; })[0];
+    if (old) J.removeKey(from, old.id);
+    return J.addKey(to, k);
+  };
+  /* 이 서비스의 열쇠가 429로 쉬는 중이면 남은 밀리초 */
+  J.aiServiceCooldown = function (service) {
+    var left = 0;
+    if (J.keyList(service).length) {
+      J.keyList(service).forEach(function (k) {
+        if (J.aiKeyCooldown) left = Math.max(left, J.aiKeyCooldown(k.key));
+      });
+    }
+    return left;
+  };
   J.activeEntry = function (service) {
     var list = J.keyList(service);
     if (!list.length) return null;
@@ -226,7 +349,7 @@
   J.activeKey = function (service) {
     if (service === 'local') return J.ST.settings.local.key || '';
     var e = J.activeEntry(service);
-    return e ? e.key : '';
+    return e ? (J.cleanKey ? J.cleanKey(e.key) : e.key) : '';
   };
   J.hasKey = function (service) {
     if (service === 'local') return !!J.ST.settings.local.base;

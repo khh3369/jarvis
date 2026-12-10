@@ -14,6 +14,7 @@
   var app = J.app = { tab: 'studio' };
 
   app.refreshState = function () {
+    try { if (J.aiBar && J.aiBar.update) J.aiBar.update(); } catch (e) {}
     var stt = $('brand-state');
     if (!stt) return;
     var left = (J.aiCooldownLeft ? J.aiCooldownLeft() : 0);
@@ -201,6 +202,15 @@
   app.toast = J.toast;
 
   /* 첫 화면 안내 */
+  /* 접속 상태 바를 상단바 바로 아래에 붙입니다 (상단바 높이는 기기·안전영역마다 다릅니다) */
+  function placeBar() {
+    var tb = $('topbar'), bar = $('aibar');
+    if (!tb || !bar) return;
+    var h = Math.round(tb.getBoundingClientRect().height);
+    if (h > 0) bar.style.top = h + 'px';
+  }
+  app.placeBar = placeBar;
+
   function firstRun() {
     if (J.ST.settings.seenIntro) return;
     J.ST.settings.seenIntro = true;
@@ -303,9 +313,12 @@
     // 스크롤 그림자
     var onScroll = function () {
       $('topbar').classList.toggle('scrolled', root.scrollY > 6);
+      var bar = $('aibar');
+      if (bar) bar.classList.toggle('stuck', root.scrollY > 6);
     };
     root.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
+    root.addEventListener('resize', placeBar);
 
     // 모듈 초기화
     J.studio.init();
@@ -317,6 +330,7 @@
     if (J.parts) J.parts.init();
     J.library.init();
     J.settings.init();
+    if (J.aiBar) { J.aiBar.init(); placeBar(); }
 
     // 상태 표시
     app.refreshState();
