@@ -1,5 +1,5 @@
 /* =========================================================
-   JARVIS ONE — AI 브랜드 아바타 (v1.4.1)
+   알파 에이전트 — AI 브랜드 아바타 (v1.4.1)
    · 각 AI를 글자·이모지 대신 회사 로고(인라인 SVG)로 표시합니다.
    · 이미지 파일이 아니라 SVG라서 오프라인·APK에서도 100% 선명합니다.
    ========================================================= */
@@ -87,12 +87,16 @@
         '</g>')
     },
     jarvis: {
-      label: 'JARVIS ONE', short: 'JARVIS',
+      label: '알파 에이전트', short: '알파',
       bg: 'linear-gradient(145deg,#137A55,#0B3F2B)', fg: '#EAFBF2',
-      mark: mark('<g fill="currentColor">' +
-        '<circle cx="12" cy="4.6" r="1.9"/><circle cx="4.6" cy="17.6" r="1.9"/><circle cx="19.4" cy="17.6" r="1.9"/>' +
-        '<circle cx="12" cy="12" r="3.1"/>' +
-        '</g><g stroke="currentColor" stroke-width="1.15" opacity=".7"><path d="M12 6.4v2.6M9.7 13.6 6.1 16.2M14.3 13.6l3.6 2.6"/></g>')
+      mark: mark('<path d="M6.2 18.6 12 5.4l5.8 13.2" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M8.6 14.2h6.8" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round"/>')
+    },
+    alpha: {
+      label: '알파 에이전트', short: '알파',
+      bg: 'linear-gradient(145deg,#137A55,#0B3F2B)', fg: '#EAFBF2',
+      mark: mark('<path d="M6.2 18.6 12 5.4l5.8 13.2" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M8.6 14.2h6.8" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round"/>')
     }
   };
 

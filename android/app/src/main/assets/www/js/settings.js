@@ -1,5 +1,5 @@
 /* =========================================================
-   JARVIS ONE — 설정 (열쇠 한 번 · 완전 자동 · 화면)
+   알파 에이전트 — 설정 (열쇠 한 번 · 완전 자동 · 화면)
    ========================================================= */
 (function (root) {
   'use strict';
@@ -208,7 +208,7 @@
         '<div class="sx"><a class="btn soft sm" href="' + J.APK_URL + '" target="_blank" rel="noopener">APK</a></div></div>' +
         '<div class="set-row"><div class="si">🌐</div><div class="stx"><b>웹 주소</b><span>' + J.LIVE_URL + '</span></div>' +
         '<div class="sx"><button class="btn ghost sm" id="btn-copyurl">복사</button></div></div>' +
-        '<div class="set-row"><div class="si">ℹ️</div><div class="stx"><b>JARVIS ONE</b><span>v' + J.VERSION + ' · 자비스 + 드림팀 + AI TALK</span></div></div>' +
+        '<div class="set-row"><div class="si">ℹ️</div><div class="stx"><b>알파 에이전트</b><span>v' + J.VERSION + ' · 알파 + 드림팀 + AI TALK</span></div></div>' +
       '</div>';
 
     bind();

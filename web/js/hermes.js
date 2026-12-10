@@ -1,5 +1,5 @@
 /* =========================================================
-   JARVIS ONE — 🧠 JARVIS-Hermes Lite (모바일 자율 엔진)  v1.5.0
+   알파 에이전트 — 🧠 알파 자율 엔진 (Hermes Lite · 모바일)  v1.6.0
    · 자율 실행 파이프라인: 의도·계획 → 실행 → 자가 디버깅 체크 → 자가 수정 → 스킬 학습
    · ZeroClaw 승인 게이트(무엇을·어디에·영향) + 툴 영수증
    · gbrain + mem0: 노트에서 핵심 사실 자동 추출·갱신, [[위키링크]]·출처 인용
@@ -490,7 +490,7 @@
   /* =====================================================
      8) 자율 실행 파이프라인
      ===================================================== */
-  var SYS = '당신은 JARVIS-Hermes Lite의 실행 노드입니다. 사용자의 한 줄 요청을 계획대로 끝까지 처리해 한국어 결과만 냅니다.\n' +
+  var SYS = '당신은 알파 자율 엔진(Hermes Lite)의 실행 노드입니다. 사용자의 한 줄 요청을 계획대로 끝까지 처리해 한국어 결과만 냅니다.\n' +
     '- 서론·사과·설명 없이 바로 쓸 수 있는 결과를 씁니다.\n' +
     '- 요청에 목록·단계·일정이 있으면 번호나 - 로 항목을 나눕니다.\n' +
     '- 확인하지 않은 사실은 지어내지 말고 "확인 필요"라고 적습니다.\n' +
@@ -820,7 +820,7 @@
         id: 'telegram', emoji: '📨', title: '텔레그램 게이트웨이',
         status: (g.token && g.chatId) ? (g.checkedAt ? 'done' : 'ready') : 'miss',
         state: (g.token && g.chatId) ? (g.checkedAt ? ('연결됨 @' + (g.me || '확인됨')) : '토큰 저장됨 · 연결 확인 전') : '미완 — 봇 토큰·대화 ID 없음',
-        why: '밖에서도 자비스에게 일을 보내고 결과를 받을 수 있습니다',
+        why: '밖에서도 알파에게 일을 보내고 결과를 받을 수 있습니다',
         next: 'BotFather에서 봇을 만들고 토큰·대화 ID를 넣은 뒤 연결 확인',
         action: { label: '토큰 연결', go: 'token' }
       },
@@ -858,7 +858,7 @@
       {
         id: 'voice', emoji: '🎙️', title: '상시 음성(핫워드)',
         status: 'todo', state: '미구현 — 마이크 버튼을 눌러야 듣습니다',
-        why: '"자비스"라고 부르면 바로 깨어나는 방식',
+        why: '"알파"라고 부르면 바로 깨어나는 방식',
         next: '포그라운드 서비스 + 온디바이스 핫워드 (다음 업데이트 제안)',
         action: { label: '요청서 만들기', go: 'note' }
       }
@@ -1433,7 +1433,7 @@
       layer('4', '스킬', '검증을 통과한 해결 패턴', '<div class="hm-node"><span class="hm-node-em">📚</span><div class="grow"><b>' + s.skills.count + '개 스킬</b><span>' + (s.skills.last ? ('최근: ' + J.esc(s.skills.last)) : '자율 실행을 하면 쌓입니다') + ' · 실행 ' + s.skills.runs + '회</span></div><span class="hm-dot ' + (s.skills.count ? 'on' : 'off') + '"></span></div>') +
       '<div class="card hm-tg">' +
         '<div class="card-title">📨 텔레그램 봇 연결 <span class="pill">' + (g.token && g.chatId ? (g.checkedAt ? '연결됨' : '확인 전') : '준비') + '</span></div>' +
-        '<div class="card-sub">BotFather에서 만든 봇 토큰과 내 대화 ID를 넣으면, 밖에서도 자비스에게 일을 보낼 수 있습니다. 토큰은 <b>이 기기에만</b> 저장되고 화면에는 가려서 표시합니다.</div>' +
+        '<div class="card-sub">BotFather에서 만든 봇 토큰과 내 대화 ID를 넣으면, 밖에서도 알파에게 일을 보낼 수 있습니다. 토큰은 <b>이 기기에만</b> 저장되고 화면에는 가려서 표시합니다.</div>' +
         '<label class="xs muted" style="display:block;margin-top:10px">봇 토큰</label>' +
         '<div class="kl"><input type="password" id="hm-tg-token" placeholder="123456789:AA…" autocomplete="off" spellcheck="false" value="' + (g.token ? J.esc(g.token) : '') + '" aria-label="텔레그램 봇 토큰">' +
         '<button class="btn soft sm" id="hm-tg-save">저장</button></div>' +
@@ -1468,7 +1468,7 @@
       if (!tg().token || !tg().chatId) { J.toast('토큰과 대화 ID를 먼저 저장해 주세요'); return; }
       var ap = await H.askApproval({ action: 'telegram:test', what: '테스트 메시지', where: '텔레그램 대화 ' + tg().chatId, impact: '짧은 테스트 문장이 전송됩니다' });
       if (!ap.approved) return;
-      try { await H.sendTelegram('JARVIS ONE v' + (J.VERSION || '') + ' 연결 확인 · ' + J.fmtDay(Date.now()) + ' ' + J.fmtTime(Date.now())); receipt({ action: 'telegram:test', what: '테스트 메시지', where: 'chat ' + tg().chatId, impact: '전송', status: 'done' }); J.toast('보냈습니다'); }
+      try { await H.sendTelegram('알파 에이전트 v' + (J.VERSION || '') + ' 연결 확인 · ' + J.fmtDay(Date.now()) + ' ' + J.fmtTime(Date.now())); receipt({ action: 'telegram:test', what: '테스트 메시지', where: 'chat ' + tg().chatId, impact: '전송', status: 'done' }); J.toast('보냈습니다'); }
       catch (e) { receipt({ action: 'telegram:test', what: '테스트 메시지', where: 'chat ' + tg().chatId, impact: '실패', status: 'failed', detail: String(e.message || e) }); J.toast('실패 — ' + e.message); }
       H.renderReceipts();
     });

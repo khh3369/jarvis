@@ -1,10 +1,10 @@
 /* =========================================================
-   JARVIS ONE — 실시간 AI 접속 상태 바 (v1.4.3)
+   알파 에이전트 — 실시간 AI 접속 상태 바 (v1.6.0)
    메인 상단에서 지금 어떤 AI가 실제로 연결돼 있고,
    어느 AI가 답하는 중인지 한눈에 보여 줍니다.
    · 접속됨  초록 점 · 선명한 로고
    · 생각 중 부드러운 펄스 + '접속·생각 중'
-   · 한도 대기 429 쿨다운 남은 초
+   · 한도 대기 429 — '⏱️ 00:45 후 풀림' 이 1초마다 줄어듭니다
    · 미연결 흐릿한 표시 · 탭하면 열쇠 연결
    ========================================================= */
 (function (root) {
@@ -19,7 +19,7 @@
     { id: 'chatgpt', service: 'openai', brand: 'chatgpt', name: '챗GPT' },
     { id: 'claude', service: 'anthropic', brand: 'claude', name: '클로드' },
     { id: 'grok', service: 'openrouter', brand: 'grok', name: '그록' },
-    { id: 'local', service: 'local', brand: 'jarvis', name: '내 서버' }
+    { id: 'local', service: 'local', brand: 'alpha', name: '내 서버' }
   ];
 
   var S = {};
@@ -40,14 +40,21 @@
     var conf = configured(service);
     var left = (J.aiServiceCooldown && J.aiServiceCooldown(service)) || 0;
     var ks = J.keyStatus ? J.keyStatus(service) : null;
-    if (busy) return { key: 'busy', label: '생각 중', left: 0, configured: conf };
-    if (!conf) return { key: 'off', label: '미연결', left: 0, configured: false };
-    if (left > 0) return { key: 'limit', label: '한도 ' + Math.ceil(left / 1000) + 's', left: left, configured: true };
-    if (ks && ks.ok === false && (ks.kind === 'key' || ks.kind === 'credit')) {
-      return { key: 'error', label: '거절' + (ks.status ? ' ' + ks.status : ''), left: 0, configured: true, ks: ks };
+    var info = J.aiLimitInfo ? J.aiLimitInfo(service) : null;
+    if (busy) return { key: 'busy', label: '생각 중', full: '지금 답변을 만드는 중', left: 0, configured: conf };
+    if (!conf) return { key: 'off', label: '미연결', full: '열쇠가 없어 미연결', left: 0, configured: false };
+    if (left > 0) {
+      var t = J.fmtCountdown(left);
+      return {
+        key: 'limit', label: '⏱️ ' + t, full: '⏱️ ' + t + ' 후 풀림', left: left, configured: true,
+        basis: info ? J.aiLimitBasis(info.basis) : '', until: info ? info.until : Date.now() + left
+      };
     }
-    if (ks && ks.ok === true) return { key: 'on', label: '접속됨', left: 0, configured: true, ks: ks };
-    return { key: 'on', label: '접속됨', left: 0, configured: true };
+    if (ks && ks.ok === false && (ks.kind === 'key' || ks.kind === 'credit')) {
+      return { key: 'error', label: '거절' + (ks.status ? ' ' + ks.status : ''), full: '열쇠가 거절되었습니다', left: 0, configured: true, ks: ks };
+    }
+    if (ks && ks.ok === true) return { key: 'on', label: '접속됨', full: '지금 연결돼 실제로 답할 수 있습니다', left: 0, configured: true, ks: ks };
+    return { key: 'on', label: '접속됨', full: '지금 연결돼 실제로 답할 수 있습니다', left: 0, configured: true };
   };
 
   function items() {
@@ -61,7 +68,7 @@
 
   function chip(it) {
     var st = S.stateOf(it.service);
-    var title = it.name + ' ' + st.label;
+    var title = it.name + ' ' + st.full;
     return '<button type="button" class="ai-chip st-' + st.key + '" data-aisvc="' + it.service + '" ' +
       'aria-label="' + J.esc(title) + '" title="' + J.esc(title) + '">' +
       '<span class="ai-wrap">' + J.avatar(it.brand, { size: 'ai-av-bar' }) +
@@ -71,22 +78,43 @@
   }
 
   function summary(list) {
-    var onN = 0, busyN = 0, offN = 0;
+    var onN = 0, busyN = 0, offN = 0, lim = [];
     list.forEach(function (it) {
       var st = S.stateOf(it.service);
       if (st.key === 'busy' || st.key === 'on' || st.key === 'limit') onN++;
       if (st.key === 'busy') busyN++;
       if (st.key === 'off') offN++;
+      if (st.key === 'limit') lim.push(it.name + ' ' + J.fmtCountdown(st.left) + ' 후 풀림');
     });
-    return 'AI 접속 상태: ' + onN + '개 연결' + (busyN ? ', ' + busyN + '개 응답 중' : '') + (offN ? ', ' + offN + '개 미연결' : '');
+    return 'AI 접속 상태: ' + onN + '개 연결' + (busyN ? ', ' + busyN + '개 응답 중' : '') +
+      (offN ? ', ' + offN + '개 미연결' : '') + (lim.length ? ' · ' + lim.join(' · ') : '');
+  }
+
+  /* 배지의 글자만 그 자리에서 바꿉니다 (1초마다 다시 그리지 않음) */
+  function syncLabels(host, list) {
+    list.forEach(function (it) {
+      var b = host.querySelector('[data-aisvc="' + it.service + '"]');
+      if (!b) return;
+      var st = S.stateOf(it.service);
+      b.className = 'ai-chip st-' + st.key;
+      var i = b.querySelector('.ai-tx i');
+      if (i && i.textContent !== st.label) i.textContent = st.label;
+      var title = it.name + ' ' + st.full;
+      if (b.getAttribute('title') !== title) { b.setAttribute('title', title); b.setAttribute('aria-label', title); }
+      var dot = b.querySelector('.ai-dot');
+      if (dot) dot.className = 'ai-dot ' + st.key;
+    });
   }
 
   S.update = function () {
     var host = $('aibar');
     if (!host || !J.ST) return;
     var list = items();
-    var sig = list.map(function (it) { var s = S.stateOf(it.service); return it.service + ':' + s.key + ':' + (s.left > 0 ? Math.ceil(s.left / 1000) : 0); }).join('|') + '#' + (J.ST.settings.trial ? 'T' : '');
-    if (sig === S._sig && host.childElementCount) { scheduleTick(); return; }
+    var sig = list.map(function (it) {
+      var s = S.stateOf(it.service);
+      return it.service + ':' + s.key + ':' + (s.key === 'limit' ? 'L' : s.label);
+    }).join('|') + '#' + (J.ST.settings.trial ? 'T' : '');
+    if (sig === S._sig && host.childElementCount) { syncLabels(host, list); scheduleTick(); return; }
     S._sig = sig;
     host.innerHTML = '<div class="aibar-inner" role="group" aria-label="실시간 AI 접속 상태">' +
       '<span class="aibar-lead" aria-hidden="true"><i class="lp' + (list.some(function (it) { return S.stateOf(it.service).key === 'busy'; }) ? ' on' : '') + '"></i>AI</span>' +
@@ -101,6 +129,7 @@
     if (S.timer) { clearTimeout(S.timer); S.timer = null; }
     if (!need) return;
     S.timer = setTimeout(function () { S.timer = null; S.update(); }, 1000);
+    if (S.timer && S.timer.unref) S.timer.unref();
   }
 
   /* ---------------------------------------------- 탭 → 상세 시트 */
@@ -117,7 +146,7 @@
     }
     var checkText = '아직 확인한 적 없음';
     var checkTone = '';
-    if (st.key === 'limit') { checkText = '⏳ 무료 한도(429) — 약 ' + Math.ceil(st.left / 1000) + '초 뒤 다시 시도합니다'; checkTone = 'warn'; }
+    if (st.key === 'limit') { checkText = st.full + ' — ' + (st.basis || ''); checkTone = 'warn'; }
     else if (ks && ks.ok) { checkText = '✓ ' + (ks.ms ? ks.ms + 'ms · ' : '') + (ks.model || '') + ' · ' + J.fmtWhen(ks.at); checkTone = 'ok'; }
     else if (ks && ks.ok === false) {
       checkText = '✕ ' + (ks.status ? 'HTTP ' + ks.status + ' · ' : '') + J.aiWhyRejected(ks) + (ks.detail ? ' · ' + J.clip(ks.detail, 80) : '');
@@ -129,7 +158,10 @@
       body: '<div class="aish ' + st.key + '">' +
         '<div class="aish-top">' + J.avatar(it.brand, { size: 'sm' }) +
         '<div class="aish-tx"><b>' + J.esc(it.name) + '</b><span>' + J.esc(stateLine) + '</span></div>' +
-        '<span class="aish-badge ' + st.key + '">' + J.esc(st.label) + '</span></div>' +
+        '<span class="aish-badge ' + st.key + '">' + J.esc(st.key === 'limit' ? J.fmtCountdown(st.left) : st.label) + '</span></div>' +
+        (st.key === 'limit' ? '<div class="aish-timer" role="status">' +
+          '<b data-cd-until="' + (st.until || 0) + '" data-cd="left">' + J.cdText('left', st.left) + '</b>' +
+          '<span>' + J.esc(st.basis || '잠시 대기') + '</span></div>' : '') +
         '<div class="aish-rows">' +
         '<div><b>연결</b><span>' + J.esc(svcLabel(service)) + ' · ' + keyText + '</span></div>' +
         '<div><b>마지막 확인</b><span class="' + checkTone + '">' + J.esc(checkText) + '</span></div>' +
@@ -141,6 +173,7 @@
         (st.key === 'off' ? '<p class="xs muted center" style="margin-top:10px">무료 키는 Google AI Studio(제미나이) 또는 OpenRouter에서 카드 없이 발급됩니다.</p>' : '') +
         '</div>',
       onMount: function (sheet) {
+        if (st.key === 'limit') J.bindCountdowns(sheet, function () { S.update(); });
         var b = sheet.querySelector('[data-aicheck]');
         if (b) b.addEventListener('click', async function () {
           var old = b.textContent;
@@ -176,6 +209,7 @@
       S.sheet(b.dataset.aisvc);
     });
     if (J.aiOnActivity) J.aiOnActivity(function () { S.update(); });
+    if (J.aiOnLimitEnd) J.aiOnLimitEnd(function () { S.update(); });
     S.update();
   };
 

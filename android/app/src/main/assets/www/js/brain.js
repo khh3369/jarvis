@@ -1,5 +1,5 @@
 /* =========================================================
-   JARVIS ONE — 🧠 두뇌 (옵시디언식 지식 그래프 · 세컨드 브레인)  v1.4.0
+   알파 에이전트 — 🧠 두뇌 (옵시디언식 지식 그래프 · 세컨드 브레인)  v1.4.0
    · 내 앱 자료(스튜디오·드림팀·AI TALK·APK 분석·자동화)를 노트로 연결
    · 마크다운 노트 + [[위키링크]] + #태그, 백링크 · 관련 자료
    · Canvas Force-Directed 지식 그래프 (드래그 · 확대 · 탭)
@@ -1406,7 +1406,7 @@
     sessions.forEach(function (s) {
       if (!s.messages || !s.messages.length) return;
       var body = s.messages.map(function (m) {
-        var who = m.role === 'user' ? '나' : (m.who || '자비스');
+        var who = m.role === 'user' ? '나' : (m.who || '알파');
         return '**' + who + '**: ' + (m.text || '');
       }).join('\n\n');
       add({ key: 'chat:' + s.id, type: 'studio', title: s.title || '스튜디오 대화', body: body, at: s.at });
@@ -1464,7 +1464,7 @@
     host.innerHTML =
       '<div class="card mt12">' +
       '<div class="card-title">🔄 내 앱 자료 자동 연결</div>' +
-      '<div class="card-sub">JARVIS ONE 안에 쌓인 기록을 노트로 가져와 태그와 링크로 연결합니다. 이미 가져온 것은 내용이 바뀌었을 때만 갱신합니다.</div>' +
+      '<div class="card-sub">알파 에이전트 안에 쌓인 기록을 노트로 가져와 태그와 링크로 연결합니다. 이미 가져온 것은 내용이 바뀌었을 때만 갱신합니다.</div>' +
       '<div class="br-sync-rows">' + rows.map(function (r) {
         var n = groups[r.t].length;
         var done = groups[r.t].filter(function (x) { return x.imported; }).length;
@@ -1554,7 +1554,7 @@
       '---\n\n' + String(n.body || '') + '\n';
   }
   function buildBundle() {
-    var out = ['<!-- JARVIS ONE 두뇌 볼트 · ' + new Date().toISOString() + ' · 노트 ' + B.data.notes.length + '개 -->', ''];
+    var out = ['<!-- 알파 에이전트 두뇌 볼트 · ' + new Date().toISOString() + ' · 노트 ' + B.data.notes.length + '개 -->', ''];
     B.data.notes.forEach(function (n) {
       out.push('<!-- jarvis-note -->');
       out.push(noteToMd(n));
@@ -1563,7 +1563,7 @@
   }
   function buildJson() {
     return JSON.stringify({
-      app: 'JARVIS ONE',
+      app: '알파 에이전트',
       kind: 'brain-vault',
       version: J.VERSION || '1.4.0',
       exportedAt: new Date().toISOString(),

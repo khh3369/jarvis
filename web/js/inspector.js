@@ -1,5 +1,5 @@
 /* =========================================================
-   JARVIS ONE — 🔍 앱 분해 (APK 정적 분석 · 기기 안에서만)
+   알파 에이전트 — 🔍 앱 분해 (APK 정적 분석 · 기기 안에서만)
    ZIP → AndroidManifest(AXML) → classes*.dex → assets 코드
    외부 서버로 파일을 보내지 않고, 형식(ZIP/AXML/DEX) 사양대로
    브라우저·WebView에서 직접 읽습니다.
@@ -1032,7 +1032,7 @@
     if (!br) {
       J.sheet({
         title: '📱 내 폰 설치 앱',
-        body: '<p class="small muted" style="line-height:1.7">폰에 설치된 앱(플레이 스토어에서 받은 앱 포함)의 APK를 바로 읽는 기능은 <b>JARVIS ONE 안드로이드 앱</b>에서만 됩니다. 브라우저는 다른 앱의 파일을 읽을 수 없습니다.</p>' +
+        body: '<p class="small muted" style="line-height:1.7">폰에 설치된 앱(플레이 스토어에서 받은 앱 포함)의 APK를 바로 읽는 기능은 <b>알파 에이전트 안드로이드 앱</b>에서만 됩니다. 브라우저는 다른 앱의 파일을 읽을 수 없습니다.</p>' +
           '<div class="row wrap mt12" style="gap:8px">' +
           '<a class="btn primary sm grow" href="' + J.APK_URL + '" target="_blank" rel="noopener">앱(APK) 받기 ↗</a>' +
           '<button class="btn ghost sm grow" id="li-pick">APK 파일 고르기</button></div>' +
@@ -1785,7 +1785,7 @@
     md.push('## assets 코드');
     r.assets.texts.slice(0, 30).forEach(function (a) { md.push('- ' + a.name + ' (' + fmtBytes(a.size) + ')'); });
     md.push('');
-    md.push('_JARVIS ONE v' + (J.VERSION || '') + ' · 기기 안에서만 분석 · 파일은 전송되지 않음_');
+    md.push('_알파 에이전트 v' + (J.VERSION || '') + ' · 기기 안에서만 분석 · 파일은 전송되지 않음_');
     J.download('apk-' + (m.package || 'analysis') + '-' + new Date().toISOString().slice(0, 10) + '.md', md.join('\n'), 'text/markdown');
   }
 
@@ -1829,7 +1829,7 @@
         var res = await root.fetch(J.APK_URL + '?t=' + Date.now(), { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         var blob = await res.blob();
-        setProgress(true, '내 앱(JARVIS ONE)을 분석하는 중…', 30);
+        setProgress(true, '내 앱(알파 에이전트)을 분석하는 중…', 30);
         var file = new File([blob], 'jarvis-one-debug.apk', { type: 'application/vnd.android.package-archive' });
         await analyzeFile(file);
       } catch (err) {

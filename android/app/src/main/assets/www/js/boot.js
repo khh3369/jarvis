@@ -1,5 +1,5 @@
 /* =========================================================
-   JARVIS ONE — 부팅 · 화면 전환 · 테마
+   알파 에이전트 — 부팅 · 화면 전환 · 테마
    ========================================================= */
 (function (root) {
   'use strict';
@@ -7,14 +7,15 @@
   var doc = root.document;
   function $(id) { return doc.getElementById(id); }
 
-  var TABS = ['studio', 'brain', 'dreamteam', 'talk', 'hub', 'hermes', 'inspector', 'library', 'settings'];
+  var TABS = ['home', 'studio', 'brain', 'dreamteam', 'talk', 'hub', 'hermes', 'inspector', 'library', 'settings'];
   /* 하단 탭 6개(390px) · 나머지는 '더보기' 시트 + 스튜디오 바로 가기 */
   var BAR = ['talk', 'studio', 'brain', 'dreamteam', 'hub'];
   var EXTRA = ['hermes', 'inspector', 'library', 'settings'];
-  var app = J.app = { tab: 'studio' };
+  var app = J.app = { tab: 'home' };
 
   app.refreshState = function () {
     try { if (J.aiBar && J.aiBar.update) J.aiBar.update(); } catch (e) {}
+    try { if (J.home && J.home.refreshStatus) J.home.refreshStatus(); } catch (e) {}
     var stt = $('brand-state');
     if (!stt) return;
     var left = (J.aiCooldownLeft ? J.aiCooldownLeft() : 0);
@@ -28,7 +29,7 @@
     if (J.hasAnyKey()) {
       if (left > 0) {
         /* 429로 쉬는 중 — 열쇠가 사라진 게 아닙니다 */
-        stt.textContent = '⏳ 무료 한도 · ' + Math.ceil(left / 1000) + '초 뒤 자동 · ' +
+        stt.textContent = '⏳ ' + J.fmtCountdown(left) + ' 후 풀림 · ' +
           J.readyServices().map(function (s) { return J.SERVICES[s].label; }).join(' · ');
         stt.classList.remove('state-off', 'state-trial');
         stt.classList.add('state-limit');
@@ -69,7 +70,7 @@
 
   app.go = function (tab, opts) {
     if (TABS.indexOf(tab) === -1) tab = 'studio';
-    if (J.modules && !J.modules.isOn(tab)) tab = 'studio';
+    if (J.modules && !J.modules.isOn(tab)) tab = 'home';
     app.tab = tab;
     TABS.forEach(function (t) {
       var el = $('screen-' + t);
@@ -81,6 +82,7 @@
     if (tab === 'brain' && J.brain) J.brain.render();
     if (tab === 'hermes' && J.hermes) J.hermes.render();
     if (tab === 'talk' && J.talk && J.talk.view === 'list') J.talk.renderList();
+    if (tab === 'home' && J.home) J.home.render();
     if (tab === 'studio' && J.studio) { J.studio.render(); app.renderCustomModules(); }
     if (!opts || !opts.keepScroll) root.scrollTo({ top: 0, behavior: 'instant' in root ? 'instant' : 'auto' });
     try { history.replaceState(null, '', '#' + tab); } catch (e) {}
@@ -103,10 +105,11 @@
   /* ------------------------------------------------ 더보기 시트 */
   app.moreSheet = function () {
     var rows = [
+      { id: 'home', emoji: '🏠', name: 'AI 마중 홈', desc: '알파가 먼저 마중 나오는 첫 화면' },
       { id: 'brain', emoji: '🧠', name: '두뇌', desc: '지식 그래프 · 노트 · 백링크' },
       { id: 'hermes', emoji: '🧠', name: '자율 엔진', desc: '계획→실행→자기 검증→수정→스킬 학습' },
       { id: 'inspector', emoji: '🔍', name: '앱 분해', desc: 'APK 구조·권한·코드 뜯어보기' },
-      { id: 'library', emoji: '🗂️', name: '기록', desc: '자비스·드림팀·AI TALK 기록' },
+      { id: 'library', emoji: '🗂️', name: '기록', desc: '알파·드림팀·AI TALK 기록' },
       { id: 'settings', emoji: '⚙️', name: '설정', desc: '열쇠 · 화면 · 모듈 관리' }
     ].filter(function (it) { return !J.modules || J.modules.isOn(it.id); });
     var barRows = [
@@ -135,7 +138,7 @@
         '<button class="btn soft sm grow" id="more-mods">🧩 모듈 관리</button>' +
         '<button class="btn ghost sm grow" id="more-theme">🌓 화면 모드</button>' +
         '</div>' +
-        '<p class="xs muted center mt12">JARVIS ONE v' + (J.VERSION || '1.4.0') + ' · 이 기기에만 저장</p>',
+        '<p class="xs muted center mt12">알파 에이전트 v' + (J.VERSION || '1.4.0') + ' · 이 기기에만 저장</p>',
       onMount: function (sheet) {
         sheet.querySelectorAll('[data-mtab]').forEach(function (b) {
           b.addEventListener('click', function () {
@@ -168,7 +171,7 @@
       var sc = $('screen-' + id);
       if (sc) sc.hidden = !on || app.tab !== id;
     });
-    if (J.modules && !J.modules.isOn(app.tab)) app.go('studio');
+    if (J.modules && !J.modules.isOn(app.tab)) app.go('home');
     app.renderCustomModules();
     app.paintBadge();
   };
@@ -322,7 +325,11 @@
     onScroll();
     root.addEventListener('resize', placeBar);
 
+    // 429 한도 카운트다운 복원 (앱을 다시 열어도 이어서 셉니다)
+    try { if (J.aiLoadLimits) J.aiLoadLimits(); } catch (e) {}
+
     // 모듈 초기화
+    if (J.home) J.home.init();
     J.studio.init();
     J.dreamteam.init();
     J.talk.init();
@@ -333,7 +340,13 @@
     if (J.parts) J.parts.init();
     J.library.init();
     J.settings.init();
-    if (J.aiBar) { J.aiBar.init(); placeBar(); }
+    if (J.aiBar) {
+      J.aiBar.init();
+      placeBar();
+      requestAnimationFrame(placeBar);
+      setTimeout(placeBar, 320);
+      if (doc.fonts && doc.fonts.ready && doc.fonts.ready.then) doc.fonts.ready.then(placeBar).catch(function () {});
+    }
 
     // 상태 표시
     app.refreshState();
@@ -343,7 +356,7 @@
 
     // 첫 진입 탭
     var h = (location.hash || '').replace('#', '');
-    app.go(TABS.indexOf(h) !== -1 ? h : 'studio', { keepScroll: true });
+    app.go(TABS.indexOf(h) !== -1 ? h : 'home');
     firstRun();
 
     // 서비스 워커 (앱 안에서는 캐시가 업데이트를 가리지 않게 건너뜀)
@@ -357,7 +370,7 @@
       if (J._sheet) { J.closeSheet(); return 1; }
       if (J.talk && J.talk.view === 'room') { J.talk.closeRoom(); return 1; }
       if (app.tab === 'brain' && J.brain && J.brain.view === 'note') { J.brain.showView('notes'); return 1; }
-      if (app.tab !== 'studio') { app.go('studio'); return 1; }
+      if (app.tab !== 'home') { app.go('home'); return 1; }
       return 0;
     };
 

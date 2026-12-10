@@ -1,6 +1,6 @@
 /* =========================================================
-   JARVIS ONE — engine
-   한 번 넣은 열쇠로 자비스·드림팀·AI TALK가 함께 씁니다.
+   알파 에이전트 — engine
+   한 번 넣은 열쇠로 알파·드림팀·AI TALK가 함께 씁니다.
    429·키 거절·모델 없음·네트워크 끊김을 스스로 넘깁니다.
    ========================================================= */
 (function (root) {
@@ -10,6 +10,9 @@
   var cooldown = {};            // key fp -> until  (429 무료 한도)
   var badKeys = {};             // key fp -> until  (401/403 열쇠 거절 — 한도와 구분)
   var globalLimit = 0;          // 무료 한도(429)로 쉬는 중인 시각
+  var serviceLimit = {};        // service -> {until, at, ms, basis, detail} (v1.6.0 · 기기에 저장)
+  var limitT = null;            // 한도 카운트다운 틱
+  var limitListeners = [];      // 한도가 풀릴 때 알림
   var lastFail = null;          // 마지막 실패 {service, model, kind, status, detail}
   var activity = {};            // service -> 지금 호출 중인 수 (실시간 접속 상태 바)
   var activityListeners = [];
@@ -84,7 +87,7 @@
       if (m) sec = parseFloat(m[1]);
     }
     if (!isFinite(sec) || sec < 0) sec = 0;
-    return Math.min(90, sec);
+    return Math.min(24 * 3600, sec);
   }
   J.aiRetryAfter = retryAfterOf;
 
@@ -103,30 +106,165 @@
   };
   /* 호출 사이 최소 간격 — 무료 열쇠 1개면 넉넉히 띄웁니다. */
   J.aiGap = function () { return J.aiSafeMode() ? 2400 : 700; };
+  /* ---------------------------------------------- 한도 카운트다운 (v1.6.0)
+     · Retry-After(초/날짜) 를 우선
+     · 헤더가 없으면 일일 한도는 자정(UTC)까지, 아니면 분당 한도 60초
+     · 남은 시간은 기기에 저장해 앱을 다시 열어도 이어서 셉니다 */
+  var BASIS = {
+    'retry-after': '서버가 알려준 대기 시간(Retry-After)',
+    'daily': '일일 한도 — 자정(UTC)에 초기화',
+    'minute': '분당 한도 — 기본 60초 대기'
+  };
+  J.aiLimitBasis = function (basis) { return BASIS[basis] || '잠시 대기'; };
+
+  function untilUtcMidnight() {
+    var d = new Date();
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  }
+
+  J.aiLimitPlan = function (service, detail, retryAfterSec) {
+    var now = Date.now();
+    var d = String(detail || '');
+    var ms = 0, basis = 'minute';
+    if (retryAfterSec > 0) { ms = Math.round(retryAfterSec * 1000); basis = 'retry-after'; }
+    else if (/per.?day|daily|\uc77c\uc77c|\ud558\ub8e8|free-models-per-day|requests? per day|quota.*(day|\uc77c)/i.test(d)) {
+      ms = Math.max(10e3, untilUtcMidnight() - now); basis = 'daily';
+    } else ms = 60e3;
+    if (ms < 1000) ms = 1000;
+    if (ms > 24 * 3600e3) ms = 24 * 3600e3;
+    return { ms: ms, basis: basis, at: now, until: now + ms, detail: J.clip ? J.clip(d, 160) : d, service: service || '' };
+  };
+
+  function persistLimits() {
+    try {
+      if (!J.ST || !J.ST.settings) return;
+      var out = {};
+      Object.keys(serviceLimit).forEach(function (s) { out[s] = serviceLimit[s]; });
+      J.ST.settings.limits = out;
+      if (J.saveSettings) J.saveSettings();
+    } catch (e) {}
+  }
+
+  /* 앱을 다시 열었을 때 저장된 한도 카운트다운 복원 */
+  J.aiLoadLimits = function () {
+    if (!J.ST || !J.ST.settings) return 0;
+    var lim = J.ST.settings.limits || {};
+    var now = Date.now(), n = 0;
+    Object.keys(lim).forEach(function (svc) {
+      var e = lim[svc];
+      if (e && Number(e.until) > now) { serviceLimit[svc] = e; n++; }
+    });
+    if (n) startLimitTick();
+    return n;
+  };
+
+  J.aiLimitLeft = function (service) {
+    var e = serviceLimit[service];
+    if (!e) return 0;
+    var left = e.until - Date.now();
+    return left > 0 ? left : 0;
+  };
+  J.aiLimitInfo = function (service) { return serviceLimit[service] || null; };
+  J.aiLimits = function () { return serviceLimit; };
+  J.aiClearLimit = function (service) {
+    if (service && serviceLimit[service]) { delete serviceLimit[service]; persistLimits(); }
+    if (typeof scheduleState === 'function') scheduleState();
+  };
+  J.aiOnLimitEnd = function (fn) {
+    if (typeof fn !== 'function') return function () {};
+    limitListeners.push(fn);
+    return function () { limitListeners = limitListeners.filter(function (x) { return x !== fn; }); };
+  };
+
+  function anyLimit() {
+    var now = Date.now();
+    if (globalLimit > now) return true;
+    if (Object.keys(cooldown).some(function (k) { return cooldown[k] > now; })) return true;
+    return Object.keys(serviceLimit).some(function (s) { return serviceLimit[s].until > now; });
+  }
+  function startLimitTick() {
+    if (limitT || !anyLimit()) return;
+    limitT = setInterval(function () {
+      var now = Date.now(), ended = [];
+      Object.keys(serviceLimit).forEach(function (s) {
+        if (serviceLimit[s].until <= now) { delete serviceLimit[s]; ended.push(s); }
+      });
+      Object.keys(cooldown).forEach(function (k) { if (cooldown[k] <= now) delete cooldown[k]; });
+      if (globalLimit <= now) globalLimit = 0;
+      if (ended.length) {
+        persistLimits();
+        ended.forEach(function (s) {
+          limitListeners.slice().forEach(function (fn) { try { fn(s); } catch (e) {} });
+        });
+        try { if (J.app && J.app.refreshState) J.app.refreshState(); } catch (e) {}
+        try { if (J.aiBar && J.aiBar.update) J.aiBar.update(); } catch (e) {}
+      }
+      if (!anyLimit()) { clearInterval(limitT); limitT = null; }
+    }, 1000);
+    if (limitT && limitT.unref) limitT.unref();
+  }
+  J.aiLimitTick = startLimitTick;
+
+  /* 카드·시트 안의 카운트다운을 1초마다 다시 칠합니다 (0이 되면 onDone) */
+  J.bindCountdowns = function (scope, onDone) {
+    if (!scope || !scope.querySelectorAll) return;
+    var els = Array.prototype.slice.call(scope.querySelectorAll('[data-cd-until]'));
+    if (!els.length) return;
+    function paint() {
+      var alive = 0;
+      els.forEach(function (el) {
+        var until = Number(el.getAttribute('data-cd-until')) || 0;
+        var rem = until - Date.now();
+        if (rem < 0) rem = 0;
+        if (rem === 0 && !el.__cdDone) {
+          el.__cdDone = true;
+          el.classList.add('cd-done');
+          if (typeof onDone === 'function') { try { onDone(el); } catch (e) {} }
+        }
+        alive = Math.max(alive, rem);
+        var txt = J.cdText(el.getAttribute('data-cd') || 'left', rem);
+        if (el.textContent !== txt) el.textContent = txt;
+      });
+      if (alive === 0 && scope.__cdT) { clearInterval(scope.__cdT); scope.__cdT = null; }
+    }
+    paint();
+    if (scope.__cdT) clearInterval(scope.__cdT);
+    scope.__cdT = setInterval(paint, 500);
+    if (scope.__cdT && scope.__cdT.unref) scope.__cdT.unref();
+  };
+
   /* 429로 쉬는 중인 시간(ms). 0이면 바로 쓸 수 있습니다. */
   J.aiCooldownLeft = function () {
     var now = Date.now(), max = 0;
     Object.keys(cooldown).forEach(function (k) { if (cooldown[k] > now) max = Math.max(max, cooldown[k] - now); });
+    Object.keys(serviceLimit).forEach(function (s) { if (serviceLimit[s].until > now) max = Math.max(max, serviceLimit[s].until - now); });
     if (globalLimit > now) max = Math.max(max, globalLimit - now);
     return max;
   };
-  J.aiForgetKey = function (key) { try { delete cooldown[fp(key)]; delete badKeys[fp(key)]; } catch (e) {} };
-  /* 이 열쇠 하나가 429로 쉬는 중이면 남은 ms */
+  J.aiForgetKey = function (key) { try { delete cooldown[fp(key)]; delete badKeys[fp(key)]; } catch (e) {} };  /* 이 열쇠 하나가 429로 쉬는 중이면 남은 ms */
   J.aiKeyCooldown = function (key) {
     var until = cooldown[fp(key)] || 0;
     return until > Date.now() ? until - Date.now() : 0;
   };
-  J.aiClearPressure = function () { cooldown = {}; badKeys = {}; globalLimit = 0; };
+  J.aiClearPressure = function () { cooldown = {}; badKeys = {}; globalLimit = 0; serviceLimit = {}; persistLimits(); };
   J.aiLastFail = function () { return lastFail; };
 
-  function noteLimit(key, ms) {
-    if (key) cooldown[fp(key)] = Date.now() + (ms || 30e3);
-    globalLimit = Math.max(globalLimit, Date.now() + (ms || 30e3));
+  function noteLimit(key, ms, service, plan) {
+    var until = Date.now() + (ms || 30e3);
+    if (key) cooldown[fp(key)] = until;
+    globalLimit = Math.max(globalLimit, until);
+    if (service && service !== 'local') {
+      serviceLimit[service] = plan || { ms: ms, basis: 'minute', at: Date.now(), until: until, detail: '', service: service };
+    }
+    persistLimits();
+    startLimitTick();
     /* 배지는 429가 난 즉시 바뀌어야 합니다 (호출이 끝날 때까지 기다리지 않음) */
     if (typeof scheduleState === 'function') scheduleState();
+    try { if (J.aiBar && J.aiBar.update) J.aiBar.update(); } catch (e) {}
   }
-  function clearLimit(key) {
+  function clearLimit(key, service) {
     if (key) delete cooldown[fp(key)];
+    if (service && serviceLimit[service]) { delete serviceLimit[service]; persistLimits(); }
     /* 한 번이라도 성공했으면 '쉬는 중' 표시는 풉니다 (배지가 한도에 묶여 있지 않게) */
     globalLimit = 0;
   }
@@ -154,7 +292,7 @@
     if (key) h.authorization = 'Bearer ' + key;
     if (service === 'openrouter') {
       h['HTTP-Referer'] = 'https://khh3369.github.io/jarvis/';
-      h['X-Title'] = 'JARVIS ONE';
+      h['X-Title'] = '알파 에이전트';
     }
     return h;
   }
@@ -242,7 +380,15 @@
       var t = await res.text();
       try {
         var j = JSON.parse(t);
-        return (j.error && (j.error.message || j.error.type)) || j.message || t.slice(0, 400);
+        var msg = (j.error && (j.error.message || j.error.type)) || j.message || '';
+        /* 제공사가 retryDelay·한도 정보를 details 에만 담아 보내는 경우가 있어 함께 읽습니다 (v1.6.0) */
+        var extra = '';
+        try {
+          var det = (j.error && j.error.details) || j.details || null;
+          if (det) extra = typeof det === 'string' ? det : JSON.stringify(det);
+        } catch (eD) { extra = ''; }
+        var out = (msg + (extra ? ' ' + extra : '')).trim();
+        return out || t.slice(0, 400);
       } catch (x) { return t.slice(0, 400); }
     } catch (e) { return ''; }
   }
@@ -265,6 +411,7 @@
       var st = res.status;
       var kind = st === 401 || st === 403 ? 'key' : st === 402 ? 'credit' : st === 404 ? 'model' : st === 429 ? 'limit' : st >= 500 ? 'server' : 'http';
       var retryAfter = st === 429 ? retryAfterOf(res, detail) : 0;
+      var plan = null;
       /* 이미지 미지원이면 그림을 빼고 한 번 더 */
       if (st === 400 && /image|vision|multimodal/i.test(detail) && o.messages.some(function (m) { return Array.isArray(m.content); })) {
         var stripped = o.messages.map(function (m) {
@@ -273,9 +420,12 @@
         });
         return once(Object.assign({}, o, { messages: stripped, note: '이 모델은 사진을 읽지 못해 글만 보냈습니다.' }));
       }
-      if (st === 429) noteLimit(key, (retryAfter ? retryAfter * 1000 : 30e3));
+      if (st === 429) {
+        plan = J.aiLimitPlan(service, detail, retryAfter);
+        noteLimit(key, plan.ms, service, plan);
+      }
       throw err(kind, (kind === 'limit' ? '요청 한도를 넘었습니다(429).' : kind === 'key' ? '열쇠가 거절되었습니다(' + st + ').' : kind === 'model' ? '모델을 찾지 못했습니다(404).' : '요청이 실패했습니다(' + st + ').'),
-        { status: st, detail: detail, service: service, model: model, retryAfter: retryAfter,
+        { status: st, detail: detail, service: service, model: model, retryAfter: retryAfter, plan: plan,
           keyMask: key ? J.maskKey(key) : '', keyService: J.serviceOfKey ? J.serviceOfKey(key) : '' });
     }
 
@@ -471,7 +621,7 @@
       var coolingNow = J.aiCooldownLeft();
       if (coolingNow > 0 && Object.keys(capKeys).length <= 1) {
         var f0 = lastFail || { kind: 'limit', status: 429, service: target.service, model: target.model, detail: '무료 한도(429) — 잠시 쉬는 중', at: Date.now() };
-        throw err('allfail', '무료 한도(429)로 잠시 쉬는 중입니다. 약 ' + Math.ceil(coolingNow / 1000) + '초 뒤 다시 시도할 수 있습니다.', { fail: f0, coolLeft: coolingNow, eager: true });
+        throw err('allfail', '무료 한도(429)로 잠시 쉬는 중입니다. ' + J.fmtCountdown(coolingNow) + ' 후에 다시 시도할 수 있습니다.', { fail: f0, coolLeft: coolingNow, eager: true });
       }
       var singleConn = Object.keys(capKeys).length <= 1;
       var maxRounds = singleConn ? 2 : 3;   /* 대안이 없으면 한 번만 더 시도 */
@@ -495,7 +645,7 @@
               var used = J.keyList(c.service).filter(function (k) { return k.key === c.key; })[0];
               if (used) J.setActiveKey(c.service, used.id);
             }
-            clearLimit(c.key);
+            clearLimit(c.key, c.service);
             lastFail = null;
             scheduleState();
             return text;
@@ -585,6 +735,9 @@
   function failOf(e) {
     if (!e) return null;
     var s = e.last || e;
+    var info = (s.service && J.aiLimitInfo) ? J.aiLimitInfo(s.service) : null;
+    var basis = (s.plan && s.plan.basis) || (info && info.basis) || '';
+    var until = (info && info.until) || (s.plan && s.plan.until) || 0;
     return {
       kind: s.kind || 'unknown',
       status: s.status || 0,
@@ -592,6 +745,8 @@
       model: s.model || '',
       keyMask: s.keyMask || '',
       keyService: s.keyService || '',
+      basis: basis,
+      until: until,
       detail: J.clip ? J.clip(String(s.detail || s.message || ''), 160) : String(s.detail || ''),
       at: Date.now()
     };
@@ -654,9 +809,9 @@
     if (k === 'allfail') {
       var f = failOf(e);
       if (f && f.kind === 'limit') {
-        var left = Math.ceil(J.aiCooldownLeft() / 1000);
+        var left = J.aiCooldownLeft();
         return '무료 한도(429) — ' + svcLabel(f.service) + (f.model ? ' · ' + f.model : '') +
-          ' 한도가 찼습니다.' + (left > 0 ? ' 약 ' + left + '초 뒤 자동으로 다시 시도합니다.' : ' 잠시 뒤 다시 시도해 주세요.');
+          ' 한도가 찼습니다.' + (left > 0 ? ' ⏱️ ' + J.fmtCountdown(left) + ' 후 풀립니다.' : ' 지금 다시 시도할 수 있습니다.');
       }
       if (f && f.kind === 'key') {
         return svcLabel(f.service) + ' 열쇠' + (f.keyMask ? ' ' + f.keyMask : '') + '이(가) 거절되었습니다(HTTP ' +
@@ -669,7 +824,8 @@
       '이(가) 거절되었습니다(HTTP ' + st + ' · ' + J.aiWhyRejected(e) + '). 설정 › 열쇠 보관함에서 이 키를 확인하거나 다른 키로 바꿔 주세요.';
     if (k === 'limit') {
       var svc = e.service ? svcLabel(e.service) + ' · ' + (e.model || '') + ' — ' : '';
-      return svc + '무료 한도(429)에 걸렸습니다. 잠시 뒤 다시 시도하거나 다른 서비스 키를 넣어 주세요.';
+      var lft = J.aiCooldownLeft();
+      return svc + '무료 한도(429)에 걸렸습니다.' + (lft > 0 ? ' ⏱️ ' + J.fmtCountdown(lft) + ' 후 풀립니다.' : ' 지금 다시 시도할 수 있습니다.');
     }
     if (k === 'credit') return '크레딧이 부족합니다. 무료 조합으로 바꾸면 계속 쓸 수 있습니다.';
     if (k === 'model') return '모델 ID를 찾지 못했습니다(' + (e.model || '') + '). 설정에서 모델을 바꿔 주세요.';
@@ -679,12 +835,17 @@
   }
   J.aiFriendly = friendly;
 
-  /* ------------------------------- 한도 복구 카드 (v1.4.2)
-     같은 429 문구를 말풍선마다 복사하지 않고, 정확한 서비스·모델과 두 버튼을 한 장으로. */
+  /* ------------------------------- 한도 복구 카드 (v1.6.0)
+     같은 429 문구를 말풍선마다 복사하지 않고, 정확한 서비스·모델과
+     1초마다 줄어드는 카운트다운 · 두 버튼을 한 장으로. */
   J.aiRecoverCard = function (fail, opts) {
     opts = opts || {};
     fail = fail || {};
-    var left = Math.ceil(J.aiCooldownLeft() / 1000);
+    var info = fail.service ? J.aiLimitInfo(fail.service) : null;
+    var until = (info && info.until) || fail.until || 0;
+    var left = Math.max(0, until - Date.now());
+    if (left <= 0) { left = J.aiCooldownLeft(); until = left > 0 ? Date.now() + left : 0; }
+    var basis = J.aiLimitBasis((info && info.basis) || fail.basis);
     var why = fail.detail || '';
     if (fail.kind === 'limit') why = why || '분당·일일 무료 호출 한도 초과';
     var svcLine = fail.service
@@ -692,17 +853,19 @@
       : '연결된 열쇠 전체';
     var alt = [];
     try { alt = J.readyServices().filter(function (s) { return s !== fail.service; }).map(function (s) { return svcLabel(s); }); } catch (e) { alt = []; }
+    var cd = '<b class="rc-cd' + (left > 0 ? '' : ' cd-done') + '" data-cd-until="' + until + '" data-cd="left" aria-live="polite">' + J.cdText('left', left) + '</b>';
+    var btnLabel = left > 0 ? '⏱️ 한도가 풀리면 자동 재시도' : '🔄 지금 다시 시도';
     return '<div class="recover-card" role="group" aria-label="무료 한도 복구 안내">' +
       '<div class="rc-head"><span class="rc-ico" aria-hidden="true">⏳</span>' +
       '<div class="rc-tx"><b>무료 한도(429)에 걸려 잠시 멈췄습니다</b>' +
       '<span>' + J.esc(svcLine) + ' — ' + J.esc(J.clip(why, 120)) + '</span></div></div>' +
+      '<div class="rc-timer">' + cd + '<span>' + J.esc(basis) + '</span></div>' +
       '<div class="rc-meta">' +
       '<span>한 번에 몰아 보내던 호출을 멈췄습니다 · 같은 문구를 여러 개 쌓지 않습니다</span>' +
-      (left > 0 ? '<span>약 ' + left + '초 뒤 자동으로 다시 시도할 수 있습니다</span>' : '<span>지금 바로 다시 시도할 수 있습니다</span>') +
       (alt.length ? '<span>대신 쓸 수 있는 연결: ' + J.esc(alt.join(' · ')) + ' (한도가 찬 경우 자동으로 넘김)</span>' : '<span>다른 서비스 열쇠를 넣으면 한도가 분산됩니다</span>') +
       '</div>' +
       '<div class="rc-actions">' +
-      '<button class="btn primary sm" data-rc="retry" type="button">⏱️ 잠시 후 자동 재시도</button>' +
+      '<button class="btn primary sm" data-rc="retry" data-armed="0" type="button">' + btnLabel + '</button>' +
       '<button class="btn ghost sm" data-rc="keys" type="button">🔑 다른 서비스 키 추가(분산)</button>' +
       '</div></div>';
   };
@@ -715,8 +878,34 @@
       b.__rcBound = true;
       b.addEventListener('click', function () {
         if (b.getAttribute('data-rc') === 'keys') { J.openKeySetup(); return; }
+        var waiting = J.aiCooldownLeft() > 1200;
+        if (waiting && b.getAttribute('data-armed') !== '2') {
+          /* 아직 한도 중 — 누르면 '풀리면 자동 재시도' 예약 (한 번 더 누르면 취소) */
+          b.setAttribute('data-armed', '2');
+          b.textContent = '✓ 자동 재시도 예약됨 · 취소하려면 다시';
+          J.toast('⏱️ ' + J.fmtCountdown(J.aiCooldownLeft()) + ' 후 자동으로 다시 시도합니다');
+          return;
+        }
+        if (waiting && b.getAttribute('data-armed') === '2') {
+          b.setAttribute('data-armed', '0');
+          b.textContent = '⏱️ 한도가 풀리면 자동 재시도';
+          J.toast('자동 재시도를 취소했습니다');
+          return;
+        }
         if (typeof opts.onRetry === 'function') opts.onRetry();
       });
+    });
+    /* 카운트다운 — 0이 되면 버튼을 '지금 다시 시도'로 바꾸고, 예약했으면 바로 실행 */
+    J.bindCountdowns(scope, function () {
+      var armed = false;
+      scope.querySelectorAll('[data-rc="retry"]').forEach(function (b) {
+        if (b.getAttribute('data-armed') === '2') armed = true;
+        else { b.textContent = '🔄 지금 다시 시도'; b.setAttribute('data-armed', '0'); }
+      });
+      if (armed) {
+        J.toast('⏱️ 한도가 풀려 자동으로 다시 시도합니다');
+        if (typeof opts.onRetry === 'function') opts.onRetry();
+      }
     });
   };
 
@@ -934,7 +1123,7 @@
     var kind = opts.kind || 'jarvis';
     var topic = opts.topic ? J.clip(J.plain(opts.topic).replace(/^\[[^\]]*\]\s*/g, ''), 80)
       : J.clip(J.plain(topicOf(opts)).replace(/^\[[^\]]*\]\s*/g, ''), 80);
-    var who = opts.who || '자비스';
+    var who = opts.who || '알파';
     var ic = J.intentClass ? J.intentClass(opts.topic || topic) : { kind: 'general' };
     var frame = opts.frame || '';
     if (kind === 'jarvis') {

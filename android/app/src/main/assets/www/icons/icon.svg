@@ -1,24 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="알파 에이전트">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="42%" r="62%">
-      <stop offset="0%" stop-color="#0b2233"/>
-      <stop offset="70%" stop-color="#050a10"/>
-      <stop offset="100%" stop-color="#020407"/>
+    <radialGradient id="kbg" cx="50%" cy="40%" r="72%">
+      <stop offset="0%" stop-color="#0F4A34"/>
+      <stop offset="55%" stop-color="#0A2A1E"/>
+      <stop offset="100%" stop-color="#071A13"/>
     </radialGradient>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="7" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
+    <radialGradient id="kglow" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#6FE3BC" stop-opacity=".28"/>
+      <stop offset="70%" stop-color="#6FE3BC" stop-opacity=".06"/>
+      <stop offset="100%" stop-color="#6FE3BC" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <g filter="url(#glow)" fill="none" stroke="#56ecff">
-    <circle cx="256" cy="236" r="118" stroke-width="8"/>
-    <circle cx="256" cy="236" r="152" stroke="#3ca0be" stroke-opacity=".55" stroke-width="3"
-            stroke-dasharray="16 9"/>
-    <circle cx="256" cy="236" r="86" stroke-opacity=".7" stroke-width="3"/>
+  <rect width="512" height="512" rx="112" fill="url(#kbg)"/>
+  <circle cx="256" cy="256" r="200" fill="url(#kglow)"/>
+  <!-- 궤도 -->
+  <circle cx="256" cy="256" r="207" fill="none" stroke="#6FE3BC" stroke-opacity=".3" stroke-width="6"/>
+  <path d="M104 138a207 207 0 0 1 176-49" fill="none" stroke="#6FE3BC" stroke-opacity=".9" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="336" cy="91" r="16" fill="#6FE3BC"/>
+  <circle cx="336" cy="91" r="7" fill="#F7F7F5"/>
+  <!-- A 모노그램 -->
+  <g fill="none" stroke="#F7F7F5" stroke-width="74" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M129 431 256 153l127 278"/>
   </g>
-  <polygon points="256,150 330,264 182,264" fill="#ffbe46" fill-opacity=".14"
-           stroke="#ffbe46" stroke-width="6" stroke-linejoin="round" filter="url(#glow)"/>
-  <circle cx="256" cy="236" r="36" fill="#dffbff" filter="url(#glow)"/>
-  <circle cx="256" cy="236" r="66" fill="none" stroke="#56ecff" stroke-opacity=".5" stroke-width="3"/>
+  <path d="M182 327h148" fill="none" stroke="#F7F7F5" stroke-width="68" stroke-linecap="round"/>
+  <circle cx="256" cy="153" r="25" fill="#108060"/>
 </svg>

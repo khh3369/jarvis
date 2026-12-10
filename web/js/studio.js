@@ -1,5 +1,5 @@
 /* =========================================================
-   JARVIS ONE — 스튜디오 (한 줄 입력 → 자동 라우팅 → 실행)
+   알파 에이전트 — 스튜디오 (한 줄 입력 → 자동 라우팅 → 실행)
    ========================================================= */
 (function (root) {
   'use strict';
@@ -59,6 +59,7 @@
   S.render = render;
 
   function scrollBottom() {
+    if (J.app && J.app.tab && J.app.tab !== 'studio') return;   /* 숨은 화면이 다른 탭을 스크롤하지 않게 (v1.6.0) */
     requestAnimationFrame(function () {
       var h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
       window.scrollTo({ top: h, behavior: 'smooth' });
@@ -78,7 +79,7 @@
         }).join('') + '</div>' : '') +
         '<div class="bubble">' + J.esc(m.text).replace(/\n/g, '<br>') + '</div></div>';
     } else {
-      var who = m.who || '자비스';
+      var who = m.who || '알파';
       el.innerHTML =
         J.avatar('jarvis', { cls: 'av', title: who }) +
         '<div class="body"><div class="who"><b>' + J.esc(who) + '</b><span>' + J.fmtTime(m.at) + '</span>' +
@@ -113,7 +114,7 @@
       if (act === 'speak') speak(m.text);
       if (act === 'save') J.download('jarvis-' + Date.now() + '.md', m.text, 'text/markdown');
       if (act === 'brain') {
-        if (J.parts && J.parts.saveToBrain) J.parts.saveToBrain('studio', J.clip(J.plain(m.text), 40) || '자비스 답변', m.text);
+        if (J.parts && J.parts.saveToBrain) J.parts.saveToBrain('studio', J.clip(J.plain(m.text), 40) || '알파 답변', m.text);
       }
       if (act === 'remind') {
         var t = J.clip(J.plain(m.text), 50);
@@ -285,7 +286,7 @@
       return;
     }
 
-    // 자비스 즉답
+    // 알파 즉답
     await runAnswer(full || text, s, imgs, text);
   }
   S.send = send;
@@ -321,7 +322,7 @@
       setSendState('send');
       return;
     }
-    var m = { id: J.uid('m'), role: 'ai', text: '', at: Date.now(), who: '자비스', emoji: '⚡', demo: J.demoActive(), streaming: true };
+    var m = { id: J.uid('m'), role: 'ai', text: '', at: Date.now(), who: '알파', emoji: '⚡', demo: J.demoActive(), streaming: true };
     s.messages.push(m);
     var el = msgNode(m);
     $('st-chat').appendChild(el);
@@ -334,7 +335,7 @@
     }
     content.push({ type: 'text', text: prompt });
     var messages = [
-      { role: 'system', content: '당신은 한국어 개인 비서 자비스입니다. 짧고 분명하게, 바로 쓸 수 있게 답합니다. 모르면 모른다고 말합니다.' }
+      { role: 'system', content: '당신은 알파입니다 — 사용자의 모든 AI와 일을 하나로 모은 한국어 개인 비서 코어입니다. 짧고 분명하게, 바로 쓸 수 있게 답합니다. 모르면 모른다고 말합니다.' }
     ];
     // 이전 대화 맥락(최근 6개)
     s.messages.slice(-8, -2).forEach(function (x) {
@@ -415,7 +416,7 @@
       S.abort = null;
       setSendState('send');
       J.saveChat();
-      var title = s.title || J.clip(rawText || '자비스 대화', 40);
+      var title = s.title || J.clip(rawText || '알파 대화', 40);
       s.title = title;
       J.addRecord('jarvis', { id: s.id, refId: s.id, title: title, summary: m.text, at: Date.now() });
     }
@@ -484,6 +485,8 @@
 
   root.__jvOnSpeech = function (obj) {
     var o = typeof obj === 'string' ? JSON.parse(obj) : obj;
+    /* 홈(AI 마중 홈)이 열려 있으면 알파 입력창으로 (v1.6.0) */
+    if (J.app && J.app.tab === 'home' && J.home && J.home.receiveSpeech) { J.home.receiveSpeech(o); return; }
     if (o.error) { J.toast(o.error); return; }
     if (o.text) {
       $('st-input').value = o.text;

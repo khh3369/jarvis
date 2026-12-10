@@ -1,5 +1,5 @@
 /* =========================================================
-   JARVIS ONE — 기록 · 기억함
+   알파 에이전트 — 기록 · 기억함
    ========================================================= */
 (function (root) {
   'use strict';
@@ -11,7 +11,7 @@
   J.library = L;
 
   var KIND = {
-    jarvis: { emoji: '⚡', label: '자비스' },
+    jarvis: { emoji: '⚡', label: '알파' },
     dreamteam: { emoji: '🚀', label: '드림팀' },
     talk: { emoji: '💬', label: 'AI TALK' }
   };

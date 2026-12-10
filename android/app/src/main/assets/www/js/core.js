@@ -1,12 +1,14 @@
 /* =========================================================
-   JARVIS ONE — core (상태 · 저장 · 열쇠 · 라우터 · UI 유틸)
+   알파 에이전트 — core (상태 · 저장 · 열쇠 · 라우터 · UI 유틸)
    브라우저와 Node(테스트) 양쪽에서 쓸 수 있게 내보냅니다.
    ========================================================= */
 (function (root) {
   'use strict';
 
   var J = root.J = root.J || {};
-  J.VERSION = '1.5.0';
+  J.VERSION = '1.6.0';
+  J.BRAND = '알파 에이전트';
+  J.CORE_NAME = '알파';
   J.APK_FILE = 'jarvis-one-debug.apk';
   J.APK_URL = 'https://khh3369.github.io/jarvis/jarvis-one-debug.apk';
   J.LIVE_URL = 'https://khh3369.github.io/jarvis/';
@@ -144,6 +146,8 @@
         activeKey: {},
         /* 서비스별 마지막 연결 확인 결과 — {keyId, keyMask, ok, kind, status, detail, ms, model, at} */
         keyStatus: {},
+        /* v1.6.0 — 429 한도 대기(서비스별). {svc:{until, at, ms, basis, detail}} */
+        limits: {},
         local: { base: '', key: 'magpie', model: 'hermes3' },
         lastMode: 'auto',
         seenIntro: false
@@ -193,6 +197,7 @@
     });
     if (!st.settings.activeKey || typeof st.settings.activeKey !== 'object') st.settings.activeKey = {};
     if (!st.settings.keyStatus || typeof st.settings.keyStatus !== 'object') st.settings.keyStatus = {};
+    if (!st.settings.limits || typeof st.settings.limits !== 'object') st.settings.limits = {};
     if (!st.settings.models || typeof st.settings.models !== 'object') st.settings.models = d.settings.models;
     Object.keys(d.settings.models).forEach(function (sv) {
       st.settings.models[sv] = Object.assign(d.settings.models[sv], st.settings.models[sv] || {});
@@ -377,7 +382,7 @@
     if (old) J.removeKey(from, old.id);
     return J.addKey(to, k);
   };
-  /* 이 서비스의 열쇠가 429로 쉬는 중이면 남은 밀리초 */
+  /* 이 서비스가 429로 쉬는 중이면 남은 밀리초 (열쇠별 + 서비스 한도 중 큰 값) */
   J.aiServiceCooldown = function (service) {
     var left = 0;
     if (J.keyList(service).length) {
@@ -385,7 +390,24 @@
         if (J.aiKeyCooldown) left = Math.max(left, J.aiKeyCooldown(k.key));
       });
     }
+    if (J.aiLimitLeft) left = Math.max(left, J.aiLimitLeft(service));
     return left;
+  };
+
+  /* ---------------------------------------------- 한도 카운트다운 표기 (v1.6.0)
+     429로 쉬는 시간을 사람이 읽는 시계로: 00:45 · 1:02:05 */
+  J.fmtCountdown = function (ms) {
+    var s = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    function p(n) { return n < 10 ? '0' + n : String(n); }
+    if (h > 0) return h + ':' + p(m) + ':' + p(sec);
+    return p(m) + ':' + p(sec);
+  };
+  J.cdText = function (kind, ms) {
+    var t = J.fmtCountdown(ms);
+    if (kind === 'short') return '⏱️ ' + t;
+    if (kind === 'sec') return t + '초';
+    return '⏱️ ' + t + ' 후 풀림';
   };
   J.activeEntry = function (service) {
     var list = J.keyList(service);

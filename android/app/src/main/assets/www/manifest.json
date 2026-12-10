@@ -1,7 +1,7 @@
 {
-  "name": "JARVIS ONE — 자비스 · 드림팀 · AI TALK",
-  "short_name": "JARVIS ONE",
-  "description": "한 줄만 쓰면 알아서 처리합니다. 자비스 즉답, 4단계 드림팀, 멀티 AI 단톡방, 앱 제작까지 하나의 앱에서.",
+  "name": "알파 에이전트 — AI 마중 홈 · AI TALK · 두뇌",
+  "short_name": "알파 에이전트",
+  "description": "앱을 열면 알파가 먼저 마중 나옵니다. 한마디만 하면 알아서 알맞은 AI를 불러 처리하고, AI TALK·드림팀·두뇌·자율 엔진까지 하나의 앱에서.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -42,8 +42,8 @@
   ],
   "shortcuts": [
     {
-      "name": "앱 분해",
-      "url": "./index.html#inspector",
+      "name": "AI 마중 홈",
+      "url": "./index.html#home",
       "icons": [
         {
           "src": "icons/icon-192.png",
@@ -64,6 +64,16 @@
     {
       "name": "드림팀",
       "url": "./index.html#dreamteam",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "두뇌",
+      "url": "./index.html#brain",
       "icons": [
         {
           "src": "icons/icon-192.png",
