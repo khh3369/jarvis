@@ -89,7 +89,7 @@ GitHub 토큰(`ghp_…`/`github_pat_…`)을 붙여넣으면 "2026-07-30 종료 
 | 회귀 E2E | `browser-e2e-v161.py` · `browser-e2e-v160.py` · `smoke-v160.py` 통과 |
 | 라이브 스모크 `tools/check-live-v162.py` | **통과** — 배포된 https://khh3369.github.io/jarvis/web/ 에서 버전 1.6.2 · '마중' 0 · 다국어 인사 · 무료 4대 · 마법사 4단계 · 넘침 0 · 콘솔 오류 0 |
 | 스크린샷 | `downloads/alpha-v162-01-home-390.png` ~ `12-old-browser-360.png` |
-| APK | `versionCode 12` · `versionName 1.6.2` · **4,679,187B** · SHA-256 `eeae4bc0bbc79d0332f7ce8fe0287932274712a54726b31bca96c656601141fa` |
+| APK | `versionCode 12` · `versionName 1.6.2` · **4,679,193B** · SHA-256 `892ccf362ce6ca11188fc20b1dc3a397d40e4189190d28a520c16146fa56f92d` |
 
 ---
 

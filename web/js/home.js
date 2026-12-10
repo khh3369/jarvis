@@ -107,7 +107,7 @@
     out.push('<span class="kstat"><b>' + st.skills + '</b><span>학습 스킬</span></span>');
     if (!st.ai) out.push('<button class="kstat key" type="button" data-korekeys="1">🚀 무료 열쇠 1분 세팅</button>');
     st.limits.forEach(function (l) {
-      out.push('<span class="kstat limit" data-cd-svc="' + l.service + '"><b data-cd-until="' + (Date.now() + l.left) + '" data-cd="short">' + J.cdText('short', l.left) + '</b><span>' +
+      out.push('<span class="kstat limit" data-cd-svc="' + l.service + '"><b data-cd-until="' + (Date.now() + l.left) + '" data-cd="short">' + J.cdText('short', l.left) + '</b><span>&nbsp;' +
         J.esc((J.SERVICES[l.service] || {}).label || l.service) + ' 후 풀림</span></span>');
     });
     return out.join('');

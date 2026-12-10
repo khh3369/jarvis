@@ -297,6 +297,8 @@ try:
         ok("⏱" in chip, "상태 바 Gemini 칩에 남은 시간", chip)
         ok(pg.evaluate("() => J.aiLastRoute().service") == "groq", "최종 처리 엔진 = Groq")
         shot(pg, "alpha-v162-07-relay-answer-390.png")
+        pg.evaluate("() => window.scrollTo(0, 0)")
+        time.sleep(0.4)
         shot(pg, "alpha-v162-08-relay-aibar-390.png")
         ok(overflow(pg), "릴레이 후에도 가로 넘침 0")
         ctx2.close()
