@@ -68,6 +68,7 @@
         <button class="chip" data-start="automation"><span class="em">🤖</span>자동화 레시피</button>
         <button class="chip" data-start="apk"><span class="em">🔍</span>APK 뜯어보기</button>
         <button class="chip" data-start="camera"><span class="em">📷</span>사진으로 물어보기</button>
+        <button class="chip" data-start="hermes"><span class="em">🧠</span>자율 엔진</button>
       </div>
 
       <div class="composer" id="composer">
@@ -387,6 +388,48 @@
       </div>
     </section>
 
+    <!-- ============================ 3.8 자율 엔진 (JARVIS-Hermes Lite) -->
+    <section class="screen" id="screen-hermes" data-module="hermes" hidden>
+      <div class="screen-head">
+        <p class="kicker">JARVIS-HERMES LITE · AUTONOMOUS LOOP</p>
+        <h2>🧠 자율 엔진</h2>
+        <p>계획 → 실행 → 스스로 검증 → 고쳐서 다시 → 스킬로 저장. 위험한 동작은 실행 전에 물어봅니다.</p>
+      </div>
+
+      <div class="chips" id="hm-tabs">
+        <button class="chip sm on" data-hmtab="run">⚡ 자율 실행</button>
+        <button class="chip sm" data-hmtab="skills">📚 학습된 스킬</button>
+        <button class="chip sm" data-hmtab="receipts">🧾 승인·영수증</button>
+        <button class="chip sm" data-hmtab="diag">🩺 자가 진단</button>
+        <button class="chip sm" data-hmtab="stack">🛰️ 4층 구조</button>
+      </div>
+
+      <div id="hm-run-view">
+        <div class="wrap">
+          <div class="card hm-composer">
+            <label class="sr-only" for="hm-input">할 일</label>
+            <textarea id="hm-input" rows="3" placeholder="예: 여수 가족여행 2박 3일 일정을 정리해줘"></textarea>
+            <div class="chips" id="hm-examples">
+              <button class="chip sm" data-hmex="여수 가족여행 2박 3일 일정을 정리해줘">여행 일정</button>
+              <button class="chip sm" data-hmex="이번 달 카드값과 보험료 납입일을 목록으로 정리해줘">지출 정리</button>
+              <button class="chip sm" data-hmex="AI TALK 앱 소개 글을 블로그용으로 써줘">글쓰기</button>
+              <button class="chip sm" data-hmex="이번 주 할 일을 정리해서 텔레그램으로 보내줘">텔레그램 전송(승인)</button>
+            </div>
+            <div class="row mt12" style="gap:8px">
+              <button class="btn primary grow" id="hm-go">⚡ 자율 실행</button>
+            </div>
+            <p class="xs muted" style="margin-top:8px;line-height:1.6">실제 AI가 답하고 검증을 통과했을 때만 스킬로 저장합니다. 체험 모드는 흐름만 보여 주고 저장하지 않습니다.</p>
+          </div>
+          <div id="hm-live"></div>
+        </div>
+      </div>
+
+      <div id="hm-skills-view" hidden><div class="wrap" id="hm-skills"></div></div>
+      <div id="hm-receipts-view" hidden><div class="wrap" id="hm-receipts"></div></div>
+      <div id="hm-diag-view" hidden><div class="wrap" id="hm-diag-body"></div></div>
+      <div id="hm-stack-view" hidden><div class="wrap" id="hm-stack"></div></div>
+    </section>
+
     <!-- ============================ 3.9 두뇌 (지식 그래프 · 세컨드 브레인) -->
     <section class="screen" id="screen-brain" data-module="brain" hidden>
       <div class="screen-head">
@@ -400,6 +443,7 @@
         <button class="chip sm" data-brtab="notes">📝 노트</button>
         <button class="chip sm" data-brtab="ask">🧠 묻기</button>
         <button class="chip sm" data-brtab="sync">🔄 가져오기</button>
+        <button class="chip sm" data-brtab="facts">🔑 핵심 사실</button>
       </div>
 
       <div id="br-graph-view">
@@ -467,6 +511,10 @@
 
       <div id="br-sync-view" hidden>
         <div class="wrap" id="br-sync-body"></div>
+      </div>
+
+      <div id="br-facts-view" hidden>
+        <div class="wrap" id="br-facts-body"></div>
       </div>
 
       <div id="br-note-view" hidden>
@@ -561,6 +609,7 @@
 <script src="js/hub.js"></script>
 <script src="js/inspector.js"></script>
 <script src="js/brain.js"></script>
+<script src="js/hermes.js"></script>
 <script src="js/parts.js"></script>
 <script src="js/twin.js"></script>
 <script src="js/boot.js"></script>

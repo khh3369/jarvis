@@ -572,6 +572,13 @@
 
   function quickStart(kind) {
     if (kind === 'camera') { $('st-caminput').click(); return; }
+    if (kind === 'hermes') {
+      if (J.app) J.app.go('hermes');
+      if (J.hermes) J.hermes.showView('run');
+      var hi = $('hm-input');
+      if (hi) setTimeout(function () { hi.focus(); }, 200);
+      return;
+    }
     if (kind === 'apk') {
       if (J.modules && !J.modules.isOn('inspector')) { J.toast('설정 › 모듈 관리에서 앱 분해를 먼저 켜 주세요'); return; }
       if (J.app) J.app.go('inspector');

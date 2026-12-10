@@ -5,8 +5,9 @@
 
 - **웹(진입점)**: https://khh3369.github.io/jarvis/
 - **앱(APK)**: https://khh3369.github.io/jarvis/jarvis-one-debug.apk
-- **현재 버전**: v1.4.3 (versionCode 8) — 🔑 열쇠 저장·거절 디버깅(연결 확인이 저장된 키를 쓰도록 수정 · 공백/제로폭 정리 · 칸 자동 배치 · 기기 저장 검증 · 거절 사유 표시) · 📊 실시간 AI 접속 상태 바(접속됨/생각 중/한도 대기/미연결)
-- 릴리스 노트: [v1.4.3](docs/release-notes-v1.4.3.md) · [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
+- **현재 버전**: v1.5.0 (versionCode 9) — 🧠 **JARVIS-Hermes Lite 자율 엔진**(계획→실행→자기 검증→자가 수정→스킬 학습) · 🛡️ ZeroClaw 승인 게이트·툴 영수증 · 🔑 gbrain+mem0 핵심 사실·[[위키링크]] 출처 · 🩺 자가 진단·다음 업데이트 컨펌 · 🛰️ OpenClaw 4층 구조·텔레그램 준비
+- 릴리스 노트: [v1.5.0](docs/release-notes-v1.5.0.md) · [v1.4.3](docs/release-notes-v1.4.3.md) · [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
+- PC형 풀버전 설계: [docs/jarvis-hermes-pc-plan.md](docs/jarvis-hermes-pc-plan.md)
 - 이전 앱은 그대로 남아 있습니다: `debate/`(AI TALK v1.3.4) · `dreamteam/`(1인 AI 드림팀 v1.0.0) · `legacy/jarvis/`(자비스 v1.0.0)
 
 ---
@@ -16,6 +17,7 @@
 | 영역 | 내용 |
 | --- | --- |
 | ✨ 스튜디오 | 한 개의 입력창(텍스트·📷카메라·📎파일/APK·🎤음성) → 의도를 파악해 ① 즉답 ② 4단계 드림팀 ③ AI 단톡방·앱 제작 중 **알맞은 길로 자동 실행** |
+| 🧠 자율 엔진 | 계획→실행→자기 검증→자가 수정→스킬 학습 루프, 위험 동작 승인 게이트·영수증, 자가 진단, 4층 구조(게이트웨이·채널·노드·스킬) |
 | 🚀 드림팀 | 제미나이 조사 → 클로드 초안 → 챗GPT 검수·썸네일 → 클로드 최종. 자동 완주, 단계별 확인, 중간 고치기, 웹 챗으로 넘기기 |
 | 💬 AI TALK | 카톡 스타일 단톡방(하늘색 배경 토글·안 읽은 숫자), 3단계(제안→비평→통합), 다듬기·할 일·번역, 산하 에이전트 보고, 역설계·벤치마킹 |
 | 🛠️ 앱 만들기 | 요구 정리 → 전원 교차 검증 → **GitHub 고스타 도구 검증** → 단일 HTML 코드 → **샌드박스 시뮬레이션·자가수정** → 미리보기·`.html` 저장·🚀 지금 실행 |
@@ -56,6 +58,7 @@
 | 🚀 드림팀 | 4단계 파이프라인 | O |
 | 💬 AI TALK | 단톡방·앱 빌더 | O |
 | 🤖 자동화 허브 | 레시피·도구 검증·브리지 | O |
+| 🧠 자율 엔진 | Hermes Lite 자율 루프·승인 게이트·스킬·자가 진단·4층 구조 | O (기본 ON) |
 | 🧠 두뇌 | 마크다운 노트·위키링크·Canvas 지식 그래프·백링크·RAG 질문 | O (기본 ON) |
 | 🔍 앱 분해 | APK ZIP·매니페스트·권한·DEX·assets 분석 + 📱 설치 앱 스캔 + 🧬 이란성 쌍둥이 기획 | O (기본 ON) |
 | 🗂️ 기록 | 통합 기록·기억 알람 | O |
@@ -67,8 +70,25 @@
 ## 화면 구성 (390px)
 
 하단 탭 6개: **💬 AI TALK · ✨ 스튜디오 · 🧠 두뇌 · 🚀 드림팀 · 🤖 자동화 · ⋯ 더보기**.
-`🔍 앱 분해 · 🗂️ 기록 · ⚙️ 설정`은 **더보기** 시트(그리고 스튜디오의 빠른 가이드)에서 열립니다.
+`🧠 자율 엔진 · 🔍 앱 분해 · 🗂️ 기록 · ⚙️ 설정`은 **더보기** 시트(그리고 스튜디오의 빠른 가이드)에서 열립니다.
 탭을 8개로 늘리면 390px에서 라벨이 겹치기 때문에, 핵심 5개만 남기고 나머지를 한 단계 안에 두었습니다.
+
+## 🧠 자율 엔진 — JARVIS-Hermes Lite (v1.5.0)
+
+| 단계 | 하는 일 | 화면 |
+| --- | --- | --- |
+| ① 의도·계획 | 종류(조사·작성·계획·만들기·실행) 분류, 담당 노드 배정, 위험 동작 감지 | 🐋 Orca |
+| ② 실행 | 두뇌 핵심 사실·학습 스킬을 넣어 실제 AI 호출 | ✳️ 클로드 등 |
+| ③ 자기 검증 | 내용·요청 반영·오류/깨진 값·형식(목록)·모순/중복·출처 (+분량) 점수 | 🩺 체크 + 점수 |
+| ④ 자가 수정 | 미흡 원인을 적어 다시 작성 (최대 2회) | ↻ 수정 이력 |
+| ⑤ 스킬 학습 | 실제 AI가 통과한 경우만 `📚 학습된 스킬`에 저장, 다음 유사 요청에 재사용 | 📚 배너 |
+
+- **승인 게이트(ZeroClaw)**: 외부 전송·삭제·설정·결제·설치 전에 **무엇을 · 어디에 · 영향** 카드 → 승인/취소 모두 **영수증**. 창을 닫으면 취소로 처리합니다. 승인 후 텔레그램이 연결돼 있으면 실제 전송하고 `message_id`까지 남깁니다.
+- **gbrain + mem0**: 두뇌 › 🔑 핵심 사실 — 노트에서 금액·날짜·일정·가족·취향·장소·규칙을 자동 추출, 출처 `[[노트]]`·연관 `[[위키링크]]` 표시. 노트가 바뀌면 그 노트만 갱신.
+- **🩺 자가 진단**: 텔레그램·백그라운드 알림·PC 브리지·스킬·사실·핫워드를 스스로 점검하고 **[컨펌하고 진행]** 하면 영수증 + 두뇌에 다음 업데이트 요청서를 남깁니다. 구현 안 된 것은 "미구현"으로 표시합니다.
+- **🛰️ 4층 구조**: 게이트웨이(이 기기 루프) · 채널(앱·웹·텔레그램·PC 브리지) · 노드(제미나이·챗GPT·클로드·그록·내 서버) · 스킬. 텔레그램 봇 토큰은 이 기기에만 저장하고 화면에는 마스킹합니다(`getMe` 연결 확인).
+- **정직한 경계**: 텔레그램 **수신**(웹훅)과 **APK 백그라운드 알림·핫워드**는 아직 없습니다. 다음 업데이트 후보로 진단 패널에 표시됩니다.
+- 설계 참고(코드 복사 없음): `NousResearch/hermes-agent`(개념) · `openclaw/openclaw`(4층) · `garrytan/gbrain`(두뇌) · `mem0ai/mem0`(기억) · `zeroclaw-labs/zeroclaw`(승인) · `langbot-app/LangBot`(IM).
 
 ## 🧠 두뇌 (v1.4.0)
 
@@ -172,6 +192,7 @@ web/                     통합 앱 (진입점)
   js/data.js             AI TALK 참여자·프롬프트
   js/intent.js           의도 파악 · GitHub 검증 · 실행 연결
   js/brain.js            🧠 두뇌(노트·위키링크·Canvas 그래프·백링크·RAG·동기화·내보내기)
+  js/hermes.js           🧠 자율 엔진(Hermes Lite 루프·승인 게이트·스킬·mem0·진단·4층)
   js/parts.js            🧩 파트별 AI 배치·배너·두뇌 지식 연결
   js/twin.js             🧬 이란성 쌍둥이 기획(재해석·기획서·프롬프트)
   js/modules.js          모듈 레지스트리(붙였다 떼기) · 확장 슬롯
@@ -204,7 +225,7 @@ JAVA_HOME=/workspace/build-tools/jdk-17.0.21.1+2 \
 GRADLE_USER_HOME=/workspace/build-tools/gradle-home \
 ANDROID_HOME=/workspace/build-tools/sdk \
 ./gradlew --offline :app:assembleDebug
-# → app/build/outputs/apk/debug/app-debug.apk  (com.pickle.jarvis, versionCode 3, v1.2.0)
+# → app/build/outputs/apk/debug/app-debug.apk  (com.pickle.jarvis, versionCode 9, v1.5.0)
 ```
 
 APK는 `https://appassets.androidplatform.net/assets/www/index.html` 로 엽니다(정상 Origin → API CORS 해결).
@@ -219,8 +240,11 @@ PATH=/workspace/build-tools/node/bin:$PATH node tools/test-one-unit.js
 PATH=/workspace/build-tools/node/bin:$PATH node tools/test-brain-unit.js
 PATH=/workspace/build-tools/node/bin:$PATH node tools/test-parts-unit.js
 PATH=/workspace/build-tools/node/bin:$PATH node tools/test-twin-unit.js
+# 자율 엔진(v1.5.0)
+PATH=/workspace/build-tools/node/bin:$PATH node tools/test-v150.js
 
 # 실브라우저 E2E 390×844 (모킹 API 실제 호출 경로)
+LD_LIBRARY_PATH=/workspace/work/libs/extract/usr/lib/x86_64-linux-gnu python3 tools/browser-e2e-v150.py
 LD_LIBRARY_PATH=/workspace/work/libs/extract/usr/lib/x86_64-linux-gnu python3 tools/browser-e2e-v140.py
 LD_LIBRARY_PATH=/workspace/work/libs/extract/usr/lib/x86_64-linux-gnu python3 tools/e2e-one.py
 ```

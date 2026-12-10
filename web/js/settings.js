@@ -116,6 +116,14 @@
     var st = J.ST.settings;
     var anyKey = J.hasAnyKey();
     var legacyCount = (J.legacyKeyCandidates() || []).length;
+    var hSkills = 0, hMiss = 0;
+    try {
+      if (J.hermes) {
+        hSkills = J.hermes.skills().length;
+        var hd = (J.hermes.data && J.hermes.data.diag && J.hermes.data.diag.items) || [];
+        hMiss = hd.filter(function (x) { return x.status === 'miss' || x.status === 'todo'; }).length;
+      }
+    } catch (eH) {}
     host.innerHTML =
       /* 시작 */
       '<div class="set-group">' +
@@ -145,6 +153,20 @@
           '<div class="kl" style="margin-top:8px"><input type="text" id="local-model" value="' + J.esc(st.local.model || '') + '" placeholder="모델 이름 (예: hermes3)" autocomplete="off" spellcheck="false" aria-label="모델 이름">' +
           '<button class="btn ghost sm" id="local-test">확인</button></div>' +
         '</div>' +
+      '</div>' +
+
+      /* 자율 엔진 (v1.5.0) */
+      '<div class="set-group">' +
+        '<h4>자율 엔진 · Hermes Lite</h4>' +
+        '<div class="set-row"><div class="si">🛰️</div><div class="stx">' +
+          '<b>4층 구조 · 텔레그램</b><span>게이트웨이 · 채널 · 노드 · 스킬 상태와 봇 토큰·대화 ID</span></div>' +
+          '<div class="sx"><button class="btn soft sm" id="set-hermes-stack">열기</button></div></div>' +
+        '<div class="set-row"><div class="si">🩺</div><div class="stx">' +
+          '<b>자가 진단 · 다음 업데이트</b><span>' + (hMiss ? '부족한 부분 ' + hMiss + '건을 찾았습니다 — 컨펌하고 진행' : '앱이 스스로 부족한 부분을 점검합니다') + '</span></div>' +
+          '<div class="sx"><button class="btn ghost sm" id="set-hermes-diag">보기</button></div></div>' +
+        '<div class="set-row"><div class="si">📚</div><div class="stx">' +
+          '<b>학습된 스킬</b><span>' + (hSkills ? ('검증을 통과한 해결 패턴 ' + hSkills + '개를 재사용합니다') : '자율 실행이 검증을 통과하면 자동으로 쌓입니다') + '</span></div>' +
+          '<div class="sx"><button class="btn ghost sm" id="set-hermes-skills">보기</button></div></div>' +
       '</div>' +
 
       /* 화면 */
@@ -419,6 +441,21 @@
       this.classList.toggle('on', st.speak); this.setAttribute('aria-checked', checked(st.speak));
       J.toast(st.speak ? '답변을 읽어 드립니다' : '읽어주기를 껐습니다');
     });
+    var hs = host.querySelector('#set-hermes-stack');
+    if (hs) hs.addEventListener('click', function () {
+      if (J.app) J.app.go('hermes');
+      if (J.hermes) J.hermes.showView('stack');
+    });
+    var hdBtn = host.querySelector('#set-hermes-diag');
+    if (hdBtn) hdBtn.addEventListener('click', function () {
+      if (J.app) J.app.go('hermes');
+      if (J.hermes) J.hermes.showView('diag');
+    });
+    var hkBtn = host.querySelector('#set-hermes-skills');
+    if (hkBtn) hkBtn.addEventListener('click', function () {
+      if (J.app) J.app.go('hermes');
+      if (J.hermes) J.hermes.showView('skills');
+    });
     host.querySelector('#btn-modules').addEventListener('click', function () { J.modules.sheet(); });
     host.querySelector('#btn-prompts').addEventListener('click', function () { S.showPrompts(); });
     host.querySelector('#btn-mem').addEventListener('click', function () { J.library.memorySheet(); });
@@ -440,6 +477,9 @@
             J.studio.render();
             J.talk.renderList();
             J.library.render();
+            try {
+              if (J.hermes) J.hermes.receipt({ action: 'records:clear', what: '대화·기록 비우기', where: '이 기기', impact: '대화·드림팀·AI TALK·기억 삭제 (열쇠는 유지)', status: 'done', detail: '사용자가 확인 후 실행' });
+            } catch (eR) {}
             J.toast('모두 지웠습니다');
           });
         }

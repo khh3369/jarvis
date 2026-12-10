@@ -382,6 +382,21 @@
       }
 
       if (recipe.webhook) {
+        /* ZeroClaw 승인 게이트 (v1.5.0) — 밖으로 나가는 전송은 먼저 확인합니다 */
+        if (J.hermes && J.hermes.askApproval) {
+          var ap = await J.hermes.askApproval({
+            action: 'webhook',
+            what: '자동화 결과 전송 — ' + J.clip(recipe.prompt, 60),
+            where: recipe.webhook,
+            impact: '요청·계획·결과가 이 주소로 전송됩니다 (결과 ' + J.plain(result).length + '자)'
+          });
+          if (!ap.approved) {
+            logStep('<div class="tools-head"><span class="em">🛡️</span><span>4. 웹훅 전송</span></div>' +
+              '<div class="tools-status">승인하지 않아 전송을 건너뛰었습니다. 영수증에 기록했습니다.</div>');
+            J.toast('웹훅 전송을 건너뛰었습니다');
+            return;
+          }
+        }
         var wl = logStep('<div class="tools-status">④ 웹훅으로 보내는 중…</div>');
         try {
           var res = await fetch(recipe.webhook, {

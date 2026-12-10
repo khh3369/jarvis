@@ -7,10 +7,10 @@
   var doc = root.document;
   function $(id) { return doc.getElementById(id); }
 
-  var TABS = ['studio', 'brain', 'dreamteam', 'talk', 'hub', 'inspector', 'library', 'settings'];
+  var TABS = ['studio', 'brain', 'dreamteam', 'talk', 'hub', 'hermes', 'inspector', 'library', 'settings'];
   /* 하단 탭 6개(390px) · 나머지는 '더보기' 시트 + 스튜디오 바로 가기 */
   var BAR = ['talk', 'studio', 'brain', 'dreamteam', 'hub'];
-  var EXTRA = ['inspector', 'library', 'settings'];
+  var EXTRA = ['hermes', 'inspector', 'library', 'settings'];
   var app = J.app = { tab: 'studio' };
 
   app.refreshState = function () {
@@ -79,6 +79,7 @@
     if (tab === 'library' && J.library) J.library.render();
     if (tab === 'settings' && J.settings) J.settings.render();
     if (tab === 'brain' && J.brain) J.brain.render();
+    if (tab === 'hermes' && J.hermes) J.hermes.render();
     if (tab === 'talk' && J.talk && J.talk.view === 'list') J.talk.renderList();
     if (tab === 'studio' && J.studio) { J.studio.render(); app.renderCustomModules(); }
     if (!opts || !opts.keepScroll) root.scrollTo({ top: 0, behavior: 'instant' in root ? 'instant' : 'auto' });
@@ -103,6 +104,7 @@
   app.moreSheet = function () {
     var rows = [
       { id: 'brain', emoji: '🧠', name: '두뇌', desc: '지식 그래프 · 노트 · 백링크' },
+      { id: 'hermes', emoji: '🧠', name: '자율 엔진', desc: '계획→실행→자기 검증→수정→스킬 학습' },
       { id: 'inspector', emoji: '🔍', name: '앱 분해', desc: 'APK 구조·권한·코드 뜯어보기' },
       { id: 'library', emoji: '🗂️', name: '기록', desc: '자비스·드림팀·AI TALK 기록' },
       { id: 'settings', emoji: '⚙️', name: '설정', desc: '열쇠 · 화면 · 모듈 관리' }
@@ -325,6 +327,7 @@
     J.dreamteam.init();
     J.talk.init();
     if (J.hub) J.hub.init();
+    if (J.hermes) J.hermes.init();
     if (J.inspector) J.inspector.init();
     if (J.brain) J.brain.init();
     if (J.parts) J.parts.init();

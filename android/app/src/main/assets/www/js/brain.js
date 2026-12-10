@@ -32,11 +32,12 @@
     talk:      { label: 'AI TALK',   emoji: '💬', color: '#7C3AED' },
     apk:       { label: 'APK 분석',  emoji: '🔍', color: '#B42318' },
     recipe:    { label: '자동화',    emoji: '🧩', color: '#A9842B' },
+    hermes:    { label: '자율 실행',  emoji: '🧠', color: '#0F766E' },
     answer:    { label: '두뇌 답변', emoji: '🧠', color: '#0891B2' },
     tag:       { label: '태그',      emoji: '#',  color: '#8B9298' },
     ghost:     { label: '빈 링크',   emoji: '◌',  color: '#B9BFC4' }
   };
-  var TYPE_ORDER = ['note', 'studio', 'dreamteam', 'talk', 'apk', 'recipe', 'answer'];
+  var TYPE_ORDER = ['note', 'studio', 'dreamteam', 'talk', 'apk', 'recipe', 'hermes', 'answer'];
 
   var B = {
     data: { ver: 1, notes: [] },
@@ -853,7 +854,7 @@
     doc.querySelectorAll('#br-tabs [data-brtab]').forEach(function (b) {
       b.classList.toggle('on', b.dataset.brtab === B.view);
     });
-    var map = { graph: 'br-graph-view', notes: 'br-notes-view', ask: 'br-ask-view', sync: 'br-sync-view', note: 'br-note-view' };
+    var map = { graph: 'br-graph-view', notes: 'br-notes-view', ask: 'br-ask-view', sync: 'br-sync-view', note: 'br-note-view', facts: 'br-facts-view' };
     Object.keys(map).forEach(function (k) {
       var el = $(map[k]);
       if (el) el.hidden = k !== B.view;
@@ -865,6 +866,18 @@
     if (B.view === 'notes') renderList();
     if (B.view === 'ask') renderAsk();
     if (B.view === 'sync') renderSync();
+    if (B.view === 'facts') renderFactsView();
+  }
+
+  /* ---------- 🔑 핵심 사실 (mem0 · v1.5.0) ---------- */
+  function renderFactsView() {
+    var host = $('br-facts-body');
+    if (!host) return;
+    try {
+      if (J.mem0) J.mem0.sync(B.data.notes);
+      if (J.mem0 && J.mem0.render) { J.mem0.render(host); return; }
+    } catch (e) {}
+    host.innerHTML = '<p class="xs muted">핵심 사실 엔진을 불러오지 못했습니다.</p>';
   }
 
   function renderStats() {
@@ -1052,6 +1065,7 @@
         return '<button class="chip sm" data-tg="' + J.esc(t) + '">#' + J.esc(t) + '</button>';
       }).join('') + '</div>' : '') +
       '<div class="card br-note-card"><div class="br-note-text">' + renderBody(n.body) + '</div></div>' +
+      '<div id="br-note-facts"></div>' +
       '<div class="sec-head" style="padding:0;margin:18px 0 8px"><h3>이 노트를 연결한 자료</h3><span>백링크 ' + back.length + '</span></div>' +
       (back.length ? back.map(noteRow) : '<p class="xs muted" style="padding:2px 0 6px">아직 이 노트를 [[링크]]한 노트가 없습니다. 다른 노트에서 [[' + J.esc(J.clip(n.title, 24)) + ']]를 쓰면 자동으로 연결됩니다.</p>') +
       '<div class="sec-head" style="padding:0;margin:18px 0 8px"><h3>관련 자료</h3><span>공통 태그·키워드</span></div>' +
@@ -1067,6 +1081,12 @@
       '</div>' +
       '<div style="height:20px"></div>';
 
+    try {
+      if (J.mem0 && J.mem0.renderNote) {
+        J.mem0.sync(B.data.notes);
+        J.mem0.renderNote(host.querySelector('#br-note-facts'), n);
+      }
+    } catch (eF) {}
     host.querySelectorAll('[data-wl]').forEach(function (b) {
       b.addEventListener('click', function () {
         var t = b.dataset.wl;
@@ -1789,6 +1809,7 @@
   B.render = function () {
     load();
     bindUI();
+    try { if (J.mem0) J.mem0.sync(B.data.notes); } catch (eM) {}
     showView(B.view === 'note' ? 'notes' : B.view);
   };
 
@@ -1818,7 +1839,7 @@
     load: load, save: save, notes: notes, byId: byId, byTitle: byTitle,
     cleanTitle: cleanTitle, parseLinks: parseLinks, parseTags: parseTags,
     tokens: tokens, stem: stem, autoTags: autoTags, upsertNote: upsertNote,
-    removeNote: removeNote, search: search, localAnswer: localAnswer,
+    removeNote: removeNote, search: search, localAnswer: localAnswer, renderFactsView: renderFactsView,
     collectSources: collectSources, syncAll: syncAll, importFiles: importFiles,
     buildBundle: buildBundle, buildJson: buildJson, parseBlock: parseBlock,
     noteTags: noteTags, renderBody: renderBody, relatedOf: relatedOf, backlinksOf: backlinksOf,

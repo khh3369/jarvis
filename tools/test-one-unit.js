@@ -114,7 +114,8 @@ ok(J.DT.FREE_MODELS.every(m => /:free$/.test(m)), '무료 모델 목록 형식')
 ok(J.DT.STAGES.every(s => J.DT.AIS[s.ai]), '단계별 AI 매핑');
 
 console.log('\n[10] 모듈 레지스트리');
-ok(J.MODULES.length === 8, '기본 모듈 8개(두뇌·앱 분해 포함)', J.MODULES.map(m=>m.id).join(','));
+ok(J.MODULES.length === 9, '기본 모듈 9개(두뇌·자율 엔진·앱 분해 포함)', J.MODULES.map(m=>m.id).join(','));
+ok(J.modules.isOn('hermes') === true, '자율 엔진 모듈 기본 ON');
 ok(J.modules.isOn('brain') === true, '두뇌 모듈 기본 ON');
 ok(J.modules.get('brain').tab === true, '두뇌는 하단 탭 대상');
 ok(J.modules.isOn('inspector') === true, '앱 분해 모듈 기본 ON');
