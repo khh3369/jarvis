@@ -28,6 +28,8 @@
   var BOTS = {
     orca:    { name: 'Orca', emoji: '🐋', role: '계획·분배·총괄' },
     gemini:  { name: '제미나이', emoji: '✨', role: '조사·자료' },
+    groq:    { name: 'Groq', emoji: '⚡', role: '초고속 초안' },
+    sambanova: { name: 'SambaNova', emoji: '🌊', role: '대체 추론' },
     claude:  { name: '클로드', emoji: '✳️', role: '작성·정리' },
     chatgpt: { name: '챗GPT', emoji: '🤖', role: '검수·반박' },
     local:   { name: '내 서버', emoji: '🖥️', role: '실행·자동화' }

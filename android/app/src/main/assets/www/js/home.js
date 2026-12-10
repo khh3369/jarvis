@@ -1,6 +1,6 @@
 /* =========================================================
-   알파 에이전트 — AI 마중 홈 (v1.6.0)
-   앱을 열면 알파 가 먼저 마중 나와 바로 지시를 받습니다.
+   알파 에이전트 — 알파 홈 (v1.6.0 · v1.6.2 인사)
+   앱을 열면 알파가 인사하며 바로 지시를 받습니다.
    한마디 지시 → 의도 파악 → 뒤에서 알맞은 모듈 실행 →
    같은 화면의 대화 흐름으로 결과를 대령합니다.
    · 자율 엔진(알파-Hermes Lite) · AI TALK · 드림팀 · 두뇌 · 스튜디오
@@ -68,16 +68,44 @@
 
   function greet() {
     var h = new Date().getHours();
-    var sal = h < 5 ? '늦은 밤이네요' : h < 11 ? '좋은 아침입니다' : h < 14 ? '점심시간이네요' : h < 19 ? '좋은 오후입니다' : '좋은 저녁입니다';
-    return sal + ', 대표님.';
+    return h < 5 ? '늦은 밤입니다' : h < 11 ? '좋은 아침입니다' : h < 14 ? '점심시간이네요' : h < 19 ? '좋은 오후입니다' : '좋은 저녁입니다';
   }
+
+  /* 애플 초기 설정처럼 — 코어 아래에서 다국어 인사가 부드럽게 바뀝니다.
+     prefers-reduced-motion 이면 '안녕하세요' 하나로 고정합니다. */
+  var GREETINGS = ['안녕하세요', 'Hello', 'Bonjour', 'こんにちは', 'Hola', 'Ciao', 'Hallo', '你好'];
+  var hiTimer = null, hiIdx = 0;
+  function reducedMotion() {
+    try { return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
+  function startGreetings() {
+    var el = $('kore-hi');
+    if (!el || hiTimer) return;
+    hiIdx = 0;
+    el.textContent = GREETINGS[0];
+    el.classList.remove('swap');
+    if (reducedMotion()) return;
+    hiTimer = setInterval(function () {
+      var node = $('kore-hi');
+      if (!node) { clearInterval(hiTimer); hiTimer = null; return; }
+      hiIdx = (hiIdx + 1) % GREETINGS.length;
+      node.classList.add('swap');
+      root.setTimeout(function () {
+        node.textContent = GREETINGS[hiIdx];
+        node.classList.remove('swap');
+      }, 260);
+    }, 3200);
+    if (hiTimer && hiTimer.unref) hiTimer.unref();
+  }
+  H.greetings = GREETINGS;
+  H.startGreetings = startGreetings;
 
   function statsHTML(st) {
     var out = [];
     out.push('<span class="kstat' + (st.ai ? ' on' : ' off') + '"><b>' + st.ai + '</b><span>개 AI 연결</span></span>');
     out.push('<span class="kstat"><b>' + st.notes + '</b><span>두뇌 노트</span></span>');
     out.push('<span class="kstat"><b>' + st.skills + '</b><span>학습 스킬</span></span>');
-    if (!st.ai) out.push('<button class="kstat key" type="button" data-korekeys="1">🔑 무료 키 넣기</button>');
+    if (!st.ai) out.push('<button class="kstat key" type="button" data-korekeys="1">🚀 무료 열쇠 1분 세팅</button>');
     st.limits.forEach(function (l) {
       out.push('<span class="kstat limit" data-cd-svc="' + l.service + '"><b data-cd-until="' + (Date.now() + l.left) + '" data-cd="short">' + J.cdText('short', l.left) + '</b><span>' +
         J.esc((J.SERVICES[l.service] || {}).label || l.service) + ' 후 풀림</span></span>');
@@ -94,17 +122,24 @@
 
   function paintHead() {
     var st = stats();
-    var g = $('kore-greet'), s = $('kore-sub'), box = $('kore-stats'), k = $('kore-kicker');
-    if (g) g.textContent = greet();
+    var s = $('kore-sub'), box = $('kore-stats'), k = $('kore-kicker'), gs = $('kore-greet-sub');
+    if (gs) gs.textContent = '알파입니다 · ' + greet();
     if (s) s.textContent = subLine(st);
-    if (k) k.textContent = '알파 · 마중' + (J.demoActive() ? ' · 체험 모드' : '');
+    if (k) k.textContent = '✦ ALPHA' + (J.demoActive() ? ' · 체험 모드' : '');
     if (box) {
       box.innerHTML = statsHTML(st);
       J.bindCountdowns(box, function () { paintHead(); refreshStatus(); });
       var kb = box.querySelector('[data-korekeys]');
-      if (kb) kb.addEventListener('click', function () { J.openKeySetup(); });
+      if (kb) kb.addEventListener('click', function () { openWizard(); });
     }
+    startGreetings();
   }
+  /* 무료 열쇠 마법사 — 설정 안에서 열리도록 (v1.6.2) */
+  function openWizard() {
+    if (J.settings && J.settings.wizard) { J.settings.wizard(); return; }
+    J.openKeySetup();
+  }
+  J.openKeyWizard = openWizard;
   H.paintHead = paintHead;
 
   /* ------------------------------------------------ 의도 파악 */
@@ -200,6 +235,7 @@
     var out = '';
     if (m.progress) out += stepsHTML(m.progress);
     if (m.text) out += '<div class="ktext">' + J.md(m.text) + '</div>';
+    if (m.routeText) out += '<div class="kroute">' + J.esc(m.routeText) + '</div>';
     if (m.streaming && !m.text) out += '<span class="typing"><i></i><i></i><i></i></span>';
     out += actionsHTML(m);
     return out;
@@ -399,7 +435,11 @@
         if (now - last > 70) { last = now; updateBubble(m); }
       },
       onNotice: function (msg) { m.notice = msg; },
-      onFallback: function (c) { m.via = (J.SERVICES[c.service] || {}).label; }
+      onFallback: function (c) { m.via = (J.SERVICES[c.service] || {}).label; },
+      onRoute: function (route) {
+        var t = J.aiRelayText ? J.aiRelayText(route) : '';
+        if (t) { m.routeText = t; updateBubble(m); }
+      }
     });
     m.text = out;
     m.streaming = false;
@@ -442,6 +482,8 @@
       return;
     }
     m.progress.steps.forEach(function (s) { if (s.status !== 'fail') s.status = 'done'; });
+    var rt = (J.dreamteam.routes || []).filter(Boolean).pop();
+    if (rt) m.routeText = rt;
     m.text = final;
     m.extra = { module: 'dreamteam' };
     m.streaming = false;
@@ -494,6 +536,7 @@
         '**확인**\n' + ((b.errors && b.errors.length) ? b.errors.length + '건 자동 수정 이력이 있습니다.' : '오류 없이 완성 단계까지 갔습니다.');
     } else if (last) {
       m.text = last.text;
+      if (last.routeText) m.routeText = last.routeText;
     } else {
       m.text = 'AI들이 답하지 못했습니다. AI TALK 탭에서 상태를 확인해 주세요.';
       m.error = true;
@@ -722,6 +765,8 @@
     });
     var links = $('kore-empty');
     if (links) links.addEventListener('click', function (e) {
+      var w = e.target.closest('[data-wizard]');
+      if (w) { openWizard(); return; }
       var n = e.target.closest('[data-nav="more"]');
       if (n) J.app.moreSheet();
     });

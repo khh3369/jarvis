@@ -70,8 +70,8 @@ try:
 
         page.evaluate("() => J.app.go('settings')"); time.sleep(0.5)
         st = page.locator("#set-root").inner_text()
-        ok("알파 에이전트" in st and "1.6.1" in st, "설정에 브랜드·버전 표시")
-        ok(page.locator("#set-ver").inner_text().startswith("1.6.1"), "설정 하단 버전 1.6.1")
+        ok("알파 에이전트" in st and "1.6.2" in st, "설정에 브랜드·버전 표시")
+        ok(page.locator("#set-ver").inner_text().startswith("1.6.2"), "설정 하단 버전 1.6.2")
 
         page.evaluate("() => window.__jvBack()"); time.sleep(0.3)
         ok(page.locator("#screen-home").is_visible(), "뒤로 가기 → 홈")

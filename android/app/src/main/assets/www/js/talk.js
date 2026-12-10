@@ -212,7 +212,8 @@
       '<div class="tb"><div class="tn"><b>' + J.esc(ai.name) + '</b>' +
       (ai.frame ? '<span class="frame-tag">' + J.esc(ai.frame.name) + '</span>' : '') +
       '<span class="role">' + J.esc(m.role || ai.role) + '</span></div>' +
-      '<div class="tbub">' + (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>') + '</div>' +
+      '<div class="tbub">' + (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>') +
+      (m.routeText && !m.streaming ? '<div class="kroute">' + J.esc(m.routeText) + '</div>' : '') + '</div>' +
       (m.agents && m.agents.length ? '<div class="agent-report"><b>산하 에이전트 보고</b>' + m.agents.map(function (a) {
         return '<div class="ar"><span class="em">·</span><span>' + J.esc(a) + '</span></div>';
       }).join('') + '</div>' : '') +
@@ -406,6 +407,10 @@
         maxTokens: tokens || 1200,
         limitBudget: opts.limitBudget,
         onWait: opts.onWait,
+        onRoute: function (route) {
+          var t = J.aiRelayText ? J.aiRelayText(route) : '';
+          if (t) m.routeText = t;
+        },
         onDelta: function (d) {
           m.text += d;
           var now = Date.now();

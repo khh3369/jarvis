@@ -84,7 +84,7 @@
         J.avatar('jarvis', { cls: 'av', title: who }) +
         '<div class="body"><div class="who"><b>' + J.esc(who) + '</b><span>' + J.fmtTime(m.at) + '</span>' +
         (m.demo ? '<span class="pill" style="padding:1px 7px;font-size:11px">체험</span>' : '') + '</div>' +
-        '<div class="bubble' + ((m.nokey || m.recover || m.keyfail) ? ' bare' : '') + '">' + (m.nokey ? J.nokeyCard() : m.recover ? J.aiRecoverCard(m.recover) : m.keyfail ? J.aiKeyCard(m.keyfail, { retry: true }) : (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>')) + '</div>' +
+        '<div class="bubble' + ((m.nokey || m.recover || m.keyfail) ? ' bare' : '') + '">' + (m.nokey ? J.nokeyCard() : m.recover ? J.aiRecoverCard(m.recover) : m.keyfail ? J.aiKeyCard(m.keyfail, { retry: true }) : (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>') + (m.routeText ? '<div class="kroute">' + J.esc(m.routeText) + '</div>' : '')) + '</div>' +
         (m.streaming || m.nokey || m.recover || m.keyfail ? '' : actionsHTML(m)) + '</div>';
       if (m.nokey) {
         J.bindNokeyCard(el, { onTrial: m.retry || function () { J.toast('🎭 체험 모드를 켰습니다 — 같은 질문을 한 번 더 보내면 예시 답변이 나옵니다'); } });
@@ -143,7 +143,8 @@
       if (J.bindKeyCard) J.bindKeyCard(b, { fail: m.keyfail, onRetry: m.retryFn, onChanged: function () { render(); } });
       return;
     }
-    b.innerHTML = m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>';
+    b.innerHTML = (m.text ? J.md(m.text) : '<span class="typing"><i></i><i></i><i></i></span>') +
+      (m.routeText ? '<div class="kroute">' + J.esc(m.routeText) + '</div>' : '');
   }
 
   /* ------------------------------------------------ 입력 */
@@ -358,7 +359,11 @@
           if (now - throttled > 60) { throttled = now; updateBubble(m); }
         },
         onNotice: function (msg) { showNotice(msg); },
-        onFallback: function (c) { m.via = (J.SERVICES[c.service] || {}).label; }
+        onFallback: function (c) { m.via = (J.SERVICES[c.service] || {}).label; },
+        onRoute: function (route) {
+          var t = J.aiRelayText ? J.aiRelayText(route) : '';
+          if (t) { m.routeText = t; updateBubble(m); }
+        }
       });
       m.text = text;
       m.streaming = false;
@@ -482,7 +487,7 @@
 
   root.__jvOnSpeech = function (obj) {
     var o = typeof obj === 'string' ? JSON.parse(obj) : obj;
-    /* 홈(AI 마중 홈)이 열려 있으면 알파 입력창으로 (v1.6.0) */
+    /* 홈(알파 홈)이 열려 있으면 알파 입력창으로 (v1.6.0) */
     if (J.app && J.app.tab === 'home' && J.home && J.home.receiveSpeech) { J.home.receiveSpeech(o); return; }
     if (o.error) { J.toast(o.error); return; }
     if (o.text) {

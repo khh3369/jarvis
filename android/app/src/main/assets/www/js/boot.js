@@ -105,7 +105,7 @@
   /* ------------------------------------------------ 더보기 시트 */
   app.moreSheet = function () {
     var rows = [
-      { id: 'home', emoji: '🏠', name: 'AI 마중 홈', desc: '알파가 먼저 마중 나오는 첫 화면' },
+      { id: 'home', emoji: '🏠', name: '알파 홈', desc: '인사와 함께 바로 지시하는 첫 화면' },
       { id: 'brain', emoji: '🧠', name: '두뇌', desc: '지식 그래프 · 노트 · 백링크' },
       { id: 'hermes', emoji: '🧠', name: '자율 엔진', desc: '계획→실행→자기 검증→수정→스킬 학습' },
       { id: 'inspector', emoji: '🔍', name: '앱 분해', desc: 'APK 구조·권한·코드 뜯어보기' },
@@ -221,7 +221,7 @@
     J.ST.settings.seenIntro = true;
     J.saveSettings();
     J.sheet({
-      title: '알파가 먼저 마중 나옵니다',
+      title: '안녕하세요. 알파입니다',
       body: '<div style="padding:4px 0 8px">' +
         '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">🙋</span><div><b>한마디만 하세요</b><p class="small muted" style="margin-top:2px">“여수 여행 2박 3일 일정 짜줘”처럼 편하게. 알파가 의도를 읽고 알맞은 방식으로 처리합니다.</p></div></div>' +
         '<div class="row" style="align-items:flex-start;gap:12px;padding:10px 0"><span style="font-size:22px">⚡</span><div><b>결과는 이 화면에서</b><p class="small muted" style="margin-top:2px">뒤에서 자율 엔진 · AI TALK · 드림팀 · 두뇌가 일하고, 알파가 같은 화면에 대령합니다.</p></div></div>' +

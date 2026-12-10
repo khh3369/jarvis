@@ -1953,3 +1953,76 @@ html[data-theme="dark"] .wt-step .n{ color:var(--brand-2); }
   .kc-arc, .kc-sphere, .kc-glow, .k-spark, .kc-ring.r1, .kc-ring.r2, .tabbtn.on::before{ animation:none !important; }
   .vx-wave span{ transition:none; }
 }
+
+/* =========================================================
+   v1.6.2 — 공식 무료 AI 4대 릴레이 · 1분 세팅 마법사 · 다국어 인사
+   ========================================================= */
+
+/* 홈 인사 — 애플 초기 설정처럼 부드럽게 바뀌는 다국어 인사 */
+.khi{ display:inline-block; transition:opacity .26s var(--ease), transform .26s var(--ease); }
+.khi.swap{ opacity:0; transform:translateY(-6px); }
+.kore-greet-sub{ margin-top:4px; font-size:var(--fs-xs); color:var(--muted); letter-spacing:.01em; }
+@media (prefers-reduced-motion: reduce){ .khi{ transition:none; } }
+
+/* 응답 카드 하단 — 어느 엔진이 처리했는지(자동 우회) */
+.kroute{
+  margin-top:10px; padding:7px 10px; border-radius:12px;
+  background:var(--brand-softer); border:1px solid rgba(16,163,127,.18);
+  color:var(--brand); font-size:var(--fs-2xs); font-weight:650; line-height:1.5;
+}
+html[data-theme="dark"] .kroute{ color:var(--brand-2); }
+
+/* 열쇠 보관함 머리 */
+.keys-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.keys-head h4{ margin:0; }
+
+/* 🚀 무료 열쇠 1분 세팅 마법사 */
+.wz-retired{
+  margin-top:8px; padding:8px 10px; border-radius:12px;
+  background:var(--warn-soft); border:1px solid rgba(181,71,8,.18);
+  color:var(--warn); font-size:var(--fs-2xs); line-height:1.55;
+}
+.wz-list{ margin-top:10px; display:flex; flex-direction:column; gap:8px; }
+.wz-step{ padding:10px 11px; border-radius:14px; background:var(--surface); border:1px solid var(--line); }
+.wz-top{ display:flex; align-items:center; gap:6px; min-width:0; }
+.wz-top b{ font-size:var(--fs-sm); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wz-step .n{
+  flex:none; width:22px; height:22px; border-radius:50%; display:grid; place-items:center;
+  background:var(--brand-soft); color:var(--brand); font-size:11px; font-weight:800;
+}
+.wz-bot{ display:flex; align-items:center; gap:8px; margin-top:5px; padding-left:30px; }
+.wz-bot span{ flex:1 1 auto; min-width:0; font-size:var(--fs-2xs); color:var(--muted); line-height:1.45; }
+.wz-bot .btn{ flex:none; }
+.wz-badge{
+  font-style:normal; font-size:9.5px; font-weight:800; letter-spacing:.02em;
+  padding:1px 6px; border-radius:999px; background:var(--brand-soft); color:var(--brand);
+  vertical-align:2px;
+}
+.wz-st{ flex:none; margin-left:auto; font-size:var(--fs-2xs); padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+.wz-st.ok{ background:rgba(8,116,67,.10); color:var(--ok); border-color:rgba(8,116,67,.22); }
+.wz-st.bad{ background:var(--danger-soft); color:var(--danger); border-color:rgba(180,35,24,.22); }
+.wz-open{ flex:none; }
+.wz-count{ margin-top:8px; font-size:var(--fs-2xs); color:var(--muted); line-height:1.5; }
+.wz-clip{ margin-top:12px; padding-top:12px; border-top:1px dashed var(--line); }
+.wz-hint{ display:block; margin-top:6px; font-size:var(--fs-2xs); color:var(--muted); line-height:1.5; }
+.wz-msg{ margin-top:8px; font-size:var(--fs-2xs); line-height:1.5; }
+.wz-msg.ok{ color:var(--ok); }
+.wz-msg.warn{ color:var(--warn); }
+.wz-msg.bad{ color:var(--danger); }
+.wz-found{ margin-top:8px; padding:10px 12px; border-radius:14px; background:var(--brand-soft); border:1px solid rgba(16,163,127,.24); }
+.wz-found.bad{ background:var(--warn-soft); border-color:rgba(181,71,8,.24); }
+.wz-found b{ display:block; font-size:var(--fs-sm); }
+.wz-found span{ display:block; margin-top:3px; font-size:var(--fs-2xs); color:var(--muted); line-height:1.5; }
+.wz-paste{ margin-top:10px; }
+.wz-paste summary{ cursor:pointer; font-size:var(--fs-xs); color:var(--muted); padding:6px 0; }
+.wz-paste textarea{
+  width:100%; margin-top:6px; border-radius:12px; border:1px solid var(--line-2);
+  background:var(--surface-2); color:var(--ink); padding:10px; font-size:var(--fs-sm);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (max-width:360px){
+  .wz-bot{ flex-wrap:wrap; padding-left:28px; }
+  .wz-bot .btn{ margin-left:auto; }
+  .kore-greet-sub{ font-size:12px; }
+  .ai-chip{ min-width:70px; }
+}

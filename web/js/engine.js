@@ -14,6 +14,7 @@
   var limitT = null;            // 한도 카운트다운 틱
   var limitListeners = [];      // 한도가 풀릴 때 알림
   var lastFail = null;          // 마지막 실패 {service, model, kind, status, detail}
+  var lastRoute = null;         // 마지막 성공 경로 {service, model, relay:[...]} (v1.6.2)
   var activity = {};            // service -> 지금 호출 중인 수 (실시간 접속 상태 바)
   var activityListeners = [];
   function fp(key) { return String(key || '').slice(0, 8) + '|' + String(key || '').length; }
@@ -49,13 +50,16 @@
   }
 
   /* ---------------------------------------------- 무료 한도(429) 복구 도구 */
-  /* 무료 모델 풀 — 429가 나면 같은 열쇠로 다른 무료 모델을 차례로 시도합니다. */
+  /* 무료 모델 풀 — 429가 나면 같은 열쇠로 다른 무료 모델을 차례로 시도합니다.
+     v1.6.2 — 2026-12-01 부로 Gemini 2.5/2.0 계열이 라우팅·종료되어 현재 무료 모델로 교체 */
   var FREE_POOL = {
-    gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'],
+    gemini: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemma-4-31b-it'],
+    groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'],
+    sambanova: ['gpt-oss-120b', 'gemma-4-31B-it'],
     openrouter: []
   };
   function poolFor(svc) {
-    if (svc === 'gemini') return FREE_POOL.gemini.slice();
+    if (FREE_POOL[svc] && FREE_POOL[svc].length) return FREE_POOL[svc].slice();
     if (svc === 'openrouter') {
       var base = (J.DT && J.DT.FREE_MODELS && J.DT.FREE_MODELS.length)
         ? J.DT.FREE_MODELS.slice()
@@ -94,7 +98,7 @@
   /* 지금 무료로 쓸 수 있는 열쇠 수 — 1개 이하면 '안전 모드' */
   J.aiFreeKeyCount = function () {
     var n = 0;
-    ['gemini', 'openrouter'].forEach(function (s) { n += J.keyList(s).length; });
+    J.FREE_SERVICES.forEach(function (s) { n += J.keyList(s).length; });
     return n;
   };
   J.aiSafeMode = function () {
@@ -248,6 +252,39 @@
   };
   J.aiClearPressure = function () { cooldown = {}; badKeys = {}; globalLimit = 0; serviceLimit = {}; persistLimits(); };
   J.aiLastFail = function () { return lastFail; };
+  J.aiLastRoute = function () { return lastRoute; };
+
+  /* 모델 이름을 사람이 읽기 좋게 — openai/gpt-oss-120b → GPT-OSS 120B */
+  function prettyModel(m) {
+    var s = String(m || '').replace(/:free$/i, '');
+    var tail = s.split('/').pop();
+    var map = {
+      'gpt-oss-120b': 'GPT-OSS 120B', 'gpt-oss-20b': 'GPT-OSS 20B', 'gemma-4-31B-it': 'Gemma 4 31B',
+      'gemma-4-31b-it': 'Gemma 4 31B', 'qwen/qwen3.8-27b': 'Qwen 3.8 27B', 'qwen3.8-27b': 'Qwen 3.8 27B'
+    };
+    if (map[tail]) return map[tail];
+    if (/^gemini-/.test(tail)) {
+      return tail.replace(/^gemini-/, 'Gemini ').replace(/-/g, ' ').replace(/\b(\w)/g, function (c) { return c.toUpperCase(); }).replace(/\bLite\b/, 'Lite');
+    }
+    return tail.replace(/[-_]/g, ' ').replace(/\b(\w)/g, function (c) { return c.toUpperCase(); });
+  }
+  J.prettyModel = prettyModel;
+
+  var KIND_WORD = { limit: '한도', key: '열쇠 거절', server: '서버 혼잡', model: '모델 없음', credit: '크레딧 없음', network: '연결 끊김', empty: '반응 없음', http: '오류' };
+
+  /* 응답 카드 하단 한 줄 — "⚡ Gemini 한도(429) → Groq(GPT-OSS 120B)로 자동 우회 완료" */
+  J.aiRelayText = function (route) {
+    if (!route) return '';
+    var first = (route.relay && route.relay[0]) || null;
+    if (!first) return '';
+    var from = (J.SERVICES[first.service] || {}).label || first.service;
+    var to = (J.SERVICES[route.service] || {}).label || route.service;
+    var word = KIND_WORD[first.kind] || '오류';
+    var head = '⚡ ' + from + ' ' + word + (first.status ? '(' + first.status + ')' : '') + ' → ' + to +
+      (route.model ? '(' + prettyModel(route.model) + ')' : '') + '로 자동 우회 완료';
+    var n = (route.relay || []).length;
+    return head + (n > 1 ? ' · ' + n + '번 갈아탐' : '');
+  };
 
   function noteLimit(key, ms, service, plan) {
     var until = Date.now() + (ms || 30e3);
@@ -558,8 +595,9 @@
         keys.forEach(function (k) { push(svc, k.key, m, i === 0 ? 'model' : 'model' + (i + 1)); });
       });
     }
-    /* 3) 다른 서비스의 모든 열쇠 (무료 우선, 유료는 뒤에) */
-    ['gemini', 'openrouter', 'openai', 'anthropic', 'local'].forEach(function (s2) {
+    /* 3) 다른 서비스의 모든 열쇠 (공식 무료 엔진 순서, 유료는 뒤에)
+       v1.6.2 — 한 엔진이 429로 막히면 바로 다음 공식 무료 엔진으로 넘어갑니다. */
+    J.SERVICE_ORDER.forEach(function (s2) {
       if (s2 === svc) return;
       if (s2 === 'local') {
         if (!J.ST.settings.local.base) return;
@@ -626,12 +664,19 @@
       var singleConn = Object.keys(capKeys).length <= 1;
       var maxRounds = singleConn ? 2 : 3;   /* 대안이 없으면 한 번만 더 시도 */
       var lastErr = null, firstErr = null, waited = 0, round = 0;
+      /* v1.6.2 — 무중단 릴레이 기록: 어느 엔진이 막혀서 어느 엔진이 답했는지 */
+      var relay = [], perSvc = {}, t0 = Date.now();
+      var multiSvc = J.readyServices().length > 1;
       while (round < maxRounds) {
         var chain = candidates(target, round);
         if (!chain.length) break;
         for (var i = 0; i < chain.length; i++) {
           var c = chain[i];
           if (opts.signal && opts.signal.aborted) throw J.abortErr();
+          /* 한 엔진이 한도·장애로 두 번 막히면 그 엔진은 뒤에서 카운트다운만 돌리고,
+             지금 요청은 다음 공식 무료 엔진으로 즉시 넘깁니다(0.1초 스마트 우회). */
+          if (multiSvc && (perSvc[c.service] || 0) >= 2) continue;
+          perSvc[c.service] = (perSvc[c.service] || 0) + 1;
           try {
             var moved = i > 0 || round > 0;
             if (moved && opts.onNotice) opts.onNotice((NOTICE[lastErr && lastErr.kind] || '다른 연결로 시도합니다') + ' · ' + (J.SERVICES[c.service] || {}).label);
@@ -648,6 +693,12 @@
             clearLimit(c.key, c.service);
             lastFail = null;
             scheduleState();
+            var route = {
+              service: c.service, model: c.model, keyMask: c.key ? J.maskKey(c.key) : '',
+              target: target, relay: relay.slice(), tries: relay.length + 1, ms: Date.now() - t0, at: Date.now()
+            };
+            lastRoute = route;
+            if (typeof opts.onRoute === 'function') { try { opts.onRoute(route); } catch (eR) {} }
             return text;
           } catch (e) {
             if (J.isAbort(e)) throw e;
@@ -655,6 +706,7 @@
             if (!firstErr) firstErr = e;
             var k = classify(e);
             if (k === 'key' && c.key) startBad(c.key, 5 * 60e3);
+            relay.push({ service: c.service, model: c.model, kind: k, status: e.status || 0, detail: J.clip(String(e.detail || ''), 100) });
           }
         }
         /* 모든 후보 소진 — 429/서버 혼잡이면 잠시 기다렸다가 다른 무료 모델로 다시.
@@ -677,7 +729,9 @@
       /* 카드에는 '왜 처음 막혔는지'(대표 모델)를 보여 주고, 시도한 대안은 따로 안내합니다 */
       var fail = failOf(firstErr || lastErr);
       if (fail) fail.tried = candidates(target, 0).length;
+      if (fail) fail.relay = relay.slice();
       lastFail = fail;
+      lastRoute = null;
       scheduleState();
       var e2 = err('allfail', friendly(lastErr), { last: lastErr, fail: fail, coolLeft: J.aiCooldownLeft() });
       throw e2;
@@ -1284,6 +1338,10 @@
   /* ------------------------------- 열쇠 없음 · 체험 모드 안내 카드 (v1.4.1)
      키도 없고 체험 모드도 꺼져 있으면 예시 답을 대신 내보내지 않고 이 카드를 보여 줍니다. */
   J.openKeySetup = function () {
+    /* v1.6.2 — 1분 세팅 마법사가 있으면 바로 그걸 엽니다 */
+    if (J.settings && J.settings.wizard && root.document) {
+      try { J.settings.wizard(); return; } catch (e) {}
+    }
     if (J.app) J.app.go('settings');
     setTimeout(function () {
       var doc = root.document;
@@ -1293,7 +1351,7 @@
       var inp = doc.querySelector('[data-keyin="gemini"]');
       if (inp) setTimeout(function () { try { inp.focus(); } catch (e) {} }, 320);
     }, 120);
-    J.toast('무료 키는 10초면 발급됩니다 — 제미나이 또는 OpenRouter');
+    J.toast('무료 키는 1분이면 발급됩니다 — 제미나이 · Groq · SambaNova · OpenRouter');
   };
 
   J.nokeyCard = function (opts) {
@@ -1305,11 +1363,11 @@
       '<div class="nk-tx"><b>아직 API 키가 연결되지 않아 실제 AI가 답할 수 없습니다.</b>' +
       '<span>예시 답변을 대신 보여 드리지 않습니다. 무료 키 하나면 바로 진짜 답이 나옵니다.</span></div></div>' +
       '<div class="nk-actions">' +
-      '<button class="btn primary sm" data-nk="keys" type="button">🔑 무료 API 키 넣기</button>' +
+      '<button class="btn primary sm" data-nk="keys" type="button">🚀 무료 열쇠 1분 세팅</button>' +
       '<button class="btn ghost sm" data-nk="trial" type="button">🎭 필요할 때만 체험 모드 켜기</button>' +
       '</div>' +
       (legacy ? '<button class="nk-legacy" data-nk="legacy" type="button">기존 AI TALK(debate)에 넣은 키 ' + legacy + '개 가져오기</button>' : '') +
-      '<p class="nk-note">체험 모드는 설정 › 🎭 체험 모드에서 언제든 끌 수 있습니다.</p>' +
+      '<p class="nk-note">체험 모드는 설정 › 🎭 체험 모드에서 언제든 끌 수 있습니다 · 무료 열쇠: Gemini · Groq · SambaNova · OpenRouter</p>' +
       '</div>';
   };
 

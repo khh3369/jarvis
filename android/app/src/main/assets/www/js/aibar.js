@@ -13,14 +13,19 @@
   var doc = root.document;
   function $(id) { return doc && doc.getElementById(id); }
 
-  /* 앱이 실제로 부를 수 있는 연결 — 이름은 앱에서 쓰는 AI 이름 그대로 */
-  var ITEMS = [
+  /* 앱이 실제로 부를 수 있는 연결 — 이름은 앱에서 쓰는 AI 이름 그대로
+     v1.6.2 — 공식 무료 엔진 4종을 항상 보여 주고, 유료·내 서버는 연결했을 때만 표시합니다. */
+  var FREE_ITEMS = [
     { id: 'gemini', service: 'gemini', brand: 'gemini', name: '제미나이' },
-    { id: 'chatgpt', service: 'openai', brand: 'chatgpt', name: '챗GPT' },
-    { id: 'claude', service: 'anthropic', brand: 'claude', name: '클로드' },
-    { id: 'grok', service: 'openrouter', brand: 'grok', name: '그록' },
-    { id: 'local', service: 'local', brand: 'alpha', name: '내 서버' }
+    { id: 'groq', service: 'groq', brand: 'groq', name: 'Groq' },
+    { id: 'sambanova', service: 'sambanova', brand: 'sambanova', name: 'Samba' },
+    { id: 'openrouter', service: 'openrouter', brand: 'openrouter', name: '라우터' }
   ];
+  var PAID_ITEMS = [
+    { id: 'chatgpt', service: 'openai', brand: 'chatgpt', name: '챗GPT' },
+    { id: 'claude', service: 'anthropic', brand: 'claude', name: '클로드' }
+  ];
+  var ITEMS = FREE_ITEMS;   /* 기본 목록(테스트·호환) */
 
   var S = {};
   J.aiBar = S;
@@ -59,12 +64,13 @@
 
   function items() {
     var st = J.ST && J.ST.settings;
-    return ITEMS.filter(function (it) {
-      if (it.service !== 'local') return true;
-      /* 내 서버는 주소가 있을 때만 보여 줍니다 (없으면 줄만 차지) */
-      return !!(st && st.local && st.local.base);
-    });
+    var list = FREE_ITEMS.slice();
+    PAID_ITEMS.forEach(function (it) { if (!st || J.hasKey(it.service)) list.push(it); });
+    /* 내 서버는 주소가 있을 때만 보여 줍니다 (없으면 줄만 차지) */
+    if (st && st.local && st.local.base) list.push({ id: 'local', service: 'local', brand: 'alpha', name: '내 서버' });
+    return list;
   }
+  S.items = items;
 
   function chip(it) {
     var st = S.stateOf(it.service);
@@ -125,7 +131,7 @@
   };
 
   function scheduleTick() {
-    var need = ITEMS.some(function (it) { return S.stateOf(it.service).left > 0; });
+    var need = items().some(function (it) { return S.stateOf(it.service).left > 0; });
     if (S.timer) { clearTimeout(S.timer); S.timer = null; }
     if (!need) return;
     S.timer = setTimeout(function () { S.timer = null; S.update(); }, 1000);
@@ -134,7 +140,7 @@
 
   /* ---------------------------------------------- 탭 → 상세 시트 */
   S.sheet = function (service) {
-    var it = ITEMS.filter(function (x) { return x.service === service; })[0] || ITEMS[0];
+    var it = items().filter(function (x) { return x.service === service; })[0] || items()[0];
     var st = S.stateOf(service);
     var ks = J.keyStatus ? J.keyStatus(service) : null;
     var keyText;

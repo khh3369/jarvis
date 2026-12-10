@@ -44,7 +44,7 @@ function fresh(opts) {
   console.log('\n[1] 버전 · 브랜드 · 기존 데이터 호환');
   {
     const J = fresh();
-    eq(J.VERSION, '1.6.1', 'core.js 버전 1.6.1');
+    eq(J.VERSION, '1.6.2', 'core.js 버전 1.6.2');
     eq(J.BRAND, '알파 에이전트', '브랜드 이름 알파 에이전트');
     eq(J.CORE_NAME, '알파', '마중 AI 애칭 알파');
     eq(J.LS.settings, 'jarvisOne.settings.v1', '기존 localStorage 키 그대로 (데이터 보존)');
@@ -55,7 +55,7 @@ function fresh(opts) {
     ok(idx.includes('<h1>알파 에이전트</h1>'), '상단 브랜드명 알파 에이전트');
     ok(idx.includes('id="screen-home"'), 'AI 마중 홈 화면 존재');
     ok(idx.includes('id="kore-core"') && idx.includes('id="kore-input"'), '숨 쉬는 코어 아바타 · 지시 입력창');
-    ok(idx.includes('js/home.js?v=1.6.1'), 'index.html 에 home.js');
+    ok(idx.includes('js/home.js?v=1.6.2'), 'index.html 에 home.js');
     ok(idx.includes('data-goto="home"'), '상단 로고 → 홈 진입');
     ok(idx.includes('data-tab="talk"') && idx.includes('data-tab="studio"') && idx.includes('data-tab="brain"') &&
       idx.includes('data-tab="dreamteam"') && idx.includes('data-tab="hub"') && idx.includes('data-nav="more"'),
@@ -69,14 +69,14 @@ function fresh(opts) {
     ok(man.icons.some(i => i.purpose === 'maskable'), 'manifest maskable 아이콘');
 
     const sw = fs.readFileSync(path.join(ROOT, 'web/sw.js'), 'utf8');
-    ok(sw.includes('alpha-agent-v1.6.1'), '서비스워커 캐시 v1.6.1');
+    ok(sw.includes('alpha-agent-v1.6.2'), '서비스워커 캐시 v1.6.1');
     ok(sw.includes('./js/home.js'), '서비스워커가 home.js 캐시');
 
     const strings = fs.readFileSync(path.join(ROOT, 'android/app/src/main/res/values/strings.xml'), 'utf8');
     ok(strings.includes('알파 에이전트'), '안드로이드 앱 표시 이름 알파 에이전트');
     const gr = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle.kts'), 'utf8');
-    ok(/versionCode\s*=\s*11/.test(gr), 'APK versionCode 11');
-    ok(/versionName\s*=\s*"1\.6\.1"/.test(gr), 'APK versionName 1.6.1');
+    ok(/versionCode\s*=\s*12/.test(gr), 'APK versionCode 12');
+    ok(/versionName\s*=\s*"1\.6\.2"/.test(gr), 'APK versionName 1.6.2');
   }
 
   console.log('\n[2] 카운트다운 표기 · 한도 계획');

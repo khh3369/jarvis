@@ -38,6 +38,27 @@
       bg: 'linear-gradient(145deg,#4285F4,#9B72CB 55%,#D96570)', fg: '#FFFFFF',
       mark: mark('<path fill="currentColor" d="M12 2.1c.78 5.2 4.2 8.62 9.4 9.4-5.2.78-8.62 4.2-9.4 9.4-.78-5.2-4.2-8.62-9.4-9.4 5.2-.78 8.62-4.2 9.4-9.4Z"/>')
     },
+    /* v1.6.2 — Groq · SambaNova · OpenRouter (공식 무료 엔진) */
+    groq: {
+      label: 'Groq', short: 'Groq',
+      bg: 'linear-gradient(145deg,#FF7A3D,#E03A0C)', fg: '#FFF6F0',
+      mark: mark('<path fill="currentColor" d="M13.6 2.6 5.4 13.1h4.9l-1.2 8.3 8.5-11h-5.1l1.1-7.8Z"/>')
+    },
+    sambanova: {
+      label: 'SambaNova', short: 'SambaNova',
+      bg: 'linear-gradient(145deg,#22B8CF,#12657F)', fg: '#F0FDFF',
+      mark: mark('<g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">' +
+        '<path d="M17.4 7.6c-1.1-1.2-2.9-1.9-4.9-1.9-2.4 0-4.3 1.1-4.3 2.7 0 3.6 9.9 1.8 9.9 5.5 0 1.7-2 2.9-4.7 2.9-2.2 0-4.1-.8-5.3-2.1"/>' +
+        '</g>')
+    },
+    openrouter: {
+      label: 'OpenRouter', short: 'OpenRouter',
+      bg: 'linear-gradient(145deg,#6E56CF,#3B2A8C)', fg: '#F5F2FF',
+      mark: mark('<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M3.6 12h7.2M13.2 12h7.2"/>' +
+        '<path d="M7.4 8.4 11 12l-3.6 3.6M16.6 8.4 13 12l3.6 3.6"/>' +
+        '</g>')
+    },
     grok: {
       label: 'Grok', short: 'Grok',
       bg: 'linear-gradient(145deg,#2A2D31,#0A0B0C)', fg: '#FFFFFF',

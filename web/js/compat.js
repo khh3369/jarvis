@@ -8,7 +8,7 @@
   'use strict';
   var J = root.J = root.J || {};
   var C = J.compat = J.compat || {};
-  C.build = '1.6.1';
+  C.build = '1.6.2';
 
   /* ---------------------------------------------- 폴리필 */
   function def(obj, name, value) {

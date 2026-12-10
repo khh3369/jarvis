@@ -1,7 +1,7 @@
 {
   "name": "알파 에이전트 — 어벤져스 로고 · 음성 지시 · AI TALK · 두뇌",
   "short_name": "알파 에이전트",
-  "description": "앱을 열면 알파가 먼저 마중 나옵니다. 말로 지시하면 알아서 알맞은 AI가 처리하고, AI TALK·드림팀·두뇌·자율 엔진까지 하나의 앱에서.",
+  "description": "앱을 열면 알파가 인사하며 기다립니다. 말로 지시하면 알아서 알맞은 AI가 처리하고, AI TALK·드림팀·두뇌·자율 엔진까지 하나의 앱에서.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -42,7 +42,7 @@
   ],
   "shortcuts": [
     {
-      "name": "AI 마중 홈",
+      "name": "알파 홈",
       "url": "./index.html#home",
       "icons": [
         {

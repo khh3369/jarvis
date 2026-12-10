@@ -15,6 +15,7 @@
     atts: [],
     outputs: ['', '', '', ''],
     status: ['idle', 'idle', 'idle', 'idle'],
+    routes: ['', '', '', ''],   /* 단계별 자동 우회 안내 (v1.6.2) */
     running: false,
     auto: true,
     stopAt: -1,
@@ -33,8 +34,12 @@
     var wantPaid = D.mode === 'paid' && D.paid === vendor;
     if (wantPaid && J.hasKey(svc)) return J.targetForVendor(vendor, 'strong');
     if (D.mode === 'free') {
-      if (vendor === 'gemini' && J.hasKey('gemini')) return { service: 'gemini', model: J.modelFor('gemini', 'fast') };
-      if (J.hasKey('openrouter')) return { service: 'openrouter', model: J.modelFor('openrouter', role || 'fast') };
+      /* v1.6.2 — 공식 무료 엔진 순서(Gemini → Groq → SambaNova → OpenRouter)로 배치 */
+      if (J.hasKey(svc)) return { service: svc, model: J.modelFor(svc, role || 'fast') };
+      var free = J.FREE_SERVICES || ['gemini', 'openrouter'];
+      for (var i = 0; i < free.length; i++) {
+        if (J.hasKey(free[i])) return { service: free[i], model: J.modelFor(free[i], role || 'fast') };
+      }
       return J.defaultTarget(role || 'fast');
     }
     if (J.hasKey(svc)) return J.targetForVendor(vendor, role || 'fast');
@@ -167,6 +172,7 @@
     var st = stageAt(i);
     D.status[i] = 'run';
     D.outputs[i] = '';
+    D.routes[i] = '';
     render();
     scrollTo(i);
     var card = doc.querySelector('#dt-pipe [data-stage="' + i + '"]');
@@ -194,7 +200,11 @@
           }
         },
         onNotice: function () {},
-        onFallback: function () {}
+        onFallback: function () {},
+        onRoute: function (route) {
+          var t = J.aiRelayText ? J.aiRelayText(route) : '';
+          if (t) D.routes[i] = t;
+        }
       });
       D.outputs[i] = text;
       D.status[i] = 'done';

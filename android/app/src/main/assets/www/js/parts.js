@@ -24,7 +24,7 @@
         { who: '클로드', emoji: '✳️', what: '논리 검증 · 최종 통합', vendor: 'claude' },
         { who: '제미나이', emoji: '✨', what: '최신 정보 · 사실 확인', vendor: 'gemini' }
       ],
-      services: ['gemini', 'openrouter', 'openai', 'anthropic'],
+      services: ['gemini', 'groq', 'sambanova', 'openrouter', 'openai', 'anthropic'],
       start: function (text) { J.app.go('talk'); J.talk.start(text, {}); },
       fill: function (text) {
         J.app.go('talk');
@@ -40,7 +40,7 @@
       can: ['짧은 질문에 바로 답하기', '요청을 읽고 즉답·드림팀·단톡방 중 알맞은 길로 넘기기', '사진·파일·음성까지 한 번에 받기'],
       out: '바로 쓸 답변 · 또는 알맞은 파트로 넘긴 작업',
       ais: [{ who: '조율 AI', emoji: '⚡', what: '의도 파악 · 라우팅 · 즉답', vendor: 'gemini' }],
-      services: ['gemini', 'openrouter', 'openai', 'anthropic'],
+      services: ['gemini', 'groq', 'sambanova', 'openrouter', 'openai', 'anthropic'],
       fill: function (text) {
         J.app.go('studio');
         var ta = doc && doc.getElementById('st-input');
@@ -54,7 +54,7 @@
       can: ['내 앱의 기록·결과를 노트로 모으기', '[[링크]]·#태그로 자동 연결, 백링크·관련 자료', '내 볼트 근거로만 답하기(RAG)'],
       out: '연결된 지식 그래프 · 근거가 붙은 답변 노트',
       ais: [{ who: '통합 추론 AI', emoji: '🧠', what: '근거 찾기 · 요약 · 연결 추론', vendor: 'claude' }],
-      services: ['anthropic', 'gemini', 'openai', 'openrouter'],
+      services: ['anthropic', 'gemini', 'groq', 'sambanova', 'openai', 'openrouter'],
       fill: function (text) {
         J.app.go('brain');
         J.brain.showView('ask');
@@ -74,7 +74,7 @@
         { who: '챗GPT', emoji: '🎨', what: '3단계 검수·썸네일', vendor: 'chatgpt' },
         { who: '클로드', emoji: '✳️', what: '4단계 최종 완성', vendor: 'claude' }
       ],
-      services: ['gemini', 'openrouter', 'openai', 'anthropic'],
+      services: ['gemini', 'groq', 'sambanova', 'openrouter', 'openai', 'anthropic'],
       fill: function (text) {
         J.app.go('dreamteam');
         var ta = doc && doc.getElementById('dt-topic');
@@ -88,7 +88,7 @@
       can: ['사진·공유·링크를 받아 할 일로 정리하는 레시피', '필요한 도구를 GitHub에서 검증', '결과를 .md 저장·웹훅 전송'],
       out: '레시피(트리거 → 계획 → 실행 → 저장) · 검증된 도구 카드',
       ais: [{ who: '워크플로 AI', emoji: '🧩', what: '계획·실행·도구 선택', vendor: 'gemini' }],
-      services: ['gemini', 'openrouter', 'openai', 'anthropic'],
+      services: ['gemini', 'groq', 'sambanova', 'openrouter', 'openai', 'anthropic'],
       fill: function (text) {
         J.app.go('hub');
         J.hub.setTab('recipe');
@@ -103,7 +103,7 @@
       can: ['APK를 폰 안에서 뜯어 구조·권한·SDK 확인', '위험 권한과 평문 http 의심 지점 표시', '우리 앱에 가져올 구조·오마주 포인트 정리'],
       out: '구조·권한 보고서 · AI 운영 방식 요약',
       ais: [{ who: '분석 AI', emoji: '🔍', what: '구조 해석 · 위험도 판단', vendor: 'claude' }],
-      services: ['anthropic', 'gemini', 'openai', 'openrouter'],
+      services: ['anthropic', 'gemini', 'groq', 'sambanova', 'openai', 'openrouter'],
       fill: null
     }
   ];
@@ -129,7 +129,7 @@
   P.target = function (id, role) {
     var p = byId(id);
     var want = role || (p && p.role2) || 'fast';
-    var order = (p && p.services) || ['gemini', 'openrouter'];
+    var order = (p && p.services) || J.FREE_SERVICES || ['gemini', 'openrouter'];
     for (var i = 0; i < order.length; i++) {
       var s = order[i];
       if (keyFor(s)) return { service: s, model: J.modelFor(s, want), part: id };

@@ -40,24 +40,24 @@ const REQ = '여수 가족여행 2박 3일 일정을 정리해줘';
 console.log('\n[1] 버전 · 자산');
 {
   const J = fresh();
-  eq(J.VERSION, '1.6.1', 'core.js 버전 1.6.1');
+  eq(J.VERSION, '1.6.2', 'core.js 버전 1.6.2');
   const idx = fs.readFileSync(path.join(ROOT, 'web/index.html'), 'utf8');
-  ok(idx.includes('js/hermes.js?v=1.6.1'), 'index.html 에 hermes.js 스크립트');
+  ok(idx.includes('js/hermes.js?v=1.6.2'), 'index.html 에 hermes.js 스크립트');
   ok(idx.includes('id="screen-hermes"'), 'index.html 에 자율 엔진 화면');
   ok(idx.includes('data-hmtab="run"') && idx.includes('data-hmtab="stack"'), '자율 실행~4층 구조 탭');
   ok(idx.includes('id="br-facts-view"') && idx.includes('data-brtab="facts"'), '두뇌에 핵심 사실 화면/탭');
   ok(!idx.includes('?v=1.4.3'), '옛 v=1.4.3 쿼리 없음');
   const sw = fs.readFileSync(path.join(ROOT, 'web/sw.js'), 'utf8');
-  ok(sw.includes('alpha-agent-v1.6.1'), '서비스워커 캐시 v1.6.1');
+  ok(sw.includes('alpha-agent-v1.6.2'), '서비스워커 캐시 v1.6.1');
   ok(sw.includes('./js/hermes.js'), '서비스워커가 hermes.js 를 캐시');
   const css = fs.readFileSync(path.join(ROOT, 'web/css/app.css'), 'utf8');
   ok(css.includes('.hm-step') && css.includes('.hm-check') && css.includes('.hm-layer'), 'CSS 에 자율 루프·검증·4층 스타일');
   ok(css.includes('.hm-fact') && css.includes('.hm-conf'), 'CSS 에 핵심 사실 스타일');
   const gr = fs.readFileSync(path.join(ROOT, 'android/app/build.gradle.kts'), 'utf8');
-  ok(/versionCode\s*=\s*11/.test(gr), 'APK versionCode 11');
-    ok(/versionName\s*=\s*"1\.6\.1"/.test(gr), 'APK versionName 1.6.1');
+  ok(/versionCode\s*=\s*12/.test(gr), 'APK versionCode 12');
+    ok(/versionName\s*=\s*"1\.6\.2"/.test(gr), 'APK versionName 1.6.2');
   const kt = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/com/pickle/jarvis/MainActivity.kt'), 'utf8');
-  ok(kt.includes('JarvisOneApp/1.6.1') && kt.includes('fun appVersion(): String = "1.6.1"'), '앱 버전 문자열 1.6.1');
+  ok(kt.includes('JarvisOneApp/1.6.2') && kt.includes('fun appVersion(): String = "1.6.2"'), '앱 버전 문자열 1.6.2');
   ok(fs.existsSync(path.join(ROOT, 'docs/jarvis-hermes-pc-plan.md')), 'PC형 마스터 설계서 존재');
 }
 
@@ -280,7 +280,7 @@ console.log('\n[6] 승인 게이트 · 툴 영수증');
   const stack = H4.stack();
   ok(stack.gateway && stack.gateway.on, '1층 게이트웨이 상태');
   eq(stack.channels.length, 4, '2층 채널 4개(앱·웹·텔레그램·브리지)');
-  eq(stack.nodes.length, 5, '3층 노드 5개');
+  eq(stack.nodes.length, 7, '3층 노드 7개(무료 4 · 유료 2 · 내 서버)');
   eq(typeof stack.skills.count, 'number', '4층 스킬 수');
   ok(stack.channels.find(c => c.id === 'telegram').on === false, '텔레그램 미연결 표시');
 

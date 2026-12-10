@@ -148,14 +148,16 @@
         '<div class="set-row"><div class="si">🎭</div><div class="stx"><b>체험 모드</b><span>' + (st.trial ? '켜짐 · 키가 없어도 예시 답변으로 화면과 흐름을 볼 수 있습니다' : '꺼짐 · 필요할 때만 켜서 예시 답변을 미리 봅니다') + '</span></div>' +
         '<div class="sx"><button class="switch' + on(st.trial) + '" id="sw-trial" role="switch" aria-checked="' + checked(st.trial) + '"></button></div></div>' +
         (legacyCount ? '<div class="set-row"><div class="si">📥</div><div class="stx"><b>이전 AI TALK 키 가져오기</b><span>debate에 넣어 둔 키 ' + legacyCount + '개를 이 앱으로</span></div><div class="sx"><button class="btn ghost sm" id="btn-legacy">가져오기</button></div></div>' : '') +
+        '<div class="set-row"><div class="si">🚀</div><div class="stx"><b>무료 열쇠 1분 세팅 마법사</b><span>공식 무료 AI 4곳 — 키 발급 페이지 → 복사 → 돌아오면 1탭 저장</span></div>' +
+        '<div class="sx"><button class="btn soft sm" id="btn-wizard">시작</button></div></div>' +
         '<div class="set-row"><div class="si">✨</div><div class="stx"><b>무료 모델 자동 세팅</b><span>무료 모델·기본 모델을 한 번에 맞춥니다</span></div>' +
         '<div class="sx"><button class="btn soft sm" id="btn-free">⚡ 자동</button></div></div>' +
       '</div>' +
 
       /* 열쇠 */
       '<div class="set-group" id="keys-group">' +
-        '<h4>열쇠 보관함 · 한 번만</h4>' +
-        ['gemini', 'openrouter', 'openai', 'anthropic'].map(keyCard).join('') +
+        '<div class="keys-head"><h4>열쇠 보관함 · 한 번만</h4><button class="btn ghost sm" id="btn-wizard2">🚀 1분 세팅</button></div>' +
+        J.KEY_SERVICES.map(keyCard).join('') +
         '<div class="keycard" data-svc="local">' +
           '<div class="kh"><span class="em">🖥️</span><div class="grow"><b>내 서버 · Hermes/Ollama</b><span>' + J.esc(J.SERVICES.local.hint) + '</span></div>' +
           '<span class="ok' + (st.local.base ? '' : ' off') + '">' + (st.local.base ? '연결됨' : '없음') + '</span></div>' +
@@ -460,6 +462,9 @@
       if (inp) setTimeout(function () { inp.focus(); }, 350);
     });
     host.querySelector('#btn-free').addEventListener('click', freeSetup);
+    var wz1 = host.querySelector('#btn-wizard'), wz2 = host.querySelector('#btn-wizard2');
+    if (wz1) wz1.addEventListener('click', function () { S.wizard(); });
+    if (wz2) wz2.addEventListener('click', function () { S.wizard(); });
 
     // 열쇠 저장
     host.querySelectorAll('[data-keysave]').forEach(function (b) {
@@ -646,20 +651,23 @@
     var st = J.ST.settings;
     st.mode = 'free';
     st.auto = true;
-    st.models.gemini = { fast: 'gemini-2.5-flash', strong: 'gemini-2.5-pro' };
+    st.models.gemini = { fast: 'gemini-3.5-flash-lite', strong: 'gemini-3.8-flash' };
+    st.models.groq = { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' };
+    st.models.sambanova = { fast: 'gpt-oss-120b', strong: 'gpt-oss-120b' };
     st.models.openrouter = { fast: (J.DT.FREE_MODELS[2] || 'google/gemma-4-31b-it:free'), strong: (J.DT.FREE_MODELS[1] || 'nvidia/nemotron-3-ultra-550b-a55b:free') };
     st.models.openai = { fast: 'gpt-5-mini', strong: 'gpt-5.2' };
     st.models.anthropic = { fast: 'claude-haiku-4.5', strong: 'claude-sonnet-5' };
     J.saveSettings();
     render();
-    if (!J.hasKey('gemini') && !J.hasKey('openrouter')) {
+    if (!J.hasKey('gemini') && !J.hasKey('groq') && !J.hasKey('sambanova') && !J.hasKey('openrouter')) {
       J.sheet({
         title: '무료로 시작하려면',
-        body: '<p class="small" style="line-height:1.7">무료 모델은 <b>제미나이</b> 또는 <b>OpenRouter</b> 열쇠 하나만 있으면 됩니다. 둘 다 카드 등록 없이 무료로 발급됩니다.</p>' +
-          '<div class="mt16"><a class="btn primary block" href="' + J.SERVICES.gemini.keyPage + '" target="_blank" rel="noopener">✨ 제미나이 무료 키 받기</a></div>' +
-          '<div class="mt8"><a class="btn ghost block" href="' + J.SERVICES.openrouter.keyPage + '" target="_blank" rel="noopener">🌐 OpenRouter 무료 키 받기</a></div>' +
-          '<p class="xs muted mt12">받은 키를 위 열쇠 칸에 붙여넣고 저장만 누르면 끝입니다.</p>',
+        body: '<p class="small" style="line-height:1.7">무료 모델은 <b>제미나이 · Groq · SambaNova · OpenRouter</b> 중 하나만 있으면 됩니다. 네 곳 다 카드 등록 없이 무료로 발급됩니다.</p>' +
+          '<div class="mt16"><button class="btn primary block" id="fs-wizard">🚀 무료 열쇠 1분 세팅 마법사</button></div>' +
+          '<div class="mt8"><a class="btn ghost block" href="' + J.SERVICES.gemini.keyPage + '" target="_blank" rel="noopener">✨ 제미나이 무료 키 받기</a></div>' +
+          '<p class="xs muted mt12">받은 키를 복사해 돌아오면 마법사가 종류를 알아서 판별해 저장합니다.</p>',
         onMount: function (sheet) {
+          sheet.querySelector('#fs-wizard').addEventListener('click', function () { J.closeSheet(true); S.wizard(); });
           sheet.querySelectorAll('a.btn').forEach(function (a) {
             a.addEventListener('click', function (e) {
               if (root.AndroidBridge && root.AndroidBridge.openExternal) {
@@ -674,6 +682,218 @@
       J.toast('무료 모델로 세팅했습니다 — 이제 자동으로 완주합니다');
     }
   }
+
+  /* ---------------------------------------------- 🚀 무료 열쇠 1분 세팅 마법사 (v1.6.2)
+     공식 무료 AI 4곳을 1분 안에: 키 발급 페이지 → 복사 → 돌아오면 자동 인식 → 1탭 저장.
+     클립보드 권한이 없으면 붙여넣기로 그대로 쓸 수 있습니다. */
+  var WIZ_STEPS = [
+    { svc: 'gemini', no: '1', title: 'Google Gemini', how: '구글 로그인 → Create API key', shape: 'AIza… 로 시작', badge: '가장 쉬움' },
+    { svc: 'groq', no: '2', title: 'Groq', how: '구글 로그인 → API Keys → Create', shape: 'gsk_… 로 시작 · 아주 빠름', badge: '초고속' },
+    { svc: 'sambanova', no: '3', title: 'SambaNova', how: '이메일 가입 → API Keys', shape: 'UUID 형식 · GPT-OSS 120B', badge: '카드 없음' },
+    { svc: 'openrouter', no: '4', title: 'OpenRouter', how: '구글 로그인 → Keys → Create', shape: 'sk-or-… 로 시작 · 무료 모델', badge: '무료 모델' }
+  ];
+
+  S.wizard = function () {
+    var seen = '';       /* 마지막으로 알린 클립보드 값 (같은 키로 두 번 안내하지 않음) */
+    var busy = false;
+    var explicit = false; /* 사용자가 직접 붙여넣어 저장한 결과는 자동 감지가 덮어쓰지 않음 */
+    var checkSvc = '';
+
+    function stateHTML(svc) {
+      var n = J.keyList(svc).length;
+      var ks = J.keyStatus(svc);
+      if (!n) return '<span class="wz-st off" data-wz-st="' + svc + '">미연결</span>';
+      if (ks && ks.ok === false && (ks.kind === 'key' || ks.kind === 'credit')) return '<span class="wz-st bad" data-wz-st="' + svc + '">거절</span>';
+      if (ks && ks.ok === true) return '<span class="wz-st ok" data-wz-st="' + svc + '">✓ 연결됨</span>';
+      if (checkSvc === svc) return '<span class="wz-st idle" data-wz-st="' + svc + '">확인 중…</span>';
+      return '<span class="wz-st idle" data-wz-st="' + svc + '">열쇠 ' + n + '개</span>';
+    }
+
+    function rowsHTML() {
+      return WIZ_STEPS.map(function (s) {
+        var info = J.SERVICES[s.svc];
+        return '<div class="wz-step" data-wz-row="' + s.svc + '">' +
+          '<div class="wz-top"><span class="n">' + s.no + '</span>' +
+          '<b>' + info.emoji + ' ' + J.esc(s.title) + '</b>' +
+          '<i class="wz-badge">' + J.esc(s.badge) + '</i>' +
+          stateHTML(s.svc) + '</div>' +
+          '<div class="wz-bot"><span>' + J.esc(s.how) + ' · ' + J.esc(s.shape) + '</span>' +
+          '<button class="btn ghost sm wz-open" data-wz-open="' + s.svc + '" type="button">키 받기 ↗</button></div>' +
+          '</div>';
+      }).join('');
+    }
+
+    function paintRows() {
+      var host = $('wz-rows');
+      if (!host) return;
+      WIZ_STEPS.forEach(function (s) {
+        var row = host.querySelector('[data-wz-row="' + s.svc + '"]');
+        var cur = row && row.querySelector('[data-wz-st="' + s.svc + '"]');
+        if (!cur || !cur.parentNode) return;
+        var tmp = doc.createElement('span');
+        tmp.innerHTML = stateHTML(s.svc);
+        cur.parentNode.replaceChild(tmp.firstChild, cur);
+      });
+      var n = J.FREE_SERVICES.filter(function (s) { return J.keyList(s).length > 0; }).length;
+      var c = $('wz-count');
+      if (c) c.textContent = n ? (n + '곳 연결됨 · 하나가 한도에 걸리면 나머지로 자동으로 이어서 답합니다') : '아직 연결된 곳이 없습니다 — 1곳만 해도 바로 쓸 수 있습니다';
+    }
+
+    function note(msg, tone) {
+      var el = $('wz-msg');
+      if (!el) return;
+      el.textContent = msg || '';
+      el.className = 'wz-msg' + (tone ? ' ' + tone : '');
+    }
+
+    function showFound(raw, svc) {
+      var box = $('wz-found');
+      if (!box) return;
+      if (svc === 'github') {
+        var R = J.RETIRED_ENGINES.github;
+        box.hidden = false;
+        box.className = 'wz-found bad';
+        box.innerHTML = '<b>GitHub Models 열쇠입니다 — 지금은 쓸 수 없습니다</b>' +
+          '<span>' + J.esc(R.why) + ' ' + J.esc(R.instead) + '</span>' +
+          '<button class="btn ghost sm" data-wz-ignore="1" type="button">알겠습니다</button>';
+        return;
+      }
+      var info = J.SERVICES[svc] || {};
+      box.hidden = false;
+      box.className = 'wz-found';
+      box.innerHTML = '<b>' + info.emoji + ' ' + J.esc(info.label) + ' 열쇠를 찾았습니다</b>' +
+        '<span>' + J.esc(J.maskKey(raw)) + ' · ' + J.esc(J.clip(String(raw), 4)) + '… 로 시작 · 종류 자동 판별</span>' +
+        '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">' +
+        '<button class="btn primary sm" data-wz-save="' + svc + '" type="button">저장하고 연결 확인</button>' +
+        '<button class="btn ghost sm" data-wz-ignore="1" type="button">무시</button></div>';
+      box.__raw = raw;
+    }
+
+    function readClip() {
+      try {
+        var nav = root.navigator;
+        if (nav && nav.clipboard && nav.clipboard.readText) {
+          return nav.clipboard.readText().then(function (t) { return String(t || ''); }, function () { return ''; });
+        }
+      } catch (e) {}
+      return Promise.resolve('');
+    }
+
+    function scan(auto) {
+      if (busy || explicit) return;
+      busy = true;
+      readClip().then(function (text) {
+        busy = false;
+        var t = String(text || '').trim();
+        if (!t) {
+          if (!auto) note('브라우저가 클립보드 읽기를 막았습니다 — 아래 붙여넣기 칸에 키를 넣어 주세요.', 'warn');
+          return;
+        }
+        var retired = J.retiredKeyService(t);
+        var svc = retired ? 'github' : J.serviceOfKey(t);
+        if (!svc) {
+          if (!auto) note('클립보드에서 열쇠 형식을 찾지 못했습니다 — 붙여넣기 칸에 정확히 넣어 주세요.', 'warn');
+          return;
+        }
+        if (t === seen) return;
+        seen = t;
+        note('', '');
+        showFound(t, svc);
+      }, function () { busy = false; });
+    }
+
+    function openPage(svc) {
+      var url = (J.SERVICES[svc] || {}).keyPage;
+      if (!url) return;
+      var br = root.AndroidBridge;
+      if (br && br.openExternal) { try { br.openExternal(url); return; } catch (e) {} }
+      try {
+        var w = root.open(url, '_blank', 'noopener');
+        if (!w) { J.copy(url); J.toast('주소를 복사했습니다 — 브라우저에 붙여넣으세요'); }
+      } catch (e2) { J.copy(url); J.toast('주소를 복사했습니다'); }
+    }
+
+    function saveKey(raw, want) {
+      var san = J.sanitizeKey(raw);
+      if (!san.value) { note('열쇠를 먼저 붙여넣어 주세요.', 'warn'); return; }
+      if (san.value.length < 8) { note('열쇠가 너무 짧습니다 — 전체를 다시 복사해 주세요.', 'warn'); return; }
+      var retired = J.retiredKeyService(san.value);
+      if (retired) { explicit = true; showFound(san.value, retired); return; }
+      var svc = J.serviceOfKey(san.value) || want || 'gemini';
+      var entry = J.addKey(svc, san.value);
+      if (!entry) { note('열쇠를 저장하지 못했습니다.', 'bad'); return; }
+      if (!entry.stored) {
+        note('⚠️ 이 기기에 저장하지 못했습니다 — ' + (J.storageProblemText(entry.storageProblem) || '저장 공간을 확인해 주세요'), 'bad');
+        return;
+      }
+      explicit = false;
+      var box = $('wz-found'); if (box) { box.hidden = true; box.innerHTML = ''; }
+      var ta = $('wz-ta'); if (ta) ta.value = '';
+      checkSvc = svc;
+      paintRows();
+      note(J.SERVICES[svc].label + ' 열쇠를 저장했습니다 · 연결을 확인하는 중…', 'ok');
+      J.ai.test(svc).then(function (r) {
+        checkSvc = '';
+        paintRows();
+        note('✓ ' + J.SERVICES[svc].label + ' 연결 정상 · ' + r.ms + 'ms · ' + r.model, 'ok');
+        J.toast('✓ ' + J.SERVICES[svc].label + ' 연결 정상');
+        if (J.app && J.app.refreshState) J.app.refreshState();
+        try { if (J.aiBar && J.aiBar.update) J.aiBar.update(); } catch (e) {}
+      }, function (e) {
+        checkSvc = '';
+        paintRows();
+        note(J.aiShort ? J.aiShort(e) : '연결을 확인하지 못했습니다 — 열쇠를 다시 확인해 주세요', 'bad');
+      });
+    }
+
+    var sheet = J.sheet({
+      title: '🚀 무료 열쇠 1분 세팅',
+      body: '<p class="small muted" style="line-height:1.65">공식 무료 AI 4곳입니다. <b>한 곳만 해도 바로 답합니다.</b> 여러 곳을 넣으면 한 곳이 한도(429)에 걸려도 나머지로 끊김 없이 이어서 답합니다.</p>' +
+        '<p class="wz-retired">🔔 GitHub Models는 2026-07-30에 종료되어 이 앱에서 뺐습니다 — 그 자리는 Groq·SambaNova가 맡습니다.</p>' +
+        '<div class="wz-list" id="wz-rows">' + rowsHTML() + '</div>' +
+        '<p class="wz-count" id="wz-count"></p>' +
+        '<div class="wz-clip">' +
+        '<button class="btn primary block" id="wz-read" type="button">📋 클립보드에서 키 가져오기</button>' +
+        '<span class="wz-hint">키를 복사한 뒤 앱으로 돌아오면 자동으로 알아챕니다. 안 되면 이 버튼을 누르세요.</span>' +
+        '<p class="wz-msg" id="wz-msg"></p>' +
+        '<div class="wz-found" id="wz-found" hidden></div>' +
+        '</div>' +
+        '<details class="wz-paste"><summary>붙여넣기로 넣기</summary>' +
+        '<textarea id="wz-ta" rows="3" placeholder="여기에 열쇠를 붙여넣으세요 (AIza… / gsk_… / sk-or-… / UUID)" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>' +
+        '<button class="btn soft sm block" id="wz-save" type="button">저장하고 연결 확인</button></details>',
+      onMount: function (mount) {
+        paintRows();
+        mount.querySelectorAll('[data-wz-open]').forEach(function (b) {
+          b.addEventListener('click', function () { openPage(b.dataset.wzOpen); });
+        });
+        mount.querySelector('#wz-read').addEventListener('click', function () { scan(false); });
+        mount.querySelector('#wz-save').addEventListener('click', function () {
+          var ta = mount.querySelector('#wz-ta');
+          saveKey(ta.value, '');
+        });
+        mount.addEventListener('click', function (ev) {
+          var b = ev.target.closest('[data-wz-save],[data-wz-ignore]');
+          if (!b) return;
+          if (b.dataset.wzIgnore) {
+            var box = mount.querySelector('#wz-found');
+            if (box) { box.hidden = true; box.innerHTML = ''; }
+            seen = '';
+            return;
+          }
+          var raw = (mount.querySelector('#wz-found') || {}).__raw || '';
+          saveKey(raw, b.dataset.wzSave);
+        });
+        /* 키 발급 페이지에 다녀오면 자동으로 클립보드를 봅니다 */
+        var onVis = function () {
+          if (doc.visibilityState === 'visible' && doc.getElementById('wz-read')) scan(true);
+          else doc.removeEventListener('visibilitychange', onVis);
+        };
+        doc.addEventListener('visibilitychange', onVis);
+        root.addEventListener('focus', function () { if (doc.getElementById('wz-read')) scan(true); });        setTimeout(function () { scan(true); }, 320);
+      }
+    });
+    return sheet;
+  };
 
   S.showPrompts = function () {
     var list = J.DT.PROMPTS || [];
@@ -727,9 +947,9 @@
         '<button class="btn ghost sm" id="cs-trial" type="button">' + (st.trial ? '🎭 체험 모드 끄기' : '🎭 필요할 때만 체험 모드 켜기') + '</button>' +
         '</div>' +
         (legacy ? '<button class="nk-legacy" id="cs-legacy" type="button">기존 AI TALK(debate) 키 ' + legacy + '개 가져오기</button>' : '') +
-        '<p class="nk-note">무료 키: Google AI Studio(제미나이) · OpenRouter — 카드 등록 없이 발급됩니다.</p>',
+        '<p class="nk-note">무료 키: Google AI Studio(제미나이) · Groq · SambaNova · OpenRouter — 카드 등록 없이 발급됩니다.</p>',
       onMount: function (sheet) {
-        sheet.querySelector('#cs-keys').addEventListener('click', function () { J.closeSheet(); J.openKeySetup(); });
+        sheet.querySelector('#cs-keys').addEventListener('click', function () { J.closeSheet(); S.wizard(); });
         sheet.querySelector('#cs-trial').addEventListener('click', function () {
           var v = J.setTrial(!st.trial);
           J.closeSheet();

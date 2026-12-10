@@ -6,7 +6,7 @@
   'use strict';
 
   var J = root.J = root.J || {};
-  J.VERSION = '1.6.1';
+  J.VERSION = '1.6.2';
   J.BRAND = '알파 에이전트';
   J.CORE_NAME = '알파';
   J.APK_FILE = 'jarvis-one-debug.apk';
@@ -29,7 +29,18 @@
     gemini: {
       id: 'gemini', label: 'Gemini', emoji: '✨', base: 'https://generativelanguage.googleapis.com/v1beta/openai',
       keyPage: 'https://aistudio.google.com/apikey', prefix: 'AIza', hint: 'AIza… · Google AI Studio 무료 키',
-      free: true, models: { fast: 'gemini-2.5-flash', strong: 'gemini-2.5-pro' }
+      free: true, models: { fast: 'gemini-3.5-flash-lite', strong: 'gemini-3.8-flash' }
+    },
+    /* v1.6.2 — 공식 무료 엔진 2종 추가 (GitHub Models 는 2026-07-30 종료되어 제외) */
+    groq: {
+      id: 'groq', label: 'Groq', emoji: '⚡', base: 'https://api.groq.com/openai/v1',
+      keyPage: 'https://console.groq.com/keys', prefix: 'gsk_', hint: 'gsk_… · 카드 없이 무료 · 초고속',
+      free: true, models: { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' }
+    },
+    sambanova: {
+      id: 'sambanova', label: 'SambaNova', emoji: '🌊', base: 'https://api.sambanova.ai/v1',
+      keyPage: 'https://cloud.sambanova.ai/apis', prefix: '', hint: 'UUID 형식 · 카드 없이 무료(GPT-OSS 120B)',
+      free: true, models: { fast: 'gpt-oss-120b', strong: 'gpt-oss-120b' }
     },
     openrouter: {
       id: 'openrouter', label: 'OpenRouter', emoji: '🌐', base: 'https://openrouter.ai/api/v1',
@@ -52,7 +63,10 @@
       free: true, models: { fast: 'hermes3', strong: 'hermes3' }
     }
   };
-  J.SERVICE_ORDER = ['gemini', 'openrouter', 'openai', 'anthropic', 'local'];
+  /* 무료 공식 엔진을 앞에 — 릴레이 순서이기도 합니다 (Gemini → Groq → SambaNova → OpenRouter) */
+  J.FREE_SERVICES = ['gemini', 'groq', 'sambanova', 'openrouter'];
+  J.KEY_SERVICES = ['gemini', 'groq', 'sambanova', 'openrouter', 'openai', 'anthropic'];
+  J.SERVICE_ORDER = ['gemini', 'groq', 'sambanova', 'openrouter', 'openai', 'anthropic', 'local'];
 
   /* ---------------------------------------------- 키 문자열 정리 (v1.4.3)
      복사·붙여넣기에서 섞이는 보이지 않는 문자·따옴표·공백·'Bearer ' 때문에
@@ -86,9 +100,25 @@
     if (!k) return '';
     if (/^AIza[0-9A-Za-z_\-]{6,}/.test(k) || /^AIza/.test(k)) return 'gemini';
     if (/^sk-or-/.test(k)) return 'openrouter';
+    if (/^gsk_/.test(k)) return 'groq';
     if (/^sk-ant-/.test(k)) return 'anthropic';
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(k)) return 'sambanova';
     if (/^sk-/.test(k)) return 'openai';
     if (/^magpie$/i.test(k)) return 'local';
+    return '';
+  };
+  /* 이미 끝난 서비스의 키 — 붙여넣으면 이유를 알려 줍니다 (v1.6.2)
+     GitHub Models 는 2026-07-30 에 완전히 종료되었습니다(공식 변경로그). */
+  J.RETIRED_ENGINES = {
+    github: {
+      label: 'GitHub Models', ended: '2026-07-30',
+      why: 'GitHub Models는 2026년 7월 30일부로 완전히 종료되었습니다(플레이그라운드·추론 API·BYOK 포함).',
+      instead: '대신 Groq·SambaNova·Gemini·OpenRouter 열쇠를 쓰면 똑같이 무료로 쓸 수 있습니다.'
+    }
+  };
+  J.retiredKeyService = function (key) {
+    var k = J.cleanKey ? J.cleanKey(key) : String(key || '').trim();
+    if (/^(github_pat_|ghp_|githubmodels_)/.test(k)) return 'github';
     return '';
   };
   /* 키 생김새 — 화면 안내용 */
@@ -108,6 +138,8 @@
     var b = String(base || '').toLowerCase();
     if (!b) return '';
     if (b.indexOf('openrouter.ai') !== -1) return 'openrouter';
+    if (b.indexOf('api.groq.com') !== -1) return 'groq';
+    if (b.indexOf('api.sambanova.ai') !== -1) return 'sambanova';
     if (b.indexOf('generativelanguage.googleapis.com') !== -1) return 'gemini';
     if (b.indexOf('api.openai.com') !== -1) return 'openai';
     if (b.indexOf('api.anthropic.com') !== -1) return 'anthropic';
@@ -141,13 +173,15 @@
         trial: false,               // 🎭 체험 모드 — 사용자가 직접 켤 때만 예시 답변
         trialNoticeSeen: false,     // 체험 모드 안내를 한 번 봤는지
         models: {
-          gemini: { fast: 'gemini-2.5-flash', strong: 'gemini-2.5-pro' },
+          gemini: { fast: 'gemini-3.5-flash-lite', strong: 'gemini-3.8-flash' },
+          groq: { fast: 'openai/gpt-oss-20b', strong: 'openai/gpt-oss-120b' },
+          sambanova: { fast: 'gpt-oss-120b', strong: 'gpt-oss-120b' },
           openrouter: { fast: 'google/gemma-4-31b-it:free', strong: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
           openai: { fast: 'gpt-5-mini', strong: 'gpt-5.2' },
           anthropic: { fast: 'claude-haiku-4.5', strong: 'claude-sonnet-5' },
           local: { fast: 'hermes3', strong: 'hermes3' }
         },
-        keys: { gemini: [], openrouter: [], openai: [], anthropic: [] },
+        keys: { gemini: [], groq: [], sambanova: [], openrouter: [], openai: [], anthropic: [] },
         activeKey: {},
         /* 서비스별 마지막 연결 확인 결과 — {keyId, keyMask, ok, kind, status, detail, ms, model, at} */
         keyStatus: {},
@@ -208,8 +242,8 @@
       reminders: readJSON(LS.reminders, []) || []
     };
     // 중첩 기본값 보정
-    if (!st.settings.keys || typeof st.settings.keys !== 'object') st.settings.keys = { gemini: [], openrouter: [], openai: [], anthropic: [] };
-    ['gemini', 'openrouter', 'openai', 'anthropic'].forEach(function (sv) {
+    if (!st.settings.keys || typeof st.settings.keys !== 'object') st.settings.keys = {};
+    J.KEY_SERVICES.forEach(function (sv) {
       if (!Array.isArray(st.settings.keys[sv])) st.settings.keys[sv] = [];
     });
     if (!st.settings.activeKey || typeof st.settings.activeKey !== 'object') st.settings.activeKey = {};
@@ -227,14 +261,27 @@
     st.settings.voice.on = !!(st.settings.voice.on || st.settings.speak);
     if (typeof st.settings.callAnnounce !== 'boolean') st.settings.callAnnounce = false;
     if (typeof st.settings.watchRemote !== 'boolean') st.settings.watchRemote = false;
+    /* v1.6.2 — Gemini 2.5/2.0 계열은 2026-12-01 부로 새 모델로 자동 라우팅·종료되었습니다.
+       예전 '기본값'을 쓰던 기기만 현재 무료 모델로 옮깁니다(직접 고른 모델은 그대로). */
+    try {
+      var gm = st.settings.models.gemini || {};
+      var NEW_FAST = 'gemini-3.5-flash-lite', NEW_STRONG = 'gemini-3.8-flash';
+      var oldFast = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.0-flash-001', 'gemini-2.0-flash-lite'];
+      var oldStrong = ['gemini-2.5-pro', 'gemini-2.0-pro', 'gemini-2.0-pro-exp'];
+      if (oldFast.indexOf(gm.fast) !== -1) gm.fast = NEW_FAST;
+      if (oldStrong.indexOf(gm.strong) !== -1) gm.strong = NEW_STRONG;
+      if (!gm.fast) gm.fast = NEW_FAST;
+      if (!gm.strong) gm.strong = NEW_STRONG;
+      st.settings.models.gemini = gm;
+    } catch (eM) {}
     /* 이 기기 저장소가 비었는데 앱에 백업이 있으면 되살립니다 (앱 재실행·저장소 정리 대비) */
     try {
-      var hasAny = ['gemini', 'openrouter', 'openai', 'anthropic'].some(function (sv) { return (st.settings.keys[sv] || []).length > 0; });
+      var hasAny = J.KEY_SERVICES.some(function (sv) { return (st.settings.keys[sv] || []).length > 0; });
       if (!hasAny) {
         var mirror = J.vaultMirror.pull();
         if (mirror && mirror.keys) {
           var restored = 0;
-          ['gemini', 'openrouter', 'openai', 'anthropic'].forEach(function (sv) {
+          J.KEY_SERVICES.forEach(function (sv) {
             var list = Array.isArray(mirror.keys[sv]) ? mirror.keys[sv] : [];
             if (list.length) restored += list.length;
             st.settings.keys[sv] = list.filter(function (k) { return k && typeof k.key === 'string' && k.key.length > 7; })
@@ -449,7 +496,7 @@
     return J.keyList(service).length > 0;
   };
   J.hasAnyKey = function () {
-    return ['gemini', 'openrouter', 'openai', 'anthropic'].some(J.hasKey) || !!J.ST.settings.local.base;
+    return J.KEY_SERVICES.some(J.hasKey) || !!J.ST.settings.local.base;
   };
   /* 🎭 체험 모드 — 기본 OFF. 사용자가 설정 스위치로 켰을 때만 예시 답변이 나옵니다.
      (v1.4.1) 열쇠가 없다고 자동으로 체험 답변을 내보내지 않습니다. */
@@ -514,9 +561,9 @@
     var m = (J.ST.settings.models || {})[service] || {};
     return m[role || 'fast'] || (J.SERVICES[service] && J.SERVICES[service].models[role || 'fast']) || '';
   };
-  /* 지금 설정에서 실제로 쓸 수 있는 서비스 목록 */
+  /* 지금 설정에서 실제로 쓸 수 있는 서비스 목록 (무료 공식 엔진이 앞) */
   J.readyServices = function () {
-    var list = ['gemini', 'openrouter', 'openai', 'anthropic'];
+    var list = J.KEY_SERVICES.slice();
     if (J.ST.settings.local.base) list.push('local');
     return list.filter(function (s) { return J.hasKey(s); });
   };
@@ -529,11 +576,11 @@
       var svc = p === 'claude' ? 'anthropic' : (p === 'chatgpt' ? 'openai' : 'gemini');
       if (J.hasKey(svc)) return { service: svc, model: J.modelFor(svc, role === 'fast' ? 'strong' : 'strong') };
     }
-    if (ready.indexOf('gemini') !== -1) return { service: 'gemini', model: J.modelFor('gemini', role) };
-    if (ready.indexOf('openrouter') !== -1) return { service: 'openrouter', model: J.modelFor('openrouter', role) };
-    if (ready.indexOf('openai') !== -1) return { service: 'openai', model: J.modelFor('openai', role) };
-    if (ready.indexOf('anthropic') !== -1) return { service: 'anthropic', model: J.modelFor('anthropic', role) };
-    if (ready.indexOf('local') !== -1) return { service: 'local', model: J.ST.settings.local.model };
+    for (var i = 0; i < J.SERVICE_ORDER.length; i++) {
+      var sv = J.SERVICE_ORDER[i];
+      if (ready.indexOf(sv) === -1) continue;
+      return { service: sv, model: sv === 'local' ? J.ST.settings.local.model : J.modelFor(sv, role) };
+    }
     return { service: 'gemini', model: J.modelFor('gemini', role) };
   };
   /* 3대장 역할 → 서비스 */
