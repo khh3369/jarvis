@@ -33,7 +33,7 @@ CORS = {"access-control-allow-origin": "*", "access-control-allow-headers": "*",
         "access-control-allow-methods": "POST, GET, OPTIONS",
         "access-control-expose-headers": "retry-after, x-ratelimit-reset, content-type"}
 ANSWER = "**오늘 할 일 3개**\n1. 보험료 납입일 확인 — 5분\n2. 여수 숙소 비교 — 15분\n3. 카드값 정리 — 20분"
-GREETINGS = ["안녕하세요", "Hello", "Bonjour", "こんにちは", "Hola", "Ciao", "Hallo", "你好"]
+GREETINGS = ["안녕하세요", "Hello", "Bonjour", "こんにちは", "Hola", "Ciao", "Hallo", "Olá"]
 
 def settings(extra=None, keys=None):
     k = {"gemini": [], "groq": [], "sambanova": [], "openrouter": [], "openai": [], "anthropic": []}

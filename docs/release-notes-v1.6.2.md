@@ -71,7 +71,7 @@ GitHub 토큰(`ghp_…`/`github_pat_…`)을 붙여넣으면 "2026-07-30 종료 
 
 ## 4. 👋 Apple식 다국어 인사 — '마중' 문구 제거
 
-- `알파 · 마중` → **`✦ ALPHA`** 로 바꾸고, 코어 아래 큰 글씨가 **안녕하세요 → Hello → Bonjour → こんにちは → Hola → Ciao → Hallo → 你好** 순으로 3.2초마다 페이드(+) 이동으로 바뀝니다.
+- `알파 · 마중` → **`✦ ALPHA`** 로 바꾸고, 코어 아래 큰 글씨가 **안녕하세요 → Hello → Bonjour → こんにちは → Hola → Ciao → Hallo → Olá** 순으로 3.2초마다 페이드(+) 이동으로 바뀝니다.
 - 그 아래 작게 **`알파입니다 · 좋은 아침입니다`**(시간대 맞춤)가 표시됩니다.
 - `prefers-reduced-motion` 이면 **'안녕하세요'로 고정**(애니메이션·전환 없음).
 - 앱 타이틀·설명·매니페스트·더보기 탭 이름에서도 '마중'을 걷어냈습니다.
@@ -83,13 +83,13 @@ GitHub 토큰(`ghp_…`/`github_pat_…`)을 붙여넣으면 "2026-07-30 종료 
 | 구분 | 결과 |
 | --- | --- |
 | 문법 검사 | `node --check` — `web/js/*.js` 24개 + `sw.js` 전부 통과(절단·구문 오류 0) |
-| 단위 `tools/test-v162.js` | **120/120 통과** — 버전·빌드, 4대 엔진 정의/엔드포인트/모델, 키 판별 6종+종료 키, 저장·순서, **Gemini 429 → Groq 즉시 우회**, 3곳 연속 실패 → SambaNova, Gemini 모델 이전, 마법사·인사·CSS |
+| 단위 `tools/test-v162.js` | **121/121 통과** — 버전·빌드, 4대 엔진 정의/엔드포인트/모델, 키 판별 6종+종료 키, 저장·순서, **Gemini 429 → Groq 즉시 우회**, 3곳 연속 실패 → SambaNova, Gemini 모델 이전, 마법사·인사·CSS |
 | 회귀 단위 | `test-v150` 111 · `test-v160` 69 · `test-v161` 132 · `test-one-unit` · `test-brain-unit` · `test-parts-unit` · `test-twin-unit` · `test-inspector-unit` · `test-dreamteam-unit` · `test-fallback-429` 모두 통과(버전 문자열 단언만 1.6.2/12로 갱신) |
 | E2E `tools/browser-e2e-v162.py` | **모두 통과** — 390×844: 마중 0·인사 전환·동작 줄이기 고정 / 상태 바 4대 / 열쇠 6칸 / 마법사 4단계·클립보드 자동 감지·1탭 저장·연결 정상 / GitHub 종료 안내 / **Gemini 429 → Groq 우회 + 카드 경로 + 카운트다운 유지** / 320·390·1280 넘침 0·탭 겹침 0·터치 38px↑ / 마법사 320px 넘침 0 / 다크 / 구형 브라우저·저장소 차단 / 콘솔 오류 0 |
 | 회귀 E2E | `browser-e2e-v161.py` · `browser-e2e-v160.py` · `smoke-v160.py` 통과 |
-| 라이브 스모크 | `tools/check-live-v160.py` — 배포 후 확인 |
+| 라이브 스모크 `tools/check-live-v162.py` | **통과** — 배포된 https://khh3369.github.io/jarvis/web/ 에서 버전 1.6.2 · '마중' 0 · 다국어 인사 · 무료 4대 · 마법사 4단계 · 넘침 0 · 콘솔 오류 0 |
 | 스크린샷 | `downloads/alpha-v162-01-home-390.png` ~ `12-old-browser-360.png` |
-| APK | `versionCode 12` · `versionName 1.6.2` · 해시는 배포 후 확정 |
+| APK | `versionCode 12` · `versionName 1.6.2` · **4,679,187B** · SHA-256 `eeae4bc0bbc79d0332f7ce8fe0287932274712a54726b31bca96c656601141fa` |
 
 ---
 

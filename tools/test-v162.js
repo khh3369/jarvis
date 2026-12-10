@@ -258,6 +258,7 @@ function limit429() { return { error: { message: 'You exceeded your current quot
     const home = read('web/js/home.js');
     ok(home.indexOf("'안녕하세요'") !== -1 && home.indexOf("'Hello'") !== -1 && home.indexOf("'Bonjour'") !== -1, '다국어 인사 목록');
     ok(home.indexOf("'こんにちは'") !== -1 && home.indexOf("'Hola'") !== -1 && home.indexOf("'Ciao'") !== -1, '일본어·스페인어·이탈리아어 인사');
+    ok(home.indexOf("'안녕하세요'") !== -1 && home.indexOf("你好") === -1, '인사 목록에 중국어는 넣지 않음');
     ok(home.indexOf('prefers-reduced-motion') !== -1, '동작 줄이기 설정 존중');
     ok(home.indexOf('startGreetings') !== -1 && home.indexOf("classList.add('swap')") !== -1, '부드러운 전환 애니메이션');
     ok(home.indexOf("'✦ ALPHA'") !== -1, '킥커는 ALPHA');
@@ -271,8 +272,8 @@ function limit429() { return { error: { message: 'You exceeded your current quot
     const av = read('web/js/avatars.js');
     ok(av.indexOf('groq:') !== -1 && av.indexOf('sambanova:') !== -1 && av.indexOf('openrouter:') !== -1, '새 엔진 로고 아바타');
     const bar = read('web/js/aibar.js');
-    ok(bar.indexOf("name: 'Groq'") !== -1 && bar.indexOf("name: 'SambaNova'") !== -1, '상태 바에 새 엔진');
-    ok(bar.indexOf("name: '오픈라우터'") !== -1, '상태 바 이름 정리');
+    ok(bar.indexOf("name: 'Groq'") !== -1 && bar.indexOf("name: 'Samba'") !== -1, '상태 바에 새 엔진');
+    ok(bar.indexOf("name: '라우터'") !== -1 && bar.indexOf("service: 'openrouter'") !== -1, '상태 바 이름 정리');
   }
 
   console.log('\n────────────────────────────');

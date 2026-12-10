@@ -73,7 +73,7 @@
 
   /* 애플 초기 설정처럼 — 코어 아래에서 다국어 인사가 부드럽게 바뀝니다.
      prefers-reduced-motion 이면 '안녕하세요' 하나로 고정합니다. */
-  var GREETINGS = ['안녕하세요', 'Hello', 'Bonjour', 'こんにちは', 'Hola', 'Ciao', 'Hallo', '你好'];
+  var GREETINGS = ['안녕하세요', 'Hello', 'Bonjour', 'こんにちは', 'Hola', 'Ciao', 'Hallo', 'Olá'];
   var hiTimer = null, hiIdx = 0;
   function reducedMotion() {
     try { return !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
