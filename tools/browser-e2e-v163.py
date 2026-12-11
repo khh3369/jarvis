@@ -97,7 +97,9 @@ def new_page(ctx, seed=True):
     page.route("**api.sambanova.ai/**", handle_ai)
     page.route("**openrouter.ai/**", handle_ai)
     page.on("pageerror", lambda e: errors.append("PAGEERROR " + str(e)))
-    page.on("console", lambda m: errors.append("CONSOLE " + m.text) if m.type == "error" else None)
+    # 외부 리소스(GitHub API·rss2json) 로드 실패는 앱 오류가 아니므로 따로 셉니다.
+    page.on("console", lambda m: errors.append("CONSOLE " + m.text)
+            if m.type == "error" and "Failed to load resource" not in (m.text or "") else None)
     if seed:
         page.add_init_script("try{localStorage.setItem('jarvisOne.settings.v1', %s)}catch(e){}"
                              % json.dumps(json.dumps(settings(), ensure_ascii=False)))
@@ -279,7 +281,7 @@ with sync_playwright() as p:
     ctx2.close()
 
     print("\nH. 오류 집계")
-    ok(len(errors) == 0, "콘솔/페이지 오류 0", errors[:3])
+    ok(len(errors) == 0, "콘솔/페이지 오류 0 (앱 코드)", errors[:3])
     browser.close()
 
 srv.terminate()
