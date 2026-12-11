@@ -48,8 +48,20 @@ SECTION_HOWTO = {"heading": "논문을 '내 지식'으로 만드는 3단 읽기"
 ]}
 
 
+def load_snapshot(name):
+    """수집 스냅샷이 없으면 어떻게 받는지 알려 주고 멈춥니다."""
+    p = os.path.join(TMP, name)
+    if not os.path.exists(p):
+        raise SystemExit(
+            "수집 스냅샷이 없습니다: %s\n"
+            "  arXiv: https://export.arxiv.org/api/query?search_query=cat:cs.AI&sortBy=submittedDate&sortOrder=descending&max_results=14 → arxiv.json\n"
+            "  뉴스 : https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko (+ 검색 RSS) → news.json\n"
+            "  형식은 기존 파일과 같게(arxiv: title/published/id/authors/cats/summary, news: main·주제별 제목/링크/pub/source)." % p)
+    return json.load(open(p, encoding="utf-8"))
+
+
 def build_ai():
-    arx = json.load(open(os.path.join(TMP, "arxiv.json"), encoding="utf-8"))
+    arx = load_snapshot("arxiv.json")
     items = []
     for p in arx:
         gist = ""
@@ -99,7 +111,7 @@ def pick(news, want, seen):
 
 
 def build_news():
-    d = json.load(open(os.path.join(TMP, "news.json"), encoding="utf-8"))
+    d = load_snapshot("news.json")
     seen = set()
     head = pick(d["main"], 6, seen)
     econ = pick(d["경제 금리 증시"], 5, seen)
