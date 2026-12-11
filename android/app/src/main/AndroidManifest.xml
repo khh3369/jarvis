@@ -1,29 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      v1.6.4 — Google Play 프로텍트 오탐 제거.
+      통화 기록(READ_CALL_LOG) · 통화 상태(READ_PHONE_STATE) · 연락처(READ_CONTACTS) ·
+      전체 앱 조회(QUERY_ALL_PACKAGES) 권한을 모두 걷어냈습니다.
+      앱은 아래 <queries> 로 사용자가 직접 실행하는 앱만 골라 봅니다.
+    -->
+
     <!-- 로컬 Hermes / OpenAI 호환 서버와 통신 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
-    <!-- v1.4.0: 내 폰에 설치된 앱(플레이 스토어 포함)의 APK를 찾아 분석 -->
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <!-- 카메라 촬영(getUserMedia) 및 음성 입출력 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-
-    <!-- v1.6.1: 전화가 오면 누구인지 알려 줍니다 -->
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-    <uses-permission android:name="android.permission.READ_CALL_LOG" />
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- 음성 인식·카메라 앱 호출 (Android 11+ 패키지 가시성) -->
+    <!-- Android 11+ 패키지 가시성: 음성 인식·카메라 앱 + 실행 가능한 앱(🔍 앱 분해·💾 APK 내보내기) -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -38,6 +37,11 @@
             <action android:name="android.intent.action.GET_CONTENT" />
             <data android:mimeType="image/*" />
         </intent>
+        <!-- 홈 화면에 아이콘이 있는, 사용자가 직접 실행하는 앱만 조회 -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
@@ -49,7 +53,6 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.Jarvis">
 
@@ -79,17 +82,8 @@
             </intent-filter>
         </activity>
 
-        <!-- v1.6.1: 수신 전화 발신자 음성 안내 -->
-        <receiver
-            android:name=".CallAnnouncerReceiver"
-            android:exported="true"
-            android:enabled="true">
-            <intent-filter>
-                <action android:name="android.intent.action.PHONE_STATE" />
-            </intent-filter>
-        </receiver>
-
-        <!-- v1.6.1: ⌚ 워치 리모컨 (RemoteInput 음성 지시) -->
+        <!-- v1.6.1: ⌚ 워치 리모컨 (RemoteInput 음성 지시)
+             v1.6.4 — 수신 전화 발신자 안내(PHONE_STATE) 리시버는 통화 권한과 함께 제거했습니다. -->
         <receiver
             android:name=".WatchRemoteReceiver"
             android:exported="false"

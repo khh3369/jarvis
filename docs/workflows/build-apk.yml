@@ -84,7 +84,10 @@ jobs:
             apk-sha256.txt
           if-no-files-found: error
 
+      # v1.6.4 — push 때마다 디버그 서명 APK 를 릴리스 자산으로 올리면
+      # Play 프로텍트가 막는 APK 가 배포될 수 있어, 수동 실행일 때만 올립니다.
       - name: Publish / update GitHub Release
+        if: github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version || 'v1.0.0' }}

@@ -64,9 +64,8 @@ class MainActivity : AppCompatActivity() {
     private var cameraUri: Uri? = null
     private var pendingPermissionRequest: PermissionRequest? = null
     private var pendingShareJson: String? = null
-    /* v1.6.1 — 워치에서 온 지시 · 전화 수신 기록 */
+    /* v1.6.1 — 워치에서 온 지시 */
     private var pendingWatch: String? = null
-    private var lastCallCount = 0
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -135,7 +134,6 @@ class MainActivity : AppCompatActivity() {
         handleShare(intent)
         handleWatch(intent)
         if (AppPrefs.watchRemote(this)) WatchRemote.show(this)
-        registerCallReceiver()
         setupBack()
 
         webView.loadUrl("https://$assetHost/assets/www/index.html")
@@ -159,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         s.useWideViewPort = true
         s.loadWithOverviewMode = true
         s.cacheMode = WebSettings.LOAD_DEFAULT
-        s.userAgentString = s.userAgentString + " JarvisOneApp/1.6.3"
+        s.userAgentString = s.userAgentString + " JarvisOneApp/1.6.4"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
@@ -203,7 +201,6 @@ class MainActivity : AppCompatActivity() {
                 Handler(Looper.getMainLooper()).postDelayed({
                     deliverPendingShare()
                     deliverPendingWatch()
-                    deliverCalls()
                 }, 400)
             }
         }
@@ -336,54 +333,20 @@ class MainActivity : AppCompatActivity() {
         webView.post { webView.evaluateJavascript("window.__alphaRemote && window.__alphaRemote(" + obj.toString() + ")", null) }
     }
 
-    private fun deliverCalls() {
-        val raw = AppPrefs.takeEvents(this)
-        if (raw.isBlank() || raw == "[]") return
-        try {
-            val js = "window.__alphaCallEvent && window.__alphaCallEvent(" + JSONObject.quote(raw) + ")"
-            webView.post { webView.evaluateJavascript(js, null) }
-        } catch (e: Exception) {}
-    }
-
-    /* 앱이 떠 있는 동안은 런타임 리시버로 한 번 더 받습니다 (기기·OS 편차 대비) */
-    private var callReceiver: CallAnnouncerReceiver? = null
-    private fun registerCallReceiver() {
-        try {
-            if (callReceiver != null) return
-            val r = CallAnnouncerReceiver()
-            val f = android.content.IntentFilter(android.telephony.TelephonyManager.ACTION_PHONE_STATE_CHANGED)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(r, f, android.content.Context.RECEIVER_EXPORTED)
-            } else {
-                @Suppress("DEPRECATION")
-                registerReceiver(r, f)
-            }
-            callReceiver = r
-        } catch (e: Exception) {
-            callReceiver = null
-        }
-    }
-
-    private fun requestCallPermissions() {
-        val needed = mutableListOf<String>()
-        if (!granted(Manifest.permission.READ_PHONE_STATE)) needed.add(Manifest.permission.READ_PHONE_STATE)
-        if (!granted(Manifest.permission.READ_CALL_LOG)) needed.add(Manifest.permission.READ_CALL_LOG)
-        if (!granted(Manifest.permission.READ_CONTACTS)) needed.add(Manifest.permission.READ_CONTACTS)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
-            needed.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        if (needed.isNotEmpty()) {
-            try { permissionLauncher.launch(needed.toTypedArray()) } catch (e: Exception) {}
-        }
+    /* v1.6.4 — 알림 권한만 따로 요청합니다.
+       통화·연락처 권한은 Play 프로텍트 오탐 때문에 앱에서 완전히 제거했습니다. */
+    private fun requestNotifyPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (granted(Manifest.permission.POST_NOTIFICATIONS)) return
+        try { permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) } catch (e: Exception) {}
     }
 
     private fun callStateJson(): String {
         val o = JSONObject()
-        o.put("enabled", AppPrefs.callAnnounce(this))
-        o.put("phone", granted(Manifest.permission.READ_PHONE_STATE))
-        o.put("callLog", granted(Manifest.permission.READ_CALL_LOG))
-        o.put("contacts", granted(Manifest.permission.READ_CONTACTS))
-        o.put("notify", CallAnnouncerReceiver.hasNotifyPermission(this))
+        o.put("enabled", false)
+        o.put("available", false)
+        o.put("reason", "v1.6.4 보안 정책 — 통화·연락처 권한을 제거했습니다")
+        o.put("notify", AppPrefs.canNotify(this))
         o.put("watch", AppPrefs.watchRemote(this))
         return o.toString()
     }
@@ -537,7 +500,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun appVersion(): String = "1.6.3"
+        fun appVersion(): String = "1.6.4"
 
         @JavascriptInterface
         fun isApp(): Boolean = true
@@ -689,7 +652,7 @@ class MainActivity : AppCompatActivity() {
                 o.put("lastFailAt", p.getLong("lastFailAt", 0L))
                 val raw = p.getString("pending", "{}") ?: "{}"
                 o.put("pending", JSONObject(raw).length())
-                o.put("version", "1.6.3")
+                o.put("version", "1.6.4")
             } catch (e: Exception) { }
             return o.toString()
         }
@@ -815,21 +778,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun startVoice() = runOnUiThread { this@MainActivity.startListening() }
 
-        /* v1.6.1 — 전화 수신 안내 */
-        @JavascriptInterface
-        fun setCallAnnounce(on: Boolean) = runOnUiThread {
-            AppPrefs.setCallAnnounce(this@MainActivity, on)
-            if (on) requestCallPermissions()
-        }
-
+        /* v1.6.4 — 전화 수신 안내는 통화·연락처 권한과 함께 제거했습니다.
+           설정 화면이 상태를 물어볼 때 쓰는 읽기 전용 통로만 남깁니다. */
         @JavascriptInterface
         fun getCallState(): String = callStateJson()
-
-        @JavascriptInterface
-        fun testCallAnnounce(name: String) = runOnUiThread {
-            val who = if (name.isBlank()) "홍길동" else name
-            speakNative(who + "님에게 전화가 왔습니다.")
-        }
 
         /* v1.6.1 — ⌚ 워치 리모컨 */
         @JavascriptInterface
@@ -837,10 +789,7 @@ class MainActivity : AppCompatActivity() {
             AppPrefs.setWatchRemote(this@MainActivity, on)
             if (on) {
                 WatchRemote.show(this@MainActivity)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    !granted(Manifest.permission.POST_NOTIFICATIONS)) {
-                    requestCallPermissions()
-                }
+                requestNotifyPermission()
             } else WatchRemote.hide(this@MainActivity)
         }
 
@@ -875,7 +824,7 @@ class MainActivity : AppCompatActivity() {
             o.put("platform", "android")
             o.put("sdk", Build.VERSION.SDK_INT)
             o.put("model", Build.MODEL)
-            o.put("version", "1.6.3")
+            o.put("version", "1.6.4")
             o.put("tts", ttsReady)
             return o.toString()
         }
@@ -909,8 +858,6 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() { super.onPause(); webView.onPause() }
 
     override fun onDestroy() {
-        try { if (callReceiver != null) unregisterReceiver(callReceiver) } catch (e: Exception) {}
-        callReceiver = null
         try { tts?.stop(); tts?.shutdown() } catch (e: Exception) {}
         tts = null
         if (::webView.isInitialized) { webView.loadUrl("about:blank"); webView.destroy() }

@@ -6,7 +6,7 @@
   'use strict';
 
   var J = root.J = root.J || {};
-  J.VERSION = '1.6.3';
+  J.VERSION = '1.6.4';
   J.BRAND = '알파 에이전트';
   J.CORE_NAME = '알파';
   J.APK_FILE = 'jarvis-one-debug.apk';

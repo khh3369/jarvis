@@ -71,7 +71,10 @@
   app.go = function (tab, opts) {
     if (TABS.indexOf(tab) === -1) tab = 'studio';
     if (J.modules && !J.modules.isOn(tab)) tab = 'home';
+    /* v1.6.4 — 카테고리 서랍이 열려 있는데 다른 화면으로 가면 서랍을 먼저 닫습니다 */
+    if (J.cat && J.cat.isOpen() && !J.cat.moving() && J.cat.current() !== tab) J.cat.close(true, true);
     app.tab = tab;
+    doc.body.dataset.tab = tab;
     TABS.forEach(function (t) {
       var el = $('screen-' + t);
       if (el) el.hidden = t !== tab;
@@ -334,6 +337,7 @@
     try { if (J.aiLoadLimits) J.aiLoadLimits(); } catch (e) {}
 
     // 모듈 초기화
+    if (J.cat) J.cat.init();
     if (J.home) J.home.init();
     J.studio.init();
     J.dreamteam.init();
@@ -374,6 +378,7 @@
 
     // 안드로이드 뒤로 가기
     root.__jvBack = function () {
+      if (J.cat && J.cat.isOpen()) { J.cat.close(); return 1; }
       if (J._sheet) { J.closeSheet(); return 1; }
       if (J.talk && J.talk.view === 'room') { J.talk.closeRoom(); return 1; }
       if (app.tab === 'brain' && J.brain && J.brain.view === 'note') { J.brain.showView('notes'); return 1; }

@@ -1,6 +1,6 @@
 /* 알파 에이전트 — 서비스 워커 (오프라인 껍데기 + 최신 자산 우선) */
 'use strict';
-var CACHE = 'alpha-agent-v1.6.3';
+var CACHE = 'alpha-agent-v1.6.4';
 var ASSETS = [
   './', './index.html', './css/app.css',
   './js/compat.js', './js/core.js', './js/avatars.js', './js/engine.js', './js/data-dt.js', './js/data.js', './js/intent.js', './js/modules.js', './js/home.js',

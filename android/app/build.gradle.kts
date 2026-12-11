@@ -11,8 +11,27 @@ android {
         applicationId = "com.pickle.jarvis"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.6.3"
+        versionCode = 14
+        versionName = "1.6.4"
+    }
+
+    /* v1.6.4 — Play 프로텍트가 막지 않는 정식(Release) 서명.
+       키스토어와 비밀번호는 저장소에 넣지 않고, 빌드할 때 환경변수로만 받습니다.
+         JARVIS_KEYSTORE / JARVIS_STORE_PASSWORD / JARVIS_KEY_ALIAS / JARVIS_KEY_PASSWORD
+       환경변수가 없으면 Release 빌드는 서명 없이(assembleRelease-unsigned) 만들어집니다. */
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("JARVIS_KEYSTORE")
+            val ksAlias = System.getenv("JARVIS_KEY_ALIAS") ?: "jarvis"
+            val ksPass = System.getenv("JARVIS_STORE_PASSWORD")
+            val keyPass = System.getenv("JARVIS_KEY_PASSWORD")
+            if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = ksAlias
+                keyPassword = keyPass ?: ksPass
+            }
+        }
     }
 
     buildTypes {
@@ -21,11 +40,17 @@ android {
             applicationIdSuffix = ""
         }
         release {
+            /* v1.6.4 — 디버그 플래그 없이(debuggable=false) 서명된 APK */
+            isDebuggable = false
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val ks = System.getenv("JARVIS_KEYSTORE")
+            if (!ks.isNullOrBlank() && !System.getenv("JARVIS_STORE_PASSWORD").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

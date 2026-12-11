@@ -3,7 +3,7 @@
  "libraryName": "알파 지식 도서관",
  "libraryVersion": "2026.12.11.1",
  "updatedAt": "2026-12-11T10:02:52+09:00",
- "appVersionHint": "1.6.3",
+ "appVersionHint": "1.6.4",
  "note": "본체(앱)와 분리된 지식 데이터입니다. 앱을 다시 설치하지 않아도 이 폴더의 권만 새로 받아 갱신할 수 있습니다.",
  "fields": [
   {

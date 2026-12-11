@@ -56,7 +56,7 @@ object WatchRemote {
     fun show(context: Context) {
         try {
             channel(context, CH, "워치 리모컨", NotificationManager.IMPORTANCE_HIGH)
-            if (!CallAnnouncerReceiver.hasNotifyPermission(context)) return
+            if (!AppPrefs.canNotify(context)) return
 
             val voice = RemoteInput.Builder(KEY_VOICE)
                 .setLabel("알파에게 말로 지시")
@@ -118,7 +118,7 @@ object WatchRemote {
     fun reply(context: Context, title: String, body: String, pending: Boolean) {
         try {
             channel(context, CH, "워치 리모컨", NotificationManager.IMPORTANCE_HIGH)
-            if (!CallAnnouncerReceiver.hasNotifyPermission(context)) return
+            if (!AppPrefs.canNotify(context)) return
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }

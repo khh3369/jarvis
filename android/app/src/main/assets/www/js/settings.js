@@ -194,14 +194,12 @@
         '<div class="sx"><button class="btn ghost sm" id="set-voice-preview">듣기</button></div></div>' +
       '</div>' +
 
-      /* 전화 · 워치 (v1.6.1) */
+      /* 전화 · 워치 (v1.6.1 → v1.6.4 보안 정리) */
       '<div class="set-group">' +
-        '<h4>전화 수신 안내 · 워치 리모컨</h4>' +
-        '<div class="set-row"><div class="si">☎️</div><div class="stx">' +
-          '<b>발신자 음성 안내</b><span>' + (native2 ? '벨이 울리면 “○○님에게 전화가 왔습니다”라고 읽어 줍니다' : 'APK(안드로이드 앱)에서 동작합니다 — 지금은 준비만 됩니다') + '</span></div>' +
-          '<div class="sx"><button class="switch' + on(st.callAnnounce) + '" id="sw-call" role="switch" aria-checked="' + checked(st.callAnnounce) + '"></button></div></div>' +
-        '<div class="set-row"><div class="si">🧪</div><div class="stx"><b>안내 미리 듣기</b><span>연락처 이름으로 한 번 읽어 봅니다</span></div>' +
-          '<div class="sx"><button class="btn ghost sm" id="set-call-test">테스트</button></div></div>' +
+        '<h4>워치 리모컨 · 보안 정리</h4>' +
+        '<div class="set-row"><div class="si">🛡️</div><div class="stx">' +
+          '<b>통화·연락처 권한 없음</b><span>보안 정책상 Play 프로텍트 오탐 방지를 위해 통화·연락처 권한을 제거했습니다(v1.6.4) — 수신 전화는 폰 기본 앱이 알려 줍니다</span></div>' +
+          '<div class="sx"><span class="pill ok">정리됨</span></div></div>' +
         '<div class="set-row"><div class="si">⌚</div><div class="stx">' +
           '<b>워치 리모컨 알림</b><span>' + (native2 ? '갤럭시 워치에서 말로 지시하고 결과를 시계로 받습니다' : 'APK + 워치 앱 알림으로 동작합니다') + '</span></div>' +
           '<div class="sx"><button class="switch' + on(st.watchRemote) + '" id="sw-watch" role="switch" aria-checked="' + checked(st.watchRemote) + '"></button></div></div>' +
@@ -262,7 +260,7 @@
   /* 갤럭시 워치 연결 안내 (v1.6.1) */
   S.watchGuide = function () {
     var steps = [
-      ['1', '폰에서 알파 에이전트 APK를 엽니다', '설정 › 전화 수신 안내 · 워치 리모컨 › ⌚ 워치 리모컨 알림을 켭니다.'],
+      ['1', '폰에서 알파 에이전트 APK를 엽니다', '설정 › 워치 리모컨 · 보안 정리 › ⌚ 워치 리모컨 알림을 켭니다.'],
       ['2', '알림 권한을 허용합니다', 'Android 13 이상은 알림 권한이 필요합니다. 처음 켤 때 한 번만 묻습니다.'],
       ['3', '시계에서 알림을 엽니다', '갤럭시 워치 울트라에 같은 알림이 미러링됩니다. 알림의 🎙️ “알파에게 말하기”를 누르고 말합니다.'],
       ['4', '결과를 시계로 받습니다', '알파가 처리한 결과가 다시 워치 알림으로 옵니다. 열어서 읽거나, 폰의 알파 홈에서 이어서 봅니다.'],
@@ -401,22 +399,7 @@
     });
     var vPrev = host.querySelector('#set-voice-preview');
     if (vPrev) vPrev.addEventListener('click', function () { if (J.voice) J.voice.preview(); });
-    var callSw = host.querySelector('#sw-call');
-    if (callSw) callSw.addEventListener('click', function () {
-      var br = root.AndroidBridge;
-      if (!br || !br.setCallAnnounce) { J.toast('전화 안내는 APK(안드로이드 앱)에서 동작합니다'); return; }
-      st.callAnnounce = !st.callAnnounce;
-      J.saveSettings();
-      try { br.setCallAnnounce(st.callAnnounce); } catch (e) {}
-      this.classList.toggle('on', st.callAnnounce); this.setAttribute('aria-checked', checked(st.callAnnounce));
-      J.toast(st.callAnnounce ? '전화가 오면 누구인지 알려 드립니다' : '전화 안내를 껐습니다');
-    });
-    var callTest = host.querySelector('#set-call-test');
-    if (callTest) callTest.addEventListener('click', function () {
-      var br = root.AndroidBridge;
-      if (br && br.testCallAnnounce) { try { br.testCallAnnounce('홍길동'); } catch (e) {} return; }
-      if (J.voice) J.voice.speak('홍길동님에게 전화가 왔습니다.', { force: true });
-    });
+    /* v1.6.4 — 발신자 안내는 통화·연락처 권한과 함께 제거되어 토글·테스트 버튼이 없습니다 */
     var watchSw = host.querySelector('#sw-watch');
     if (watchSw) watchSw.addEventListener('click', function () {
       var br = root.AndroidBridge;

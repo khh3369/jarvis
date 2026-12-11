@@ -2182,3 +2182,163 @@ html[data-theme="dark"] .kroute{ color:var(--brand-2); }
 }
 html[data-theme="dark"] .kn-badge.lib.ok{ background:rgba(55,199,155,.14); }
 html[data-theme="dark"] .kn-exam{ background:linear-gradient(180deg, var(--brand-softer), var(--surface)); }
+
+/* =========================================================
+   v1.6.4 — Zero-Clutter 알파 홈
+   첫 화면은 ① 알파 마크 ② 대화창 ③ 연결 도구 ④ 카테고리 뿐입니다.
+   지식 도서관·AI TALK 같은 화면과 데이터는 카테고리를 눌렀을 때만
+   전면 서랍(#catlay)으로 열립니다.
+   ========================================================= */
+
+/* 홈에서는 상단 AI 상태 바와 하단 탭바를 숨겨 마크·대화·연결·카테고리만 남깁니다 */
+body[data-tab="home"] #aibar{ display:none; }
+body[data-tab="home"] #tabbar{ display:none; }
+body[data-tab="home"] .screen.home{ padding-bottom: calc(20px + var(--safe-b)); }
+
+.screen.home{
+  display:flex; flex-direction:column;
+  min-height: calc(100dvh - 58px - var(--safe-t));
+  padding-top: 6px;
+  gap: 0;
+  animation: screenIn .34s var(--ease) both;
+}
+html.no-dvh .screen.home{ min-height: calc(100vh - 58px); }
+
+/* ① 마크 + 인사 */
+.screen.home .kore-hero{
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 14px var(--pad) 0;
+  padding-top: 6vh;
+}
+.screen.home .kore-core{ width:112px; height:112px; margin:0 0 10px; }
+.screen.home .kc-sphere{ width:66px; height:66px; }
+.screen.home .kc-sphere img{ width:66px; height:66px; border-radius:50%; }
+.screen.home .kc-glow{ inset:-22px; }
+.screen.home .kore-greet{ font-size:calc(var(--fs-2xl) - 4px); margin-top:4px; }
+.screen.home .kore-greet-sub{ margin-top:4px; font-size:var(--fs-2xs); color:var(--muted); letter-spacing:.01em; }
+
+/* ② 대화창 */
+.screen.home .kore-composer{
+  margin: 0 var(--pad);
+  border-radius: 22px;
+  box-shadow: 0 18px 40px -30px rgba(16,24,20,.55), var(--shadow-1);
+}
+.screen.home .kore-composer textarea{ min-height:52px; font-size:var(--fs); }
+.screen.home .kore-bar .kore-hint{ margin-left:4px; }
+
+/* ③ 연결 도구 상태 */
+.kore-connect{
+  display:flex; flex-wrap:nowrap; gap:6px;
+  padding: 12px var(--pad) 0;
+  overflow-x:auto; scrollbar-width:none;
+}
+.kore-connect::-webkit-scrollbar{ display:none; }
+.kore-connect:empty{ display:none; }
+.kconn{
+  flex:0 0 auto; display:inline-flex; align-items:center; gap:5px;
+  min-height:30px; padding:0 10px; border-radius:999px;
+  border:1px solid var(--line); background:var(--surface);
+  font-size:11px; color:var(--muted); white-space:nowrap;
+}
+.kconn b{ font-weight:750; color:var(--ink-2); font-size:11px; }
+.kconn span{ font-size:10.5px; color:var(--faint); }
+.kconn .kd{ width:6px; height:6px; border-radius:50%; background:var(--faint); flex:none; }
+.kconn .kd.on{ background:#12A06E; box-shadow:0 0 0 3px rgba(18,160,110,.16); }
+.kconn .kd.busy{ background:var(--brand-2); animation:korePulse 1.4s ease-in-out infinite; }
+.kconn .kd.limit{ background:#D97706; }
+.kconn .kd.error{ background:var(--danger); }
+.kconn .kd.off{ background:var(--line-2); }
+.kconn.st-off{ opacity:.72; }
+.kconn.st-limit{ border-color:rgba(217,119,6,.32); background:rgba(217,119,6,.06); }
+
+/* ④ 카테고리 */
+.kore-cats{
+  display:grid; grid-template-columns:repeat(6, minmax(0, 1fr));
+  gap:4px; padding: 14px var(--pad) 4px;
+}
+.kcat{
+  display:flex; flex-direction:column; align-items:center; gap:5px;
+  min-height:58px; padding:8px 2px 6px; border-radius:16px;
+  border:1px solid transparent; background:transparent; color:var(--ink-2);
+  font-size:10.5px; font-weight:650; letter-spacing:-.01em; line-height:1.15;
+  transition: background .18s var(--ease), transform .18s var(--ease), border-color .18s var(--ease);
+}
+.kcat .kci{
+  width:38px; height:38px; border-radius:13px; display:grid; place-items:center;
+  font-size:17px; background:var(--surface); border:1px solid var(--line);
+  box-shadow: var(--shadow-1);
+}
+.kcat:active{ transform:scale(.96); }
+.kcat:hover{ background:var(--brand-softer); border-color:var(--line); }
+.kcat:focus-visible{ outline:2px solid var(--brand-2); outline-offset:2px; }
+
+/* 대화 흐름은 홈에서만 아래로 이어집니다 */
+.screen.home .kore-flow{ padding-top:12px; }
+.screen.home .kore-flow:empty{ display:none; }
+
+@media (max-width:360px){
+  .kore-cats{ grid-template-columns:repeat(3, minmax(0, 1fr)); row-gap:8px; }
+  .screen.home .kore-core{ width:96px; height:96px; }
+}
+@media (min-height:860px){
+  .screen.home .kore-hero{ padding-top:10vh; }
+}
+
+/* ---------------------------------------------- 카테고리 서랍 */
+.catlay{
+  position:fixed; inset:0; z-index:120;
+  display:flex; flex-direction:column;
+  background:var(--bg);
+  transform: translateY(18px);
+  opacity:0;
+  transition: transform .28s var(--ease), opacity .22s var(--ease);
+}
+.catlay.show{ transform:none; opacity:1; }
+.catlay .cathand{
+  display:flex; justify-content:center; padding:10px 0 2px;
+}
+.catlay .cathand i{
+  width:44px; height:4px; border-radius:999px; background:var(--line-2); display:block;
+}
+.cathead{
+  position:sticky; top:0; z-index:2;
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:8px var(--pad) 10px;
+  background:color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter:saturate(1.4) blur(12px);
+  border-bottom:1px solid var(--line);
+}
+html.no-color-mix .cathead{ background:var(--bg); }
+.cathead b{
+  font-size:var(--fs-lg); font-weight:780; letter-spacing:-.03em;
+  display:flex; align-items:center; gap:8px;
+}
+.catx{
+  width:38px; height:38px; flex:none; border-radius:50%;
+  border:1px solid var(--line); background:var(--surface);
+  color:var(--ink-2); font-size:15px; line-height:1;
+  display:grid; place-items:center;
+}
+.catx:active{ transform:scale(.94); }
+.catbody{
+  flex:1 1 auto; overflow-y:auto; overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.catbody > .screen{
+  display:block !important;
+  padding-bottom: calc(28px + var(--safe-b));
+  animation: none;
+}
+body.cat-open{ overflow:hidden; }
+
+/* v1.6.4 보정 — 연결 칩은 한 줄에 다 들어오게, 카테고리 글자는 한 줄로 */
+body[data-tab="home"] #brand-state{ display:none; }
+.kore-connect{ flex-wrap:wrap; row-gap:6px; overflow-x:visible; }
+.kconn{ padding:0 8px; gap:4px; }
+.kcat{ white-space:nowrap; font-size:10px; letter-spacing:-.02em; }
+.kcat > span:last-child{ overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+/* 서랍 안에서는 서랍 제목이 이미 말해 주므로 화면 제목을 한 번만 보여 줍니다 */
+.catbody .screen-head .kicker{ display:none; }
+.catbody .screen-head h2{ display:none; }
+.catbody .screen-head{ padding:14px var(--pad) 8px; }

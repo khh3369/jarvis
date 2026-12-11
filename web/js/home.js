@@ -132,8 +132,42 @@
       var kb = box.querySelector('[data-korekeys]');
       if (kb) kb.addEventListener('click', function () { openWizard(); });
     }
+    paintConnect();
     startGreetings();
   }
+
+  /* v1.6.4 — 연결 도구 상태 바 (홈의 유일한 AI 현황 표시) */
+  var connTimer = null;
+  function connectHTML() {
+    if (!J.aiBar || !J.aiBar.items) return '';
+    return J.aiBar.items().map(function (it) {
+      var st = J.aiBar.stateOf(it.service);
+      var label = st.key === 'limit' ? J.fmtCountdown(st.left)
+        : st.key === 'off' ? ''
+        : st.key === 'busy' ? '생각 중'
+        : st.key === 'error' ? '거절'
+        : '연결';
+      return '<button type="button" class="kconn st-' + st.key + '" data-aisvc="' + it.service + '" title="' + J.esc(it.name + ' · ' + st.full) + '" aria-label="' + J.esc(it.name + ' ' + st.full) + '">' +
+        '<i class="kd ' + st.key + '" aria-hidden="true"></i>' +
+        '<b>' + J.esc(it.name) + '</b>' + (label ? '<span>' + J.esc(label) + '</span>' : '') + '</button>';
+    }).join('');
+  }
+  function paintConnect() {
+    var host = $('kore-connect');
+    if (!host) return;
+    var html = connectHTML();
+    if (host.innerHTML !== html) host.innerHTML = html;
+    if (connTimer) { clearTimeout(connTimer); connTimer = null; }
+    var left = false;
+    try {
+      left = J.aiBar.items().some(function (it) { return J.aiBar.stateOf(it.service).left > 0; });
+    } catch (e) {}
+    if (left) {
+      connTimer = setTimeout(function () { connTimer = null; paintConnect(); }, 1000);
+      if (connTimer && connTimer.unref) connTimer.unref();
+    }
+  }
+  H.paintConnect = paintConnect;
   /* 무료 열쇠 마법사 — 설정 안에서 열리도록 (v1.6.2) */
   function openWizard() {
     if (J.settings && J.settings.wizard) { J.settings.wizard(); return; }
@@ -145,6 +179,10 @@
   /* ------------------------------------------------ 의도 파악 */
   var MEMORY_RE = /(내\s*(노트|볼트|기억|두뇌|보험|계약|일정|가족|지출|카드|대출|집|차)|기억나|내가\s*(저장|적어|작성)한|예전에\s*(말|정리)한)/;
   var AUTONOMY_RE = /(자율|알아서\s*(끝까지|처리|해)|끝까지\s*(처리|해)|스스로\s*(검증|고쳐|판단)|여러\s*단계로)/;
+  /* v1.6.4 — 지식 도서관은 데이터를 홈에 늘어놓지 않고, 이렇게 부를 때만 서랍으로 엽니다 */
+  var KNOW_RE = /(지식\s*도서관|지식\s*서가|서가\s*(열|보|목록)|오늘의\s*복습|ai\s*논문|논문\s*(목록|보기|열어|찾아|모아)|전공서적|전공\s*책|교과서\s*(목록|서가)|학년별\s*(서가|교재|단원)|(중[123]|고[123]|초[1-6])\s*(시험|내신|모의고사))/i;
+
+  H.KNOW_RE = KNOW_RE;   /* 단위 테스트용 */
 
   H.route = function (text) {
     var t = String(text || '').trim();
@@ -314,6 +352,19 @@
     var ta = $('kore-input');
     var text = String(fixed != null ? fixed : (ta ? ta.value : '') || '').trim();
     if (!text && !H.img) { if (ta) ta.focus(); return; }
+    /* v1.6.4 — “지식 도서관”, “중2 시험”, “AI 논문” → 카테고리 서랍으로 바로 열기 */
+    if (!opts.forceAi && !H.img && text.length <= 48 && KNOW_RE.test(text) && J.cat) {
+      if (ta) { ta.value = ''; autoGrow(ta); }
+      updateRouteHint();
+      push({ id: J.uid('ku'), role: 'user', text: text, at: Date.now() });
+      push({
+        id: J.uid('km'), role: 'kore', modeLabel: '지식 도서관', at: Date.now(),
+        text: '**지식 도서관**에서 “‘' + text + '”를 찾아 열었습니다.\n닫으면 이 화면으로 바로 돌아옵니다.',
+        extra: { module: 'knowledge' }
+      });
+      root.setTimeout(function () { try { J.cat.open('knowledge', { q: text }); } catch (e) {} }, 320);
+      return;
+    }
     var r = H.route(text || '사진을 봐 주세요');
     if (ta) { ta.value = ''; autoGrow(ta); }
     updateRouteHint();
@@ -708,27 +759,9 @@
     send(text);
   };
 
-  /* ☎️ 수신 전화 기록 (Android 리시버 → 앱) */
-  root.__alphaCallEvent = function (raw) {
-    var list = [];
-    try { list = typeof raw === 'string' ? JSON.parse(raw) : (raw || []); } catch (e) { list = []; }
-    if (!list || !list.length) return;
-    var last = list[list.length - 1];
-    list.forEach(function (c) {
-      var who = (c && c.name) ? c.name : ((c && c.number) ? '모르는 번호 ' + c.number : '번호 없음');
-      if (J.addRecord) J.addRecord('call', {
-        id: 'call-' + (c && c.at ? c.at : Date.now()),
-        title: '☎️ ' + who + ' 님에게 전화가 왔었습니다',
-        summary: (c && c.text) || '',
-        at: (c && c.at) || Date.now()
-      });
-    });
-    if (J.toast) {
-      var who2 = (last && last.name) ? last.name : ((last && last.number) ? '모르는 번호' : '전화');
-      J.toast('☎️ ' + who2 + ' 님에게 전화가 왔었습니다');
-    }
-    if (J.library && J.library.render) { try { J.library.render(); } catch (e) {} }
-  };
+  /* ☎️ 수신 전화 기록 — v1.6.4에서 통화·연락처 권한과 함께 걷어냈습니다 (Play 프로텍트 오탐 방지).
+     아래 __alphaCallEvent는 예전 APK가 남긴 호출이 와도 오류 없이 무시하도록 남겨 둡니다. */
+  root.__alphaCallEvent = function () { return 0; };
 
   H.init = function () {
     load();
@@ -749,6 +782,29 @@
     if (vbtn) vbtn.addEventListener('click', function () { if (J.voice) J.voice.sheet(); });
     var vchip = doc.querySelector('[data-voice]');
     if (vchip) vchip.addEventListener('click', function () { if (J.voice) J.voice.sheet(); });
+
+    /* v1.6.4 — 카테고리 칩: 눌러야 서랍이 열립니다 */
+    var cats = $('kore-cats');
+    if (cats) cats.addEventListener('click', function (e) {
+      var c = e.target.closest('[data-cat]');
+      if (c) {
+        J.haptic(6);
+        if (J.cat) J.cat.open(c.dataset.cat);
+        else if (J.app) J.app.go(c.dataset.cat);
+        return;
+      }
+      var m = e.target.closest('[data-nav="more"]');
+      if (m && J.app && J.app.moreSheet) { J.haptic(6); J.app.moreSheet(); }
+    });
+
+    /* v1.6.4 — 연결 도구 칩을 누르면 그 AI의 접속 상태 시트 */
+    var conn = $('kore-connect');
+    if (conn) conn.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-aisvc]');
+      if (!b) return;
+      J.haptic(6);
+      if (J.aiBar && J.aiBar.sheet) J.aiBar.sheet(b.dataset.aisvc);
+    });
     $('kore-cam').addEventListener('click', function () { $('kore-caminput').click(); });
     $('kore-caminput').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];

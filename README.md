@@ -4,14 +4,15 @@
 멀티 AI 슈퍼 앱입니다. 웹(PWA)과 안드로이드 APK로 같은 화면을 씁니다.
 
 - **웹(진입점)**: https://khh3369.github.io/jarvis/
-- **앱(APK)**: https://khh3369.github.io/jarvis/jarvis-one-debug.apk
+- **앱(APK)**: https://khh3369.github.io/jarvis/jarvis-one-debug.apk *(v1.6.4부터 Release 서명 — v1.6.3이 설치돼 있으면 먼저 삭제 후 설치)*
 - **워치 리모컨**: https://khh3369.github.io/jarvis/watch/
-- **현재 버전**: v1.6.3 (versionCode 13) — 📚 **지식 도서관**(본체와 분리된 지식 데이터 · 날짜별·분야별 서가) · ⏰ 예약 태스크(WorkManager) · 💾 설치된 앱 APK 내보내기
+- **현재 버전**: v1.6.4 (versionCode 14) — 🛡️ **Play 프로텍트 차단 원인 제거**(통화·연락처·전체앱 조회 권한 삭제, Release 서명, debuggable=false, 평문 허용 제거) · 🏠 **Zero-Clutter 홈**(알파 마크 · 대화창 · 연결 도구 · 카테고리 6칩) · 🗄️ **카테고리 서랍**(지식 도서관 8서가·70권은 누르거나 말할 때만 열림)
+- **v1.6.3**: 📚 **지식 도서관**(본체와 분리된 지식 데이터 · 날짜별·분야별 서가) · ⏰ 예약 태스크(WorkManager) · 💾 설치된 앱 APK 내보내기
 - **v1.6.2**: 🧠 **알파 자율 엔진(Hermes Lite)**(계획→실행→자기 검증→자가 수정→스킬 학습) · 🛡️ ZeroClaw 승인 게이트·툴 영수증 · 🔑 gbrain+mem0 핵심 사실·[[위키링크]] 출처 · 🩺 자가 진단·다음 업데이트 컨펌 · 🛰️ OpenClaw 4층 구조·텔레그램 준비
 - **v1.6.2 새 것**: ⚡ 공식 무료 AI 4대(Gemini · Groq · SambaNova · OpenRouter) 무중단 자동 릴레이(429가 나면 카운트다운은 뒤에서 돌리고 다른 엔진이 즉시 이어받음·카드에 경로 표시) · 🚀 무료 열쇠 1분 세팅 마법사(키 발급 페이지 → 복사 → 클립보드 자동 감지 → 1탭 저장·연결 확인) · 👋 Apple식 다국어 인사(안녕하세요·Hello·Bonjour·こんにちは·Hola·Ciao, 동작 줄이기 시 고정) · 🧹 GitHub Models 종료(2026-07-30) 반영 · Gemini 무료 모델 갱신(3.5 Flash-Lite·3.6/3.8 Flash)
 - **v1.6.1**: 🛡️ 어벤져스 로고(앱·상단·코어) · 🌍 전 기기 호환 계층(폴리필·저장소 폴백·CSS 폴백) · ✨ 제미나이 스타일 다듬기 · 🎙️ 고인식률 음성 지시(빠른 인식+고정밀 AI 받아쓰기·한국어 보정) · 🔊 목소리 선택·속도·미리 듣기 · ☎️ 수신 전화 발신자 음성 안내 · ⌚ 갤럭시 워치 리모컨(알림 RemoteInput + 원형 웹)
 - **v1.6.0**: 🏠 알파 홈(인사로 먼저 맞이) · 🎨 브랜드·앱 아이콘(알파 A) · ⏱️ 429 한도 실시간 카운트다운
-- 릴리스 노트: [v1.6.3](docs/release-notes-v1.6.3.md) · [v1.6.2](docs/release-notes-v1.6.2.md) · [v1.6.1](docs/release-notes-v1.6.1.md) · [v1.6.0](docs/release-notes-v1.6.0.md) · [v1.5.0](docs/release-notes-v1.5.0.md) · [v1.4.3](docs/release-notes-v1.4.3.md) · [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
+- 릴리스 노트: [v1.6.4](docs/release-notes-v1.6.4.md) · [v1.6.3](docs/release-notes-v1.6.3.md) · [v1.6.2](docs/release-notes-v1.6.2.md) · [v1.6.1](docs/release-notes-v1.6.1.md) · [v1.6.0](docs/release-notes-v1.6.0.md) · [v1.5.0](docs/release-notes-v1.5.0.md) · [v1.4.3](docs/release-notes-v1.4.3.md) · [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
 - PC형 풀버전 설계: [docs/jarvis-hermes-pc-plan.md](docs/jarvis-hermes-pc-plan.md)
 - 이전 앱은 그대로 남아 있습니다: `debate/`(AI TALK v1.3.4) · `dreamteam/`(1인 AI 드림팀 v1.0.0) · `legacy/jarvis/`(자비스 v1.0.0 · 옛 이름 보존)
 

@@ -196,7 +196,7 @@ class KnowledgeWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, para
         conn.connectTimeout = 15000
         conn.readTimeout = 20000
         conn.requestMethod = "GET"
-        conn.setRequestProperty("User-Agent", "JarvisOne/1.6.3 (Android)")
+        conn.setRequestProperty("User-Agent", "JarvisOne/1.6.4 (Android)")
         try {
             if (conn.responseCode !in 200..299) throw RuntimeException("HTTP ${conn.responseCode}")
             return conn.inputStream.bufferedReader().use(BufferedReader::readText)

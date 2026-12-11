@@ -49,40 +49,27 @@
 
   <main id="screens">
 
-    <!-- ============================ 0. 알파 홈 (첫 화면) -->
+    <!-- ============================ 0. 알파 홈 (v1.6.4 · 마크 · 대화 · 연결 · 카테고리) -->
     <section class="screen home" id="screen-home" data-module="home">
+
+      <!-- ① 알파 마크 -->
       <div class="kore-hero">
         <div class="kore-core" id="kore-core" aria-hidden="true">
           <span class="kc-glow"></span>
-          <svg class="kc-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-            <defs>
-              <linearGradient id="kcg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#9CF3D6" stop-opacity=".95"/>
-                <stop offset=".5" stop-color="#37C79B" stop-opacity=".7"/>
-                <stop offset="1" stop-color="#0F5132" stop-opacity=".2"/>
-              </linearGradient>
-            </defs>
-            <circle class="kc-arc" cx="60" cy="60" r="54" fill="none" stroke="url(#kcg)" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="126 44"/>
-            <path d="M60 3.4l4.6 7.6-4.6 3.6-4.6-3.6z" fill="#9CF3D6" opacity=".9"/>
-            <path d="M60 116.6l4.6-7.6-4.6-3.6-4.6 3.6z" fill="#37C79B" opacity=".5"/>
-            <circle cx="103" cy="85" r="2.4" fill="#DFFBF0" opacity=".95"/>
-          </svg>
           <span class="kc-ring r1"></span>
           <span class="kc-ring r2"></span>
-          <span class="kc-orb"></span>
           <span class="kc-sphere"><img src="icons/brand-orb-192.png" alt="" width="76" height="76" decoding="async"></span>
         </div>
-        <p class="kore-kicker" id="kore-kicker"><span class="k-spark" aria-hidden="true">✦</span> ALPHA</p>
         <h2 class="kore-greet" id="kore-greet"><span class="khi" id="kore-hi">안녕하세요</span></h2>
         <p class="kore-greet-sub" id="kore-greet-sub">알파입니다</p>
-        <p class="sr-only">안녕하세요. 알파입니다.</p>
-        <p class="kore-sub" id="kore-sub">한마디만 하세요. 알아서 알맞은 방식으로 처리합니다.</p>
-        <div class="kore-stats" id="kore-stats"></div>
+        <p class="sr-only" id="kore-sub">안녕하세요. 알파입니다.</p>
+        <div class="kore-stats" id="kore-stats" hidden></div>
       </div>
 
+      <!-- ② 대화 입력 · 음성 -->
       <div class="kore-composer">
         <label class="sr-only" for="kore-input">알파에게 지시</label>
-        <textarea id="kore-input" rows="1" placeholder="예: 여수 여행 2박 3일 일정 짜줘" enterkeyhint="send"></textarea>
+        <textarea id="kore-input" rows="1" placeholder="무엇을 도와드릴까요?" enterkeyhint="send"></textarea>
         <div class="kore-atts" id="kore-atts" hidden></div>
         <div class="kore-bar">
           <button class="tool-btn" id="kore-cam" aria-label="사진으로 지시" title="사진으로 지시">
@@ -90,9 +77,6 @@
           </button>
           <button class="tool-btn" id="kore-mic" aria-label="말로 지시" title="말로 지시 (길게 누르면 목소리 설정)">
             <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          </button>
-          <button class="tool-btn kore-vbtn" id="kore-voice" aria-label="목소리 · 음성 설정" title="목소리 · 음성 설정">
-            <svg viewBox="0 0 24 24"><path d="M4 14v-4M8 17V7M12 20V4M16 17V7M20 14v-4"/></svg>
           </button>
           <span class="kore-hint" id="kore-route">✨ 자동 판단</span>
           <button class="send-btn" id="kore-send" aria-label="보내기" title="보내기">
@@ -102,33 +86,21 @@
       </div>
       <input type="file" id="kore-caminput" accept="image/*" capture="environment" hidden>
 
-      <div class="chips kore-chips" id="kore-chips">
-        <button class="chip" data-kore="오늘 할 일 3개만 정리해줘"><span class="em">🗒️</span>오늘 할 일</button>
-        <button class="chip" data-kore="여수 가족여행 2박 3일 일정을 예산까지 정리해줘"><span class="em">🧭</span>일정 짜기</button>
-        <button class="chip" data-kore="이 내용으로 블로그 글 한 편 써줘"><span class="em">✍️</span>글쓰기</button>
-        <button class="chip" data-kore="전기차 vs 하이브리드, 지금 뭐 살까?"><span class="em">💬</span>AI 토론</button>
-        <button class="chip" data-kore="할 일을 적으면 남는 메모 앱을 만들어줘"><span class="em">🛠️</span>앱 만들기</button>
-        <button class="chip" data-kore="내 보험과 이번 달 납입일을 정리해줘"><span class="em">🧠</span>내 기억에서</button>
-      </div>
+      <!-- ③ 연결 도구 · AI 접속 상태 -->
+      <div class="kore-connect" id="kore-connect" role="group" aria-label="연결 도구 · AI 접속 상태"></div>
 
+      <!-- ④ 카테고리 — 눌러야 열립니다 (데이터는 뒤에 숨어 있습니다) -->
+      <nav class="kore-cats" id="kore-cats" aria-label="카테고리">
+        <button class="kcat" type="button" data-cat="knowledge"><span class="kci" aria-hidden="true">📚</span><span>지식 도서관</span></button>
+        <button class="kcat" type="button" data-cat="talk"><span class="kci" aria-hidden="true">💬</span><span>AI TALK</span></button>
+        <button class="kcat" type="button" data-cat="dreamteam"><span class="kci" aria-hidden="true">🚀</span><span>드림팀</span></button>
+        <button class="kcat" type="button" data-cat="studio"><span class="kci" aria-hidden="true">✨</span><span>스튜디오</span></button>
+        <button class="kcat" type="button" data-cat="tasks"><span class="kci" aria-hidden="true">⏰</span><span>예약</span></button>
+        <button class="kcat" type="button" data-nav="more"><span class="kci" aria-hidden="true">⋯</span><span>더보기</span></button>
+      </nav>
+
+      <!-- 대화 흐름 — 지시를 내리면 여기에만 쌓입니다 -->
       <div class="kore-flow" id="kore-flow" aria-live="polite"></div>
-
-      <div class="kore-empty" id="kore-empty">
-        <div class="kore-tip">
-          <b>알파는 이렇게 일합니다</b>
-          <p>한마디 지시 → 의도를 읽고 → 뒤에서 알맞은 모듈(자율 엔진·AI TALK·드림팀·두뇌)을 돌려 → 결과를 여기서 바로 드립니다.</p>
-        </div>
-        <div class="kore-links">
-          <button class="chip" data-goto="talk"><span class="em">💬</span>AI TALK</button>
-          <button class="chip" data-goto="studio"><span class="em">✨</span>스튜디오</button>
-          <button class="chip" data-goto="brain"><span class="em">🧠</span>두뇌</button>
-          <button class="chip" data-goto="dreamteam"><span class="em">🚀</span>드림팀</button>
-          <button class="chip" data-goto="hub"><span class="em">🤖</span>자동화</button>
-          <button class="chip" data-voice="1"><span class="em">🎙️</span>목소리</button>
-          <button class="chip" data-wizard="1"><span class="em">🚀</span>무료 열쇠 1분 세팅</button>
-          <button class="chip" data-nav="more"><span class="em">⋯</span>더보기</button>
-        </div>
-      </div>
     </section>
 
     <!-- ============================ 1. 스튜디오 -->
@@ -622,10 +594,10 @@
       <div class="rec-list" id="lib-list"></div>
     </section>
 
-    <!-- ============================ 6. 📚 지식 도서관 (v1.6.3 · 본체와 분리된 지식 전용 서가) -->
+    <!-- ============================ 6. 📚 지식 도서관 (v1.6.3 기능 · 본체와 분리된 지식 전용 서가) -->
     <section class="screen" id="screen-knowledge" data-module="knowledge" hidden>
       <div class="screen-head">
-        <p class="kicker">KNOWLEDGE LIBRARY · BODY v1.6.3</p>
+        <p class="kicker">KNOWLEDGE LIBRARY · BODY v1.6.4</p>
         <h2>📚 지식 도서관</h2>
         <p>앱 본체와 <b>따로</b> 매일 자라는 지식 서가입니다. AI 논문 · 시사상식 · 초1~고3 교과 · 대학 전공서적 · 1타 강사 분석을 날짜별로 쌓습니다. 개인 두뇌 노트와는 섞이지 않습니다.</p>
       </div>
@@ -642,7 +614,7 @@
           <input type="search" id="kn-q" placeholder="서가 검색: 논문 · 단원 · 책 제목 · 강사" enterkeyhint="search" aria-label="지식 도서관 검색">
         </div>
         <div id="kn-body"></div>
-        <p class="kn-limits">본체 v1.6.3 · 지식 도서관은 앱을 다시 설치하지 않아도 갱신됩니다. 모든 학습 기록은 이 기기에만 저장됩니다.</p>
+        <p class="kn-limits">본체 v1.6.4 · 지식 도서관은 앱을 다시 설치하지 않아도 갱신됩니다. 모든 학습 기록은 이 기기에만 저장됩니다.</p>
       </div>
     </section>
 
@@ -668,7 +640,7 @@
       </div>
       <div id="set-root"></div>
       <div class="wrap center xs muted" style="margin-top:22px;line-height:1.8">
-        알파 에이전트 v<span id="set-ver">1.6.3</span><br>
+        알파 에이전트 v<span id="set-ver">1.6.4</span><br>
         열쇠는 이 기기에만 저장됩니다. 서버로 보내지 않습니다.
       </div>
     </section>
@@ -707,6 +679,17 @@
 </div>
 
 <div id="sheet-host"></div>
+
+<!-- v1.6.4 — 카테고리 서랍: 홈에서는 보이지 않던 화면을 부를 때만 전면으로 엽니다 -->
+<div class="catlay" id="catlay" hidden aria-hidden="true">
+  <div class="cathand" aria-hidden="true"><i></i></div>
+  <div class="cathead">
+    <b id="catlay-title">카테고리</b>
+    <button class="catx" type="button" id="catlay-close" aria-label="닫고 홈으로">✕</button>
+  </div>
+  <div class="catbody" id="catlay-body"></div>
+</div>
+
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/compat.js"></script>
@@ -733,6 +716,7 @@
 <script src="js/voice.js"></script>
 <script src="js/knowledge.js"></script>
 <script src="js/tasks.js"></script>
+<script src="js/categories.js"></script>
 <script src="js/boot.js"></script>
 </body>
 </html>
