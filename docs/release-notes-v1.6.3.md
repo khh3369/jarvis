@@ -128,8 +128,9 @@
 | 회귀 단위 | v162 121 · v161 132 · v160 69 · v150 111 · one/brain/parts/twin/inspector/dreamteam/fallback-429 모두 통과 |
 | 새 E2E `tools/browser-e2e-v163.py` | **전부 통과** — 390×844: 서가 8분야·8권·시험 카드·리더 표·학년 트리·전공 70권·AI 스트리밍 / **지식만 업데이트**(정적 팩+arXiv+News, 같은 날 재실행 시 권 수 불변·항목 중복 0) / 예약 태스크 실행·추가·로그 / 320·390·1280 넘침 0·터치 34px↑ / 다크 / 저장 차단 / 콘솔 오류 0 |
 | 회귀 E2E | v162 · v161 · v160 모두 통과 |
-| 스크린샷 | `downloads/alpha-v163-01-library-390.png` ~ `08-storage-blocked-360.png` |
-| APK | `versionCode 13` · `versionName 1.6.3` · **5,159,687B** · SHA-256 `58f73c76e613e053870f3a0ede725e5483fbe8ca4c45c8b949e9d36e05a4ce7f` · WorkManager·지식 자산 포함 확인 |
+| 스크린샷 | `downloads/alpha-v163-01-library-390.png` ~ `09-live-390.png` |
+| 라이브 스모크 `tools/check-live-v163.py` | **통과** — 배포된 사이트에서 매니페스트 8분야 · 본체 1.6.3 · 권 카드 · 중2 시험 카드 · 예약 태스크 · 넘침 0 · 오류 0 |
+| APK | `versionCode 13` · `versionName 1.6.3` · **5,162,098B** · SHA-256 `4b07d9307c946ea4e42d8b15fd12e714fa4dc66d8002a3618fc53cdca6f98720` · WorkManager·지식 자산 포함 확인 |
 
 ---
 
