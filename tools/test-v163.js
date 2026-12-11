@@ -247,7 +247,7 @@ console.log('\n8) 개인정보(학교명) 공개 데이터 미포함');
     const p = path.join(d, f);
     if (fs.statSync(p).isDirectory()) return walk(p);
     if (!/\.json$/.test(f)) return;
-    if (/신평|하남|kanghunhui|훈희/.test(fs.readFileSync(p, 'utf8'))) hit.push(p);
+    if (/[가-힣]{2,4}(중|고등|초등)학교|kanghunhui/.test(fs.readFileSync(p, 'utf8'))) hit.push(p);
   });
   walk(KB);
   eq(hit.length, 0, '공개 지식 팩에 학교·이름 없음', hit);
