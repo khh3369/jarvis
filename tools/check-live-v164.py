@@ -11,8 +11,8 @@ from playwright.sync_api import sync_playwright
 
 LIVE = "https://khh3369.github.io/jarvis/web/"
 APK = "https://khh3369.github.io/jarvis/jarvis-one-debug.apk"
-SIZE = 4303824
-SHA = "c735e0e5f675dbf6d8b15e872f536d3c8717b9723094969fbba79d924cc9bdb0"
+SIZE = 4345909
+SHA = "4ddd2ac4c28c7a462d1761302e325c18ccfa4e85d6f8a07e5df4601a896be40a"
 
 fails = []
 def ok(c, label, extra=""):

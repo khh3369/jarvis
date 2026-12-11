@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | 서명 | `C=US, O=Android, CN=Android Debug` (디버그 키) | `CN=Kang Hunhui, OU=Alpha Agent, O=Pickle` (전용 릴리스 키, RSA 2048) |
 | 디버그 플래그 | `debuggable=true` | `debuggable=false` |
-| 서명 방식 | v1 + v2 | **v2 (APK Signature Scheme v2)** |
+| 서명 방식 | v1 + v2(디버그 키) | **v1 + v2 (전용 릴리스 키)** |
 | 인증서 SHA-256 | `d3cc8fbf…eed2d` | `047cad5d…a382` |
 
 서명이 다르기 때문에 **기존 앱 위에 덮어 설치되지 않습니다**(`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
@@ -60,7 +60,7 @@ Play 프로텍트가 사이드로드 APK를 "유해한 앱"으로 판단할 때 
 
 - 키스토어: `RSA 2048` · 유효 30년 · 별칭 `jarvis` — 저장소 **밖**(`/workspace/work/jarvis-release.jks`)에만 보관했고 `.gitignore`(`*.jks`)로 커밋을 막았습니다. 비밀번호는 환경변수로만 빌드에 전달합니다.
 - `build.gradle.kts`: `release { isDebuggable = false; isMinifyEnabled = false; signingConfig = … }`, `versionCode 14`, `versionName 1.6.4`.
-- 서명 확인: `apksigner verify` → **Verifies** · v2 스킴 · 인증서 `CN=Kang Hunhui…` · **RSA 2048**.
+- 서명 확인: `apksigner verify` → **Verifies** · v1+v2 스킴 · 인증서 `CN=Kang Hunhui…` · **RSA 2048**.
 - 기기에 따라 "출처를 알 수 없는 앱" 확인창은 뜰 수 있습니다(스토어 미등록 APK의 정상 절차). **"유해한 앱 차단됨" 위험 신호는 모두 제거**했습니다.
 
 ## 3. 🏠 Zero-Clutter 홈 — 마크 · 대화 · 연결 · 카테고리
@@ -92,7 +92,7 @@ Play 프로텍트가 사이드로드 APK를 "유해한 앱"으로 판단할 때 
 | 새 단위 `tools/test-v164-unit.js` | 통과 — 버전 1.6.4, 카테고리 11종·가드, "지식 도서관/중2 시험/AI 논문" 감지(열기 8문장) vs 일반 문장 5개(열지 않음) |
 | 회귀 단위 | `test-one-unit` · `test-brain-unit` · `test-inspector-unit` · `test-twin-unit` · `test-parts-unit` · `test-fallback-429` · `test-dreamteam-unit` 모두 통과 |
 | 새 E2E `tools/browser-e2e-v164.py` | **전부 통과** — 390×844: 홈 4요소만·데이터 0·카테고리 6 / 서랍 열고 닫기(X·Esc·뒤로가기) / 대화 "중2 시험"→서가 반영·AI 호출 0 / 카테고리 4종 / 지식 기능(9분야·중2 시험·CLRS·챕터 30+·AI 해설) / 320·390·1280 넘침 0 / 다크 / 저장소 차단 / 콘솔 오류 0 |
-| APK | **4,303,824B** · `versionCode 14` · `versionName 1.6.4` · SHA-256 `c735e0e5f675dbf6d8b15e872f536d3c8717b9723094969fbba79d924cc9bdb0` · Release 서명(RSA 2048, v2, `CN=Kang Hunhui…`) · `debuggable=false` · 제한 권한 0 · `apksigner verify` = Verifies |
+| APK | **4,345,909B** · `versionCode 14` · `versionName 1.6.4` · SHA-256 `4ddd2ac4c28c7a462d1761302e325c18ccfa4e85d6f8a07e5df4601a896be40a` · Release 서명(RSA 2048, v2, `CN=Kang Hunhui…`) · `debuggable=false` · 제한 권한 0 · `apksigner verify` = Verifies |
 | 스크린샷 | `downloads/alpha-v164-01-clean-home-390.png` ~ `08-storage-blocked-360.png` |
 
 ## 6. 남은 것

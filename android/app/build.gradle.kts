@@ -30,6 +30,10 @@ android {
                 storePassword = ksPass
                 keyAlias = ksAlias
                 keyPassword = keyPass ?: ksPass
+                /* v1(JAR) + v2 를 함께 서명해 어떤 설치 도구에서도 '서명됨'으로 보이게 합니다 */
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV4Signing = false
             }
         }
     }
