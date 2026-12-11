@@ -56,6 +56,7 @@ let idx, editions = {};
     ok(ids.indexOf(id) >= 0, '분야 있음: ' + id);
   });
   eq(ids.length, 8, '분야 8개');
+  eq((idx.fields.find(f => f.id === 'daily') || {}).editions, 0, '오늘의 복습은 앱이 매일 만듦(정적 0권)');
   ok((idx.editions || []).length >= 7, '매니페스트 권 ≥ 7');
   const seen = {}; let badPath = [], badDate = [], dup = [];
   (idx.editions || []).forEach(e => {

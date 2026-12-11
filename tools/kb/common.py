@@ -15,11 +15,12 @@ ED = os.path.join(KB, "editions")
 FIELDS = [
     {"id": "ai-papers",       "name": "AI 논문",      "emoji": "📄", "order": 1, "desc": "arXiv 최신 논문과 AI 표준·동향"},
     {"id": "current-affairs", "name": "시사상식",      "emoji": "📰", "order": 2, "desc": "국내외 헤드라인·경제 지표·시사 용어"},
-    {"id": "elem",            "name": "초등 교과",     "emoji": "🎒", "order": 3, "desc": "2022 개정 교육과정 초등 로드맵"},
-    {"id": "middle",          "name": "중등 교과",     "emoji": "🏫", "order": 4, "desc": "중1~3 성취기준·내신·AI 변형 출제 대비"},
-    {"id": "high",            "name": "고등 교과",     "emoji": "🎓", "order": 5, "desc": "192학점·선택과목·수능 로드맵"},
-    {"id": "university",      "name": "대학 전공",     "emoji": "🏛️", "order": 6, "desc": "계열별 표준 전공서적·선수과목 로드맵"},
-    {"id": "instructors",     "name": "1타 강사 분석", "emoji": "🎤", "order": 7, "desc": "과목별 대표 강사 커리큘럼·교수법"},
+    {"id": "daily",           "name": "오늘의 복습",   "emoji": "📅", "order": 3, "desc": "매일 1개념·1전략 — 날짜별로 쌓이는 복습 카드"},
+    {"id": "elem",            "name": "초등 교과",     "emoji": "🎒", "order": 4, "desc": "2022 개정 교육과정 초등 로드맵"},
+    {"id": "middle",          "name": "중등 교과",     "emoji": "🏫", "order": 5, "desc": "중1~3 성취기준·내신·AI 변형 출제 대비"},
+    {"id": "high",            "name": "고등 교과",     "emoji": "🎓", "order": 6, "desc": "192학점·선택과목·수능 로드맵"},
+    {"id": "university",      "name": "대학 전공",     "emoji": "🏛️", "order": 7, "desc": "계열별 표준 전공서적·선수과목 로드맵"},
+    {"id": "instructors",     "name": "1타 강사 분석", "emoji": "🎤", "order": 8, "desc": "과목별 대표 강사 커리큘럼·교수법"},
 ]
 FIELD_BY_ID = {f["id"]: f for f in FIELDS}
 
