@@ -1,0 +1,170 @@
+{
+ "schema": 1,
+ "field": "current-affairs",
+ "fieldName": "시사상식",
+ "emoji": "📰",
+ "date": "2026-12-11",
+ "title": "시사상식 · 오늘의 브리핑",
+ "subtitle": "Google News 공개 RSS(국내 주요 뉴스 · 경제 · AI · 국제)에서 받은 헤드라인",
+ "summary": "오늘의 축은 ① 미국 연준의 기준금리 인상과 국내 증시·환율 부담 ② 이스라엘 새 총리 취임과 가자 국제안정화군 ③ AI 자금난 논쟁입니다. 헤드라인은 원문 제목 그대로 옮기고, 해석은 넣지 않았습니다.",
+ "tags": [
+  "금리",
+  "증시",
+  "이스라엘",
+  "가자",
+  "NCG",
+  "AI자금"
+ ],
+ "checkedAt": "2026-12-11T09:46:52+09:00",
+ "sections": [
+  {
+   "heading": "오늘의 세 줄",
+   "bullets": [
+    "**금리** — 미국 연준이 기준금리를 인상(보도 기준 0.25%p)했고, 국내에서는 '금리·환율·증시 삼중 부담'이라는 진단이 나왔습니다. 코스피는 5,351.09로 마감했다는 보도(연합인포맥스)가 있습니다.",
+    "**AI 자금** — 'AI 돈줄 막히나'라는 제목으로 자금난 공포에 뉴욕증시가 급락했다는 보도가 나왔습니다. 반도체·AI 인프라주 강세와 엇갈리는 흐름입니다.",
+    "**국제** — 이스라엘 새 총리 취임과 가자 국제안정화군 배치, 한미 핵협의그룹(NCG) 회의·북한 미사일 발사가 함께 보도됐습니다."
+   ]
+  },
+  {
+   "heading": "시사 용어 3개",
+   "bullets": [
+    "**NCG(핵협의그룹, Nuclear Consultative Group)** — 한미가 북한 핵 위협에 대한 확장억제를 함께 논의·기획하는 협의체. 이번 보도에서는 핵잠수함·핵연료 농축 협의 재개가 언급됐습니다.",
+    "**국제안정화군(ISF)** — 가자지구에 배치되어 하마스 무장 해제 등을 맡는 다국적 군. 사령관이 파병 임무의 위험을 경고했다는 보도가 있습니다.",
+    "**G20** — 주요 20개국 정상회의. 이번 보도에서는 대통령의 G20 참석·페루 공식 방문과 핵심광물·방산 협력 강화가 다뤄졌습니다."
+   ]
+  },
+  {
+   "heading": "읽는 법",
+   "bullets": [
+    "제목만으로 사실을 단정하지 않습니다. 같은 사안을 다른 매체가 어떻게 쓰는지 2~3개를 나란히 봅니다(아래 카드의 출처).",
+    "숫자는 '언제 기준'인지 확인합니다. 증시 수치는 장 마감 시점이 중요합니다.",
+    "정치·국제 기사는 **사실(누가·언제·무엇을)**과 **평가(논평)**를 나눠 읽습니다."
+   ]
+  }
+ ],
+ "items": [
+  {
+   "title": "靑만찬 사흘 뒤 국회 가결… \"이재명에 의한, 이재명을 위한 탄핵\" - 조선일보",
+   "meta": "조선일보 · 2026-12-11",
+   "url": "https://news.google.com/rss/articles/CBMikAFBVV95cUxOa3Q2amRyNVpMbzFZeXhZUUQxR3JXWDlIdkE1MW5QX0hlS0pyWVA1SUc3YnpKeERWVlJXbW94VkE1Q2NXdlRRa2V3WlJ2aXJfUTRZUnN0SFdhcU9jclE0NERTTmQxejdyRjl6LVB2UUZLQTNuOWd5S3FRcEhmamc4OC1BOUI4RXlpOTlIY0FmZ2c?oc=5",
+   "note": ""
+  },
+  {
+   "title": "아이젠코트, 이스라엘 새 총리 취임…“트럼프 가자 평화구상 충실 이행” - 한겨레",
+   "meta": "한겨레 · 2026-12-11",
+   "url": "https://news.google.com/rss/articles/CBMic0FVX3lxTFBMc3UzMmpCSU5hN2wybF9oLTZGX2RGbElWeldJMHM2ckM1SFZYVTJpeFVOblpMTzNKMHdXVng0VEh2RUtwM1NZSGI4eW00SVJ6NmNoZ0tXY2drWW9Ec19SQUVYZjNUWGZXNUN1a3k5cnJucUk?oc=5",
+   "note": ""
+  },
+  {
+   "title": "위성락 “미국과 핵잠·핵연료 농축 협의 신속 재개키로 합의···워싱턴서 2차 실무회의” - 경향신문",
+   "meta": "경향신문 · 2026-12-11",
+   "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBqQnRsRnotaEp5OVF0N2VmQktvZk16RHNhM2pGcUN1cDdibU5nVGNGeEFIcXFqRHpDRGlGLWhLdUN2R09xbDJTOEpqM3BQRHd1NXBzZWJ5d1FnQQ?oc=5",
+   "note": ""
+  },
+  {
+   "title": "\"거짓에 거짓\"… 사과할수록 커진 '자질론' - 매일경제",
+   "meta": "매일경제 · 2026-12-10",
+   "url": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5IUzlrT1paVVhzb2hXbkJ4aXNMQm16Z3d5SlZkRklYM3dTTjFVMWpnaFk0Z1MtcFlrTjc5LTFzcUcwbTkyODNkM1lxdkZPT2NROHVZci1R?oc=5",
+   "note": ""
+  },
+  {
+   "title": "환자들 맞는 주사액에 락스·세제 섞은 방사선사…“도주 우려”에 구속 - 경향신문",
+   "meta": "경향신문 · 2026-12-11",
+   "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBiT0JOMlJXUzBhdXBKNkpxaVJGWkJlVFFncFo5X2xoRVJ0OFV0VE54d25MeEt2cjRyRmpYczEwNmxHR2NPek1mRzF0Qm9pRlF3SVZnNnAzMF9BQQ?oc=5",
+   "note": ""
+  },
+  {
+   "title": "미 태평양사령부, 연이틀 북한 미사일 발사에 “동맹 방어 공약 확고” - VOA 한국어 홈페이지",
+   "meta": "VOA 한국어 홈페이지 · 2026-12-11",
+   "url": "https://news.google.com/rss/articles/CBMiakFVX3lxTE9lWUV4ZHJ0SGJLaVNmaEdMc0JvRjloUWZmVVZ3M2lndFFzNmlyM3hLNlZVdlNNUzQ2WFhiX2tHcV9UMkFxLTQwZ0I3QzhNV1J4b0cwWE9yTUdETmpoUFpUWWo4VlRuXzhiekHSAWxBVV95cUxQTi10NGlNcHZGNVdaaDRKWUZBcFBPcmoycjlyU1kzQnFCZVpsUGpiU0pPSGpMX3ZGVnp3eF9ReVUyM0JQeTJGRkJQUDA0ajZ0Vm1IbkxBSGtlcndNLVdlamVzamlOdnNESHduTEE?oc=5",
+   "note": ""
+  },
+  {
+   "title": "中 중앙경제공작회의 폐막,내년 내수 확대·금리 인하·증시 안정 총력 - 뉴스핌",
+   "meta": "뉴스핌 · 2026-12-10",
+   "url": "https://news.google.com/rss/articles/CBMiXEFVX3lxTFBva242ZnJaTkJKRXQ2amRDMmZ0RkJXZHR2LTJBbU02ZEZrR3ZjNWVCOC1KNnBaR1lrR3NnX0dweS1WMGxJWERLcW04R3RQQ3k5RklpY1hGRVQ5bGVT?oc=5",
+   "note": ""
+  },
+  {
+   "title": "[포커스] 미국 금리 또 인상…한국, 금리·환율·증시 삼중 부담 - 대한데일리",
+   "meta": "대한데일리 · 2026-12-10",
+   "url": "https://news.google.com/rss/articles/CBMia0FVX3lxTE9aa0l4akhfT21oc0MwRXFieEppUkRlYXRNS3RPQ3p1cE01ekRlTm9RWVpBWXdtazVCa3VRVUNvQ1dMc3U2OWl6QXZSLWZGWElFX3hIODYyUktQYjViLUxTS2FZcF94VFBHQ2VR?oc=5",
+   "note": ""
+  },
+  {
+   "title": "경제학자 84% \"美연준 이번주 금리 인상\"…증시 불안 가중 - 한국경제",
+   "meta": "한국경제 · 2026-12-08",
+   "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTFBKQlM1ZjQzT1VpY0JOdFI3bnhIRlp1bU5nbG84dUlYWjRhUDZ4ZDdhMlBvSjdCQkp3RlJXMlViSmxJa1duTlhpd1pydTAtQmVKc3g0dUVUM3JVZw?oc=5",
+   "note": ""
+  },
+  {
+   "title": "“2018년 악몽 없다”…美연준 금리 인상에도 월가 안도한 이유 [이슈+] - 에너지경제신문",
+   "meta": "에너지경제신문 · 2026-12-10",
+   "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTFBQRjJWVGNPWEJCd0pSTU1WMXlDSV9lLTY1d3EwaEFVZTBrdEp5RlRkb3V5YkR1YzFCMmpnLXU0OVk2UzVENHY0REtiLWhQLWZteWJLazZlQi1KSlU?oc=5",
+   "note": ""
+  },
+  {
+   "title": "[뉴욕 증시] 美 연준 0.25bp 금리 인상 … 3대 지수 보합권 마감 - 한양경제",
+   "meta": "한양경제 · 2026-12-10",
+   "url": "https://news.google.com/rss/articles/CBMickFVX3lxTFB2V0ZhbF9IbHJaa2pfN1lEeW9DMnNTTy1XNkR5M0o1alR0WG4zWmp0ekxpdnFPM1pMcDNacnhCTzlwZ2l6QVNQUnh3UURYUWVfRWN0dk56cEpibWl1MHBoR0JfZG0yZUNVNHBjeUhLTldPQQ?oc=5",
+   "note": ""
+  },
+  {
+   "title": "동서발전, '인공지능 윤리 확인마크' 획득…AI 윤리경영 선포 - 연합뉴스",
+   "meta": "연합뉴스 · 2026-12-11",
+   "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE91Qk5qcTBRVEpIV3JBTVlVSUg5YnFfNDQybzItMGYydHkySHpyR21hN1E1WWNMUFRjcXpxVnFxbUdJTUxFMkFrelZGeERQTGF2bEY4OGx1dGx5TUnSAWBBVV95cUxQajZKOFpYd05TWTNwRG9rMkZjanlSTXpMSHQ3Ynhja1ZXYXpmb05ZbUE0LUt3bXNaZjRfazZPY09RbXpFQjZWa0FlSlBsU3BYc0pDTTFlR3NKUkFBb2FSZG4?oc=5",
+   "note": ""
+  },
+  {
+   "title": "AI로 직업계고 교실의 새로운 가능성을 열다 - 데일리대구경북뉴스",
+   "meta": "데일리대구경북뉴스 · 2026-12-11",
+   "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9FOXlMdUE1RHRrTHIyVXJhMllZSm1OcFk0R1hyUGZQUURpNl9tTy1hS08wdDFIX0pvZjU5dHhMRnpod284eUppX3dWRER2aWZaLVl1Z2NLRHJ2RGh1QTZNVllpaW1Hdw?oc=5",
+   "note": ""
+  },
+  {
+   "title": "시흥시, 공직자 인공지능(AI) 역량 강화로 행정혁신 기반 다져 - 뉴스파노라마",
+   "meta": "뉴스파노라마 · 2026-12-11",
+   "url": "https://news.google.com/rss/articles/CBMib0FVX3lxTE53cjU4enpkYjdHS3lrNjI4cUFNTWEwTlFMVlY3elNsdDFUdzdjZmwzZjVUelBZQXFjX2Rib0E4Y0lrVEZHdzF0X2o5N0tBRWcyUVVjdnVhaV94SEZyRU1jekhhZ2NNbDdleGZ2RnFjYw?oc=5",
+   "note": ""
+  },
+  {
+   "title": "이스라엘 \"'하마스 무장해제' 국제안정화군 가자지구 진입 허용\" - 연합뉴스",
+   "meta": "연합뉴스 · 2026-11-30",
+   "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE96dHhfbmNLdklrMEcxdEFKRl9oMXgtdUdLU1NaZHEzOXRobmxmSkN1ZnhmN2lPZnkyWkFnaHVoSXkyRkZLTkw1c3JUZi1NSm5zLVRpWmxjQVRCWXPSAWBBVV95cUxPTVc2aXJYY184OGtoNWd6MThVVGhnM05VSzJQYnVhZ05NcEdRME1WRHJtbThndnlMZ0dLRFNXUXVhSE1CQ19KUnZnMElwVHpkM0RfaDlXdGJlb0VmNURhQmc?oc=5",
+   "note": ""
+  },
+  {
+   "title": "이스라엘, 가자 국제안정화군 진입 승인···“임무는 하마스 무장 해제” - 경향신문",
+   "meta": "경향신문 · 2026-11-30",
+   "url": "https://news.google.com/rss/articles/CBMiWkFVX3lxTE9tbVJzU2l3Y1FXTXc3T280NTAzLURZT0hRVWlqQkZTaWxrUkNSdjdJWDMtU3V6QUI5NHVZd2pDWVM0M3NIT1FpS2x6R2RqSGEteU5lOTlTMmJSQdIBX0FVX3lxTE1pUHNFazJiYTViWjZZY0Zxc2kzY1VrYllROG90SEI1SmVtbTNkb1F0MWtVRHp2OU9CUGVhcm9rcERaeDAyVEloRmp6ZmRHalhXdmd5RXVaVnYzRE0zaHBJ?oc=5",
+   "note": ""
+  },
+  {
+   "title": "이스라엘, ‘국제안정화군’ 가자 진입 승인…트럼프 압박에 입장 선회 - 한겨레",
+   "meta": "한겨레 · 2026-11-30",
+   "url": "https://news.google.com/rss/articles/CBMic0FVX3lxTE80VFJGWS1CV1ZmbWsxcTl5djZFZVM5WkRiLTF3RTNmaTMyck9CS2JOcS13R0w2Q0lQRlZFcjhYUHJfbklzR21JcE1iQzRfd1pxWW5PLWREN090S1lTaFRBYmVBcGxVZUZsSHdJczBSQldyd3c?oc=5",
+   "note": ""
+  }
+ ],
+ "sources": [
+  {
+   "name": "Google News 주요 뉴스 RSS (KR)",
+   "url": "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko",
+   "note": "국내 주요 헤드라인"
+  },
+  {
+   "name": "Google News 검색 RSS — 경제·금리·증시",
+   "url": "https://news.google.com/rss/search?q=%EA%B2%BD%EC%A0%9C+%EA%B8%88%EB%A6%AC+%EC%A6%9D%EC%8B%9C&hl=ko&gl=KR&ceid=KR:ko",
+   "note": "경제 헤드라인"
+  },
+  {
+   "name": "Google News 검색 RSS — 인공지능",
+   "url": "https://news.google.com/rss/search?q=%EC%9D%B8%EA%B3%B5%EC%A7%80%EB%8A%A5+AI&hl=ko&gl=KR&ceid=KR:ko",
+   "note": "AI 헤드라인"
+  }
+ ],
+ "limits": "헤드라인 제목과 발행 매체만 옮겼습니다. 기사 본문은 읽지 않았으므로 '왜 그런 일이 일어났는지'는 이 권에 쓰지 않았습니다. 링크를 열어 원문을 확인하세요.",
+ "grades": [],
+ "majors": [],
+ "library": true
+}

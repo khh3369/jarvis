@@ -48,17 +48,17 @@ function freshEnv(lsImpl) {
   console.log('\n[1] 버전 · 브랜드 · 배포 경로');
   {
     const J = freshEnv();
-    eq(J.VERSION, '1.6.2', 'core.js 버전 1.6.2');
+    eq(J.VERSION, '1.6.3', 'core.js 버전 1.6.3');
     eq(J.BRAND, '알파 에이전트', '브랜드 이름 유지');
     eq(J.LS.settings, 'jarvisOne.settings.v1', '기존 저장 키 그대로 (데이터 보존)');
     ok(J.APK_URL.indexOf('khh3369.github.io/jarvis/') >= 0, 'GitHub Pages 경로 유지');
     ok(J.WATCH_URL === 'https://khh3369.github.io/jarvis/watch/', '워치 리모컨 주소', J.WATCH_URL);
 
     const idx = read('web/index.html');
-    ok(idx.includes('js/compat.js?v=1.6.2'), 'index.html 에 compat.js (가장 먼저)');
+    ok(idx.includes('js/compat.js?v=1.6.3'), 'index.html 에 compat.js (가장 먼저)');
     ok(idx.indexOf('js/compat.js') < idx.indexOf('js/core.js'), 'compat.js 가 core.js 보다 먼저');
-    ok(idx.includes('js/voice.js?v=1.6.2'), 'index.html 에 voice.js');
-    ok(idx.includes('<span id="set-ver">1.6.2</span>'), '설정 표시 버전 1.6.2');
+    ok(idx.includes('js/voice.js?v=1.6.3'), 'index.html 에 voice.js');
+    ok(idx.includes('<span id="set-ver">1.6.3</span>'), '설정 표시 버전 1.6.3');
     ok(!idx.includes('M30 76 50 26l20 50'), '옛 A 선 아이콘 제거');
     ok(idx.includes('icons/brand-mark-96.png'), '상단 로고 = 어벤져스 마크 이미지');
     ok(idx.includes('icons/brand-orb-192.png'), '마중 홈 코어 = 어벤져스 오브');
@@ -67,7 +67,7 @@ function freshEnv(lsImpl) {
     ok(idx.includes('kc-ring-svg'), '코어에 에메랄드 에너지 링');
 
     const sw = read('web/sw.js');
-    ok(sw.includes('alpha-agent-v1.6.2'), '서비스워커 캐시 v1.6.1');
+    ok(sw.includes('alpha-agent-v1.6.3'), '서비스워커 캐시 v1.6.3');
     ok(sw.includes('./js/compat.js') && sw.includes('./js/voice.js'), '서비스워커가 compat·voice 캐시');
     ok(sw.includes('./watch/index.html'), '서비스워커가 워치 페이지 캐시');
 
@@ -76,8 +76,8 @@ function freshEnv(lsImpl) {
     ok(man.icons.some(i => i.purpose === 'maskable'), '매니페스트 maskable 아이콘 유지');
 
     const gr = read('android/app/build.gradle.kts');
-    ok(/versionCode\s*=\s*12/.test(gr), 'APK versionCode 12');
-    ok(/versionName\s*=\s*"1\.6\.2"/.test(gr), 'APK versionName 1.6.2');
+    ok(/versionCode\s*=\s*13/.test(gr), 'APK versionCode 13');
+    ok(/versionName\s*=\s*"1\.6\.3"/.test(gr), 'APK versionName 1.6.3');
     ok(read('android/app/src/main/res/values/strings.xml').includes('알파 에이전트'), 'APK 표시 이름 유지');
   }
 
@@ -209,7 +209,7 @@ function freshEnv(lsImpl) {
       ok(act.includes('fun ' + m + '('), '브리지 ' + m + '()');
     });
     ok(act.includes('deliverPendingWatch') && act.includes('registerCallReceiver'), '워치 전달·런타임 리시버');
-    ok(act.includes('"1.6.2"'), 'APK 브리지 버전 1.6.2');
+    ok(act.includes('"1.6.3"'), 'APK 브리지 버전 1.6.3');
 
     const settings = read('web/js/settings.js');
     ok(settings.includes('sw-call') && settings.includes('sw-watch'), '설정에 전화·워치 토글');

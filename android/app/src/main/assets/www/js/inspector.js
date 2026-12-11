@@ -1018,25 +1018,33 @@
     return out;
   }
 
-  function instRow(a) {
-    return '<button class="kb-row" data-inst="' + J.esc(a.pkg || '') + '">' +
+  function instRow(a, mode) {
+    return '<div class="row" style="gap:6px;align-items:stretch;margin-bottom:6px">' +
+      '<button class="kb-row grow" data-inst="' + J.esc(a.pkg || '') + '">' +
       '<span class="br-emoji sm" aria-hidden="true">📦</span>' +
       '<span class="grow"><b>' + J.esc(a.name || a.pkg || '앱') + '</b>' +
       '<span>' + J.esc(a.pkg || '') + (a.ver ? ' · v' + J.esc(a.ver) : '') + ' · ' + fmtBytes(a.size || 0) + '</span></span>' +
-      (a.split ? '<span class="kb-rec">분할</span>' : '') + '</button>';
+      (a.split ? '<span class="kb-rec">분할</span>' : '') + '</button>' +
+      (mode === 'export' ? '<button class="btn primary sm" data-exp="' + J.esc(a.pkg || '') + '" aria-label="' + J.esc((a.name || a.pkg) + ' APK 내보내기') + '">💾</button>' : '') +
+      '</div>';
   }
 
-  /* 📱 내 폰 설치 앱 목록 */
-  function listInstalled() {
+  /* 📱 내 폰 설치 앱 목록 (mode: '' 분석 · 'export' APK 내보내기) */
+  function listInstalled(mode) {
+    mode = mode || '';
     var br = bridge();
     if (!br) {
       J.sheet({
-        title: '📱 내 폰 설치 앱',
-        body: '<p class="small muted" style="line-height:1.7">폰에 설치된 앱(플레이 스토어에서 받은 앱 포함)의 APK를 바로 읽는 기능은 <b>알파 에이전트 안드로이드 앱</b>에서만 됩니다. 브라우저는 다른 앱의 파일을 읽을 수 없습니다.</p>' +
-          '<div class="row wrap mt12" style="gap:8px">' +
-          '<a class="btn primary sm grow" href="' + J.APK_URL + '" target="_blank" rel="noopener">앱(APK) 받기 ↗</a>' +
-          '<button class="btn ghost sm grow" id="li-pick">APK 파일 고르기</button></div>' +
-          '<p class="xs muted mt12">지금도 폰에 있는 .apk 파일을 직접 골라 분석할 수 있습니다.</p>',
+        title: mode === 'export' ? '💾 설치된 앱 APK 내보내기' : '📱 내 폰 설치 앱',
+        body: (mode === 'export'
+          ? '<p class="small muted" style="line-height:1.7">설치된 앱을 APK 파일로 꺼내는 기능은 <b>알파 에이전트 안드로이드 앱</b>에서만 됩니다. 브라우저는 다른 앱의 파일을 읽을 수 없습니다.</p>'
+            + '<div class="card" style="margin-top:10px"><b>이렇게 동작합니다 (APK)</b><p class="xs muted" style="line-height:1.7;margin-top:6px">① 내 폰 설치 앱에서 앱을 고릅니다 ② base.apk(분할 앱은 base+split을 묶은 .xapk)를 만들어 ③ 저장 위치를 당신이 직접 고릅니다. 파일은 서버로 가지 않습니다.</p></div>'
+            + '<div class="row wrap mt12" style="gap:8px"><a class="btn primary sm grow" href="' + J.APK_URL + '" target="_blank" rel="noopener">앱(APK) 받기 ↗</a>'
+            + '<button class="btn ghost sm grow" id="li-pick">APK 파일 고르기</button></div>'
+          : '<p class="small muted" style="line-height:1.7">폰에 설치된 앱(플레이 스토어에서 받은 앱 포함)의 APK를 바로 읽는 기능은 <b>알파 에이전트 안드로이드 앱</b>에서만 됩니다. 브라우저는 다른 앱의 파일을 읽을 수 없습니다.</p>'
+            + '<div class="row wrap mt12" style="gap:8px"><a class="btn primary sm grow" href="' + J.APK_URL + '" target="_blank" rel="noopener">앱(APK) 받기 ↗</a>'
+            + '<button class="btn ghost sm grow" id="li-pick">APK 파일 고르기</button></div>'
+            + '<p class="xs muted mt12">지금도 폰에 있는 .apk 파일을 직접 골라 분석할 수 있습니다.</p>'),
         onMount: function (s) {
           s.querySelector('#li-pick').addEventListener('click', function () {
             J.closeSheet();
@@ -1064,18 +1072,25 @@
     var byPkg = {};
     list.forEach(function (a) { if (a && a.pkg) byPkg[a.pkg] = a; });
     J.sheet({
-      title: '📱 내 폰 설치 앱 ' + list.length + '개',
-      body: '<p class="xs muted" style="margin-bottom:8px">고르면 저장 위치(publicSourceDir)에서 APK를 읽어 바로 분해합니다. 파일은 기기 밖으로 나가지 않습니다.</p>' +
+      title: (mode === 'export' ? '💾 APK로 내보낼 앱 고르기 · ' : '📱 내 폰 설치 앱 ') + list.length + '개',
+      body: '<p class="xs muted" style="margin-bottom:8px">' + (mode === 'export'
+        ? '💾 를 누르면 base.apk(분할 앱은 .xapk)를 만들어 저장 위치를 직접 고르게 합니다. 파일은 기기 밖으로 나가지 않습니다.'
+        : '고르면 저장 위치(publicSourceDir)에서 APK를 읽어 바로 분해합니다. 파일은 기기 밖으로 나가지 않습니다.') + '</p>' +
         '<div class="search" style="margin:0 0 8px"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>' +
         '<input type="search" id="li-q" placeholder="앱 이름 · 패키지 검색" enterkeyhint="search" aria-label="설치된 앱 검색"></div>' +
-        '<div class="kb-list" id="li-list">' + list.slice(0, 300).map(instRow).join('') + '</div>' +
+        '<div class="kb-list" id="li-list">' + list.slice(0, 300).map(function (a) { return instRow(a, mode); }).join('') + '</div>' +
         (list.length > 300 ? '<p class="xs muted">300개까지만 표시합니다. 검색으로 찾아 주세요.</p>' : ''),
       onMount: function (sheet) {
         var q = sheet.querySelector('#li-q');
         q.addEventListener('input', function () {
           var v = this.value.trim().toLowerCase();
           sheet.querySelectorAll('[data-inst]').forEach(function (b) {
+            var row = b.parentElement;
             b.hidden = !!v && b.innerText.toLowerCase().indexOf(v) === -1;
+            if (row) {
+              var ex = row.querySelector('[data-exp]');
+              if (ex) ex.hidden = b.hidden;
+            }
           });
         });
         sheet.querySelectorAll('[data-inst]').forEach(function (b) {
@@ -1083,13 +1098,62 @@
             var a = byPkg[b.dataset.inst];
             if (!a) return;
             J.closeSheet();
-            readInstalledApp(a);
+            if (mode === 'export') exportInstalledApp(a); else readInstalledApp(a);
+          });
+        });
+        sheet.querySelectorAll('[data-exp]').forEach(function (b) {
+          b.addEventListener('click', function (e) {
+            e.stopPropagation();
+            var a = byPkg[b.dataset.exp];
+            if (a) exportInstalledApp(a);
           });
         });
       }
     });
   }
   I.listInstalled = listInstalled;
+
+  /* v1.6.3 — 💾 설치된 앱을 APK(.xapk)로 내보내기 */
+  function exportInstalledApp(a) {
+    var br = bridge();
+    if (!br || typeof br.exportApk !== 'function') {
+      J.toast('APK 내보내기는 알파 에이전트 앱에서만 됩니다');
+      return;
+    }
+    var info = {};
+    try { info = JSON.parse(br.getInstalledApkInfo(a.pkg) || '{}'); } catch (e) { info = {}; }
+    var splits = (info.splits || []).filter(function (x) { return x && x !== info.path; });
+    var size = Number(info.size || a.size || 0);
+    J.sheet({
+      title: '💾 APK로 내보내기',
+      body: '<div class="card"><div class="card-title">' + J.esc(a.name || a.pkg) + '</div>'
+        + '<div class="card-sub">' + J.esc(a.pkg || '') + (a.ver ? ' · v' + J.esc(a.ver) : '') + ' · ' + fmtBytes(size) + '</div>'
+        + '<p class="xs muted" style="margin-top:8px;line-height:1.6">' + (splits.length
+          ? '분할 APK ' + splits.length + '개가 있습니다. base.apk + split 을 묶어 <b>.xapk</b> 하나로 만듭니다(설치하려면 XAPK 설치 앱 필요).'
+          : '단일 APK입니다. <b>.apk</b> 하나로 저장합니다.') + '</p></div>'
+        + '<div class="row mt12" style="gap:8px"><button class="btn primary grow" id="apkx-go">💾 저장 위치 고르기</button>'
+        + '<button class="btn ghost" id="apkx-cancel">취소</button></div>'
+        + '<p class="xs muted mt8">파일은 폰 안에서만 만들어지고, 서버로 보내지 않습니다.</p>',
+      onMount: function (s) {
+        s.querySelector('#apkx-cancel').addEventListener('click', function () { J.closeSheet(); });
+        s.querySelector('#apkx-go').addEventListener('click', function () {
+          var btn = s.querySelector('#apkx-go');
+          btn.disabled = true; btn.textContent = '만드는 중…';
+          var out;
+          try { out = JSON.parse(br.exportApk(a.pkg) || '{}'); }
+          catch (e) { out = { ok: false, error: (e && e.message) || '내보내지 못했습니다' }; }
+          if (out && out.ok) {
+            J.toast('💾 ' + out.name + ' · ' + fmtBytes(out.bytes || 0) + ' — 저장 위치를 골라 주세요');
+            J.closeSheet();
+          } else {
+            btn.disabled = false; btn.textContent = '다시 시도';
+            J.toast('내보내지 못했습니다: ' + ((out && out.error) || '알 수 없는 오류'));
+          }
+        });
+      }
+    });
+  }
+  I.exportInstalledApp = exportInstalledApp;
 
   /* 선택한 설치 앱의 APK 읽기 → 분석 */
   async function readInstalledApp(item) {
@@ -1819,6 +1883,8 @@
     }
     var inst = $('insp-installed');
     if (inst) inst.addEventListener('click', function (e) { e.stopPropagation(); listInstalled(); });
+    var exp = $('insp-export');
+    if (exp) exp.addEventListener('click', function (e) { e.stopPropagation(); listInstalled('export'); });
     var sample = $('insp-sample');
     if (sample) sample.addEventListener('click', async function (e) {
       e.stopPropagation();

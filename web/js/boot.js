@@ -7,10 +7,10 @@
   var doc = root.document;
   function $(id) { return doc.getElementById(id); }
 
-  var TABS = ['home', 'studio', 'brain', 'dreamteam', 'talk', 'hub', 'hermes', 'inspector', 'library', 'settings'];
+  var TABS = ['home', 'studio', 'brain', 'knowledge', 'tasks', 'dreamteam', 'talk', 'hub', 'hermes', 'inspector', 'library', 'settings'];
   /* 하단 탭 6개(390px) · 나머지는 '더보기' 시트 + 스튜디오 바로 가기 */
   var BAR = ['talk', 'studio', 'brain', 'dreamteam', 'hub'];
-  var EXTRA = ['hermes', 'inspector', 'library', 'settings'];
+  var EXTRA = ['knowledge', 'tasks', 'hermes', 'inspector', 'library', 'settings'];
   var app = J.app = { tab: 'home' };
 
   app.refreshState = function () {
@@ -82,6 +82,8 @@
     if (tab === 'brain' && J.brain) J.brain.render();
     if (tab === 'hermes' && J.hermes) J.hermes.render();
     if (tab === 'talk' && J.talk && J.talk.view === 'list') J.talk.renderList();
+    if (tab === 'knowledge' && J.knowledge) J.knowledge.render();
+    if (tab === 'tasks' && J.tasks) J.tasks.render();
     if (tab === 'home' && J.home) J.home.render();
     if (tab === 'studio' && J.studio) { J.studio.render(); app.renderCustomModules(); }
     if (!opts || !opts.keepScroll) root.scrollTo({ top: 0, behavior: 'instant' in root ? 'instant' : 'auto' });
@@ -106,6 +108,8 @@
   app.moreSheet = function () {
     var rows = [
       { id: 'home', emoji: '🏠', name: '알파 홈', desc: '인사와 함께 바로 지시하는 첫 화면' },
+      { id: 'knowledge', emoji: '📚', name: '지식 도서관', desc: 'AI 논문 · 시사 · 초1~고3 · 대학 전공서적' },
+      { id: 'tasks', emoji: '⏰', name: '예약 태스크', desc: '매일 아침 지식 자동 업데이트 · 백그라운드' },
       { id: 'brain', emoji: '🧠', name: '두뇌', desc: '지식 그래프 · 노트 · 백링크' },
       { id: 'hermes', emoji: '🧠', name: '자율 엔진', desc: '계획→실행→자기 검증→수정→스킬 학습' },
       { id: 'inspector', emoji: '🔍', name: '앱 분해', desc: 'APK 구조·권한·코드 뜯어보기' },
@@ -338,6 +342,8 @@
     if (J.hermes) J.hermes.init();
     if (J.inspector) J.inspector.init();
     if (J.brain) J.brain.init();
+    if (J.knowledge) J.knowledge.init();
+    if (J.tasks) J.tasks.init();
     if (J.parts) J.parts.init();
     J.library.init();
     J.settings.init();

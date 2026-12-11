@@ -6,11 +6,12 @@
 - **웹(진입점)**: https://khh3369.github.io/jarvis/
 - **앱(APK)**: https://khh3369.github.io/jarvis/jarvis-one-debug.apk
 - **워치 리모컨**: https://khh3369.github.io/jarvis/watch/
-- **현재 버전**: v1.6.2 (versionCode 12) — 🧠 **알파 자율 엔진(Hermes Lite)**(계획→실행→자기 검증→자가 수정→스킬 학습) · 🛡️ ZeroClaw 승인 게이트·툴 영수증 · 🔑 gbrain+mem0 핵심 사실·[[위키링크]] 출처 · 🩺 자가 진단·다음 업데이트 컨펌 · 🛰️ OpenClaw 4층 구조·텔레그램 준비
+- **현재 버전**: v1.6.3 (versionCode 13) — 📚 **지식 도서관**(본체와 분리된 지식 데이터 · 날짜별·분야별 서가) · ⏰ 예약 태스크(WorkManager) · 💾 설치된 앱 APK 내보내기
+- **v1.6.2**: 🧠 **알파 자율 엔진(Hermes Lite)**(계획→실행→자기 검증→자가 수정→스킬 학습) · 🛡️ ZeroClaw 승인 게이트·툴 영수증 · 🔑 gbrain+mem0 핵심 사실·[[위키링크]] 출처 · 🩺 자가 진단·다음 업데이트 컨펌 · 🛰️ OpenClaw 4층 구조·텔레그램 준비
 - **v1.6.2 새 것**: ⚡ 공식 무료 AI 4대(Gemini · Groq · SambaNova · OpenRouter) 무중단 자동 릴레이(429가 나면 카운트다운은 뒤에서 돌리고 다른 엔진이 즉시 이어받음·카드에 경로 표시) · 🚀 무료 열쇠 1분 세팅 마법사(키 발급 페이지 → 복사 → 클립보드 자동 감지 → 1탭 저장·연결 확인) · 👋 Apple식 다국어 인사(안녕하세요·Hello·Bonjour·こんにちは·Hola·Ciao, 동작 줄이기 시 고정) · 🧹 GitHub Models 종료(2026-07-30) 반영 · Gemini 무료 모델 갱신(3.5 Flash-Lite·3.6/3.8 Flash)
 - **v1.6.1**: 🛡️ 어벤져스 로고(앱·상단·코어) · 🌍 전 기기 호환 계층(폴리필·저장소 폴백·CSS 폴백) · ✨ 제미나이 스타일 다듬기 · 🎙️ 고인식률 음성 지시(빠른 인식+고정밀 AI 받아쓰기·한국어 보정) · 🔊 목소리 선택·속도·미리 듣기 · ☎️ 수신 전화 발신자 음성 안내 · ⌚ 갤럭시 워치 리모컨(알림 RemoteInput + 원형 웹)
 - **v1.6.0**: 🏠 알파 홈(인사로 먼저 맞이) · 🎨 브랜드·앱 아이콘(알파 A) · ⏱️ 429 한도 실시간 카운트다운
-- 릴리스 노트: [v1.6.2](docs/release-notes-v1.6.2.md) · [v1.6.1](docs/release-notes-v1.6.1.md) · [v1.6.0](docs/release-notes-v1.6.0.md) · [v1.5.0](docs/release-notes-v1.5.0.md) · [v1.4.3](docs/release-notes-v1.4.3.md) · [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
+- 릴리스 노트: [v1.6.3](docs/release-notes-v1.6.3.md) · [v1.6.2](docs/release-notes-v1.6.2.md) · [v1.6.1](docs/release-notes-v1.6.1.md) · [v1.6.0](docs/release-notes-v1.6.0.md) · [v1.5.0](docs/release-notes-v1.5.0.md) · [v1.4.3](docs/release-notes-v1.4.3.md) · [v1.4.2](docs/release-notes-v1.4.2.md) · [v1.4.1](docs/release-notes-v1.4.1.md) · [v1.4.0](docs/release-notes-v1.4.0.md)
 - PC형 풀버전 설계: [docs/jarvis-hermes-pc-plan.md](docs/jarvis-hermes-pc-plan.md)
 - 이전 앱은 그대로 남아 있습니다: `debate/`(AI TALK v1.3.4) · `dreamteam/`(1인 AI 드림팀 v1.0.0) · `legacy/jarvis/`(자비스 v1.0.0 · 옛 이름 보존)
 
@@ -27,6 +28,8 @@
 | 💬 AI TALK | 카톡 스타일 단톡방(하늘색 배경 토글·안 읽은 숫자), 3단계(제안→비평→통합), 다듬기·할 일·번역, 산하 에이전트 보고, 역설계·벤치마킹 |
 | 🛠️ 앱 만들기 | 요구 정리 → 전원 교차 검증 → **GitHub 고스타 도구 검증** → 단일 HTML 코드 → **샌드박스 시뮬레이션·자가수정** → 미리보기·`.html` 저장·🚀 지금 실행 |
 | 🤖 자동화 허브 | 모바일 우선. 원터치 레시피(사진·공유·유튜브·아이디어) + GitHub에서 실시간 검증한 안드로이드/PC 자동화 도구 + 로컬 브리지(웹훅) 연결 |
+| 📚 지식 도서관 | 본체와 분리된 지식 서가 — AI 논문·시사·초1~고3 교과·대학 전공서적·1타 강사 분석을 날짜별로 쌓고, 단원을 누르면 AI 강의·변형 문제로 연결 |
+| ⏰ 예약 태스크 | 매일 아침 지식만 자동 업데이트(웹 20초 폴링 · APK WorkManager 백그라운드) · 실행 로그 |
 | 🧠 두뇌 | 옵시디언식 마크다운 노트·[[위키링크]]·#태그, Canvas 지식 그래프, 백링크·관련 자료, 내 볼트 RAG 질문, 내보내기 |
 | 🧩 파트별 AI | 스튜디오·두뇌·드림팀·AI TALK·자동화·앱 분해마다 다른 성격의 AI를 배치하고, 결과를 두뇌로 이어 붙임 |
 | 🗂️ 기록 | 알파 대화·드림팀 결과·AI TALK 방을 한곳에서 검색·복원 + 기억 알람 |

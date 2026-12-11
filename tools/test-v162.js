@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* 알파 에이전트 v1.6.2 — 단위 검증 (Node)
-   1) 버전 · 빌드 산출물 (1.6.2 / versionCode 12)
+   1) 버전 · 빌드 산출물 (1.6.2 / versionCode 13)
    2) 공식 무료 AI 4대 엔진 (Gemini · Groq · SambaNova · OpenRouter) — GitHub Models 종료 반영
    3) 키 접두어 자동 판별 (AIza / gsk_ / sk-or- / UUID / sk-ant- / sk-)
    4) 열쇠 저장 · 사용 가능 서비스 순서 · 기본 대상
@@ -59,22 +59,22 @@ function limit429() { return { error: { message: 'You exceeded your current quot
   console.log('\n[1] 버전 · 빌드 산출물');
   {
     const J = freshEnv();
-    eq(J.VERSION, '1.6.2', 'core.js 버전 1.6.2');
+    eq(J.VERSION, '1.6.3', 'core.js 버전 1.6.3');
     eq(J.BRAND, '알파 에이전트', '브랜드 유지');
     eq(J.LS.settings, 'jarvisOne.settings.v1', '기존 저장 키 그대로 (데이터 보존)');
     const idx = read('web/index.html');
-    ok(idx.includes('js/compat.js?v=1.6.2') && idx.includes('js/boot.js?v=1.6.2'), 'index.html 스크립트 v=1.6.2');
-    ok(idx.includes('<span id="set-ver">1.6.2</span>'), '설정 표시 버전 1.6.2');
+    ok(idx.includes('js/compat.js?v=1.6.3') && idx.includes('js/boot.js?v=1.6.3'), 'index.html 스크립트 v=1.6.2');
+    ok(idx.includes('<span id="set-ver">1.6.3</span>'), '설정 표시 버전 1.6.3');
     ok(idx.includes('alpha-v162') === false, '테스트 스크린샷 이름이 index.html 에 섞이지 않음');
     const sw = read('web/sw.js');
-    ok(sw.includes('alpha-agent-v1.6.2'), '서비스워커 캐시 v1.6.2');
+    ok(sw.includes('alpha-agent-v1.6.3'), '서비스워커 캐시 v1.6.2');
     ok(sw.includes('./js/engine.js') && sw.includes('./js/settings.js'), '서비스워커가 엔진·설정 캐시');
     const gr = read('android/app/build.gradle.kts');
-    ok(/versionCode\s*=\s*12/.test(gr), 'APK versionCode 12');
-    ok(/versionName\s*=\s*"1\.6\.2"/.test(gr), 'APK versionName 1.6.2');
+    ok(/versionCode\s*=\s*13/.test(gr), 'APK versionCode 13');
+    ok(/versionName\s*=\s*"1\.6\.3"/.test(gr), 'APK versionName 1.6.3');
     const kt = read('android/app/src/main/java/com/pickle/jarvis/MainActivity.kt');
-    ok(kt.includes('JarvisOneApp/1.6.2') && kt.includes('fun appVersion(): String = "1.6.2"'), 'APK 브리지 버전 1.6.2');
-    eq(J.compat.build, '1.6.2', 'compat 빌드 번호');
+    ok(kt.includes('JarvisOneApp/1.6.3') && kt.includes('fun appVersion(): String = "1.6.3"'), 'APK 브리지 버전 1.6.3');
+    eq(J.compat.build, '1.6.3', 'compat 빌드 번호');
   }
 
   console.log('\n[2] 공식 무료 AI 4대 엔진');

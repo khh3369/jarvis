@@ -12,6 +12,8 @@
   J.MODULES = [
     { id: 'studio', name: '스튜디오', emoji: '✨', desc: '한 줄 입력 · 자동 라우팅 · 카메라·음성', tab: true, core: true, icon: 'spark' },
     { id: 'brain', name: '두뇌', emoji: '🧠', desc: '옵시디언식 지식 그래프 · 노트 · 백링크', tab: true },
+    { id: 'knowledge', name: '지식 도서관', emoji: '📚', desc: '본체와 분리된 지식 서가 · 날짜별 자동 업데이트', tab: true },
+    { id: 'tasks', name: '예약 태스크', emoji: '⏰', desc: '앱을 닫아도 정해진 시각에 실행 · WorkManager', tab: true },
     { id: 'dreamteam', name: '드림팀', emoji: '🚀', desc: '조사 → 초안 → 검수 → 완성 4단계', tab: true },
     { id: 'talk', name: 'AI TALK', emoji: '💬', desc: '멀티 AI 단톡방 · 앱 빌더', tab: true },
     { id: 'hub', name: '자동화 허브', emoji: '🤖', desc: '모바일 레시피 · GitHub 도구 검증', tab: true },

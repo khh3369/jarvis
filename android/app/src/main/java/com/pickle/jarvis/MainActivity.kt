@@ -37,9 +37,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * JARVIS ONE — 통합 WebView 껍데기.
@@ -71,6 +75,10 @@ class MainActivity : AppCompatActivity() {
     private var pendingSaveContent: String? = null
     private var pendingSaveName: String? = null
     private val SAVE_REQUEST = 4302
+
+    /* v1.6.3 — 💾 설치된 앱 APK 내보내기 */
+    private var pendingApkFile: File? = null
+    private val APK_REQUEST = 4402
 
     private val photoLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val cb = filePathCallback
@@ -151,7 +159,7 @@ class MainActivity : AppCompatActivity() {
         s.useWideViewPort = true
         s.loadWithOverviewMode = true
         s.cacheMode = WebSettings.LOAD_DEFAULT
-        s.userAgentString = s.userAgentString + " JarvisOneApp/1.6.2"
+        s.userAgentString = s.userAgentString + " JarvisOneApp/1.6.3"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
@@ -483,6 +491,27 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
+        if (requestCode == APK_REQUEST) {
+            val f = pendingApkFile
+            pendingApkFile = null
+            if (resultCode != RESULT_OK || data?.data == null || f == null) {
+                Toast.makeText(this, "내보내기를 취소했습니다", Toast.LENGTH_SHORT).show()
+                f?.delete()
+                return
+            }
+            try {
+                contentResolver.openOutputStream(data.data!!)?.use { out ->
+                    f.inputStream().use { input -> input.copyTo(out) }
+                    out.flush()
+                }
+                Toast.makeText(this, "💾 ${f.name} 저장 완료 (${f.length() / 1024 / 1024}MB)", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, "저장하지 못했습니다: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                f.delete()
+            }
+            return
+        }
         super.onActivityResult(requestCode, resultCode, data)
     }
 
@@ -508,7 +537,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun appVersion(): String = "1.6.2"
+        fun appVersion(): String = "1.6.3"
 
         @JavascriptInterface
         fun isApp(): Boolean = true
@@ -539,6 +568,152 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun saveFile(name: String, base64: String): Boolean = saveText(name, base64)
+
+        /* ---------- v1.6.3: 💾 설치된 앱 APK 내보내기 ---------- */
+
+        /**
+         * 설치된 앱의 base.apk(+분할 APK)를 파일로 내보냅니다.
+         * 분할 APK가 없으면 .apk, 있으면 base+split 을 묶은 .xapk 로 저장합니다.
+         * 저장 위치는 사용자가 SAF 로 직접 고릅니다(다운로드 폴더 등).
+         */
+        @JavascriptInterface
+        fun exportApk(pkg: String): String {
+            val o = JSONObject()
+            try {
+                val pm = packageManager
+                val ai = pm.getApplicationInfo(pkg, 0)
+                val basePath = ai.publicSourceDir ?: throw RuntimeException("APK 경로를 찾을 수 없습니다")
+                val base = File(basePath)
+                if (!base.exists() || !base.canRead()) throw RuntimeException("APK를 읽을 수 없습니다")
+                val label = pm.getApplicationLabel(ai).toString().replace(Regex("[^\\p{L}\\p{N}._-]+"), "_")
+                val ver = try { pm.getPackageInfo(pkg, 0).versionName ?: "" } catch (e: Exception) { "" }
+                val splits = (ai.splitPublicSourceDirs ?: emptyArray<String>())
+                    .filter { it != ai.publicSourceDir && File(it).canRead() }
+                val dir = File(cacheDir, "apkexport").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val name: String
+                val outFile: File
+                if (splits.isEmpty()) {
+                    name = (if (ver.isNotBlank()) "$label-$ver.apk" else "$label.apk")
+                    outFile = File(dir, name)
+                    base.inputStream().use { input -> outFile.outputStream().use { input.copyTo(it) } }
+                } else {
+                    name = (if (ver.isNotBlank()) "$label-$ver.xapk" else "$label.xapk")
+                    outFile = File(dir, name)
+                    ZipOutputStream(BufferedOutputStream(FileOutputStream(outFile))).use { zos ->
+                        fun add(f: File, entry: String) {
+                            zos.putNextEntry(ZipEntry(entry))
+                            f.inputStream().use { it.copyTo(zos) }
+                            zos.closeEntry()
+                        }
+                        add(base, "base.apk")
+                        splits.forEachIndexed { i, p -> add(File(p), "split_config_$i.apk") }
+                    }
+                }
+                pendingApkFile = outFile
+                val mime = if (name.endsWith(".apk", true)) "application/vnd.android.package-archive" else "application/octet-stream"
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = mime
+                    putExtra(Intent.EXTRA_TITLE, name)
+                }
+                runOnUiThread {
+                    try { startActivityForResult(intent, APK_REQUEST) }
+                    catch (e: Exception) { Toast.makeText(this@MainActivity, "저장 창을 열 수 없습니다", Toast.LENGTH_LONG).show() }
+                }
+                o.put("ok", true)
+                o.put("name", name)
+                o.put("bytes", outFile.length())
+                o.put("splits", splits.size)
+            } catch (e: Exception) {
+                o.put("ok", false)
+                o.put("error", e.message ?: "내보내지 못했습니다")
+            }
+            return o.toString()
+        }
+
+        /* ---------- v1.6.3: ⏰ 예약 태스크 (WorkManager) ---------- */
+
+        /** 웹의 예약 목록을 받아 가장 이른 '지식 업데이트' 시각으로 예약합니다. */
+        @JavascriptInterface
+        fun scheduleTasks(json: String): String {
+            return try {
+                val o = JSONObject(json)
+                val arr = o.optJSONArray("tasks") ?: JSONArray()
+                var best: IntArray? = null
+                for (i in 0 until arr.length()) {
+                    val t = arr.getJSONObject(i)
+                    val action = t.optString("action")
+                    if (action != "library-sync" && action != "custom") continue
+                    val hm = t.optString("time", "07:00").split(":")
+                    val h = hm.getOrNull(0)?.toIntOrNull() ?: 7
+                    val m = hm.getOrNull(1)?.toIntOrNull() ?: 0
+                    if (best == null || h * 60 + m < best!![0] * 60 + best!![1]) best = intArrayOf(h, m)
+                }
+                getSharedPreferences(KnowledgeWorker.PREFS, MODE_PRIVATE).edit()
+                    .putString("config", json).apply()
+                if (best == null) {
+                    KnowledgeWorker.cancel(this@MainActivity)
+                    "꺼짐"
+                } else {
+                    KnowledgeWorker.schedule(this@MainActivity, best!![0], best!![1])
+                    String.format(Locale.KOREA, "예약 %02d:%02d", best!![0], best!![1])
+                }
+            } catch (e: Exception) {
+                "예약 실패: ${e.message}"
+            }
+        }
+
+        @JavascriptInterface
+        fun cancelTasks() {
+            try { KnowledgeWorker.cancel(this@MainActivity) } catch (e: Exception) { }
+        }
+
+        @JavascriptInterface
+        fun runTasksNow(): String {
+            return try {
+                KnowledgeWorker.runNow(this@MainActivity)
+                "지금 백그라운드 실행을 걸었습니다"
+            } catch (e: Exception) { "실행하지 못했습니다: ${e.message}" }
+        }
+
+        @JavascriptInterface
+        fun getTaskState(): String {
+            val o = JSONObject()
+            try {
+                val p = getSharedPreferences(KnowledgeWorker.PREFS, MODE_PRIVATE)
+                o.put("scheduled", p.getBoolean("scheduled", false))
+                o.put("hour", p.getInt("hour", 7))
+                o.put("minute", p.getInt("minute", 0))
+                o.put("lastRunAt", p.getLong("lastRunAt", 0L))
+                o.put("lastFailAt", p.getLong("lastFailAt", 0L))
+                val raw = p.getString("pending", "{}") ?: "{}"
+                o.put("pending", JSONObject(raw).length())
+                o.put("version", "1.6.3")
+            } catch (e: Exception) { }
+            return o.toString()
+        }
+
+        /** 백그라운드가 받아 둔 권을 넘기고 비웁니다(앱을 열 때 한 번). */
+        @JavascriptInterface
+        fun consumeTaskResults(): String {
+            return try {
+                val p = getSharedPreferences(KnowledgeWorker.PREFS, MODE_PRIVATE)
+                val raw = p.getString("pending", "{}") ?: "{}"
+                val obj = try { JSONObject(raw) } catch (e: Exception) { JSONObject() }
+                val arr = JSONArray()
+                val it = obj.keys()
+                while (it.hasNext()) {
+                    val k = it.next()
+                    obj.optJSONObject(k)?.let { arr.put(it) }
+                }
+                p.edit().putString("pending", "{}").putInt("pendingCount", 0).apply()
+                val out = JSONObject()
+                out.put("at", p.getLong("lastRunAt", 0L))
+                out.put("editions", arr)
+                out.toString()
+            } catch (e: Exception) { "" }
+        }
 
         /* ---------- v1.4.0: 내 폰에 설치된 앱(플레이 스토어 포함) APK 읽기 ---------- */
 
@@ -700,7 +875,7 @@ class MainActivity : AppCompatActivity() {
             o.put("platform", "android")
             o.put("sdk", Build.VERSION.SDK_INT)
             o.put("model", Build.MODEL)
-            o.put("version", "1.6.2")
+            o.put("version", "1.6.3")
             o.put("tts", ttsReady)
             return o.toString()
         }

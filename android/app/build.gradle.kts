@@ -11,8 +11,8 @@ android {
         applicationId = "com.pickle.jarvis"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.6.2"
+        versionCode = 13
+        versionName = "1.6.3"
     }
 
     buildTypes {
@@ -59,4 +59,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.1")
+    /* v1.6.3 — 앱을 닫아도 지식 도서관을 받아 오는 백그라운드 스케줄러 */
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
 }

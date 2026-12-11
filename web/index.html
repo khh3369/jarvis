@@ -18,7 +18,7 @@
 <link rel="mask-icon" href="icons/icon.svg" color="#10A37F">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/app.css?v=1.6.2">
+<link rel="stylesheet" href="css/app.css?v=1.6.3">
 </head>
 <body>
 
@@ -445,6 +445,7 @@
           <div class="card-sub">탭해서 고르거나 끌어다 놓으세요 · .apk 최대 160MB · 분석은 기기 안에서만</div>
           <div class="row wrap mt12">
             <button class="btn primary sm" id="insp-installed">📱 내 폰 설치 앱</button>
+            <button class="btn soft sm" id="insp-export">💾 설치된 앱 APK 내보내기</button>
             <button class="btn soft sm" id="insp-pick">파일 고르기</button>
             <button class="btn ghost sm" id="insp-sample">내 앱으로 해보기</button>
           </div>
@@ -621,6 +622,43 @@
       <div class="rec-list" id="lib-list"></div>
     </section>
 
+    <!-- ============================ 6. 📚 지식 도서관 (v1.6.3 · 본체와 분리된 지식 전용 서가) -->
+    <section class="screen" id="screen-knowledge" data-module="knowledge" hidden>
+      <div class="screen-head">
+        <p class="kicker">KNOWLEDGE LIBRARY · BODY v1.6.3</p>
+        <h2>📚 지식 도서관</h2>
+        <p>앱 본체와 <b>따로</b> 매일 자라는 지식 서가입니다. AI 논문 · 시사상식 · 초1~고3 교과 · 대학 전공서적 · 1타 강사 분석을 날짜별로 쌓습니다. 개인 두뇌 노트와는 섞이지 않습니다.</p>
+      </div>
+      <div class="wrap" style="padding-top:0">
+        <div class="kn-status" id="kn-status"></div>
+        <div class="row" style="gap:8px;margin-bottom:10px">
+          <button class="btn primary grow" id="kn-sync">🔄 지식 도서관만 업데이트</button>
+          <button class="btn ghost" id="kn-personal" aria-label="내 서가 설정">🎯</button>
+        </div>
+        <div class="chips" id="kn-fields"></div>
+        <div class="chips" id="kn-dates"></div>
+        <div class="search kn-search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="search" id="kn-q" placeholder="서가 검색: 논문 · 단원 · 책 제목 · 강사" enterkeyhint="search" aria-label="지식 도서관 검색">
+        </div>
+        <div id="kn-body"></div>
+        <p class="kn-limits">본체 v1.6.3 · 지식 도서관은 앱을 다시 설치하지 않아도 갱신됩니다. 모든 학습 기록은 이 기기에만 저장됩니다.</p>
+      </div>
+    </section>
+
+    <!-- ============================ 7. ⏰ 예약 태스크 (v1.6.3) -->
+    <section class="screen" id="screen-tasks" data-module="tasks" hidden>
+      <div class="screen-head">
+        <p class="kicker">SCHEDULED TASKS · BACKGROUND</p>
+        <h2>⏰ 예약 태스크</h2>
+        <p>앱을 닫아도 정해진 시각에 실행됩니다. 기본은 매일 아침 지식 도서관 업데이트입니다. (APK는 WorkManager, 웹은 앱이 열려 있을 때)</p>
+      </div>
+      <div class="wrap" style="padding-top:0">
+        <div class="kn-status" id="tk-status"></div>
+        <div id="tk-body"></div>
+      </div>
+    </section>
+
     <!-- ============================ 5. 설정 -->
     <section class="screen" id="screen-settings" data-module="settings" hidden>
       <div class="screen-head">
@@ -630,7 +668,7 @@
       </div>
       <div id="set-root"></div>
       <div class="wrap center xs muted" style="margin-top:22px;line-height:1.8">
-        알파 에이전트 v<span id="set-ver">1.6.2</span><br>
+        알파 에이전트 v<span id="set-ver">1.6.3</span><br>
         열쇠는 이 기기에만 저장됩니다. 서버로 보내지 않습니다.
       </div>
     </section>
@@ -671,28 +709,30 @@
 <div id="sheet-host"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/compat.js?v=1.6.2"></script>
-<script src="js/core.js?v=1.6.2"></script>
-<script src="js/avatars.js?v=1.6.2"></script>
-<script src="js/engine.js?v=1.6.2"></script>
-<script src="js/data-dt.js?v=1.6.2"></script>
-<script src="js/data.js?v=1.6.2"></script>
-<script src="js/intent.js?v=1.6.2"></script>
-<script src="js/modules.js?v=1.6.2"></script>
-<script src="js/home.js?v=1.6.2"></script>
-<script src="js/studio.js?v=1.6.2"></script>
-<script src="js/dreamteam.js?v=1.6.2"></script>
-<script src="js/talk.js?v=1.6.2"></script>
-<script src="js/library.js?v=1.6.2"></script>
-<script src="js/settings.js?v=1.6.2"></script>
-<script src="js/aibar.js?v=1.6.2"></script>
-<script src="js/hub.js?v=1.6.2"></script>
-<script src="js/inspector.js?v=1.6.2"></script>
-<script src="js/brain.js?v=1.6.2"></script>
-<script src="js/hermes.js?v=1.6.2"></script>
-<script src="js/parts.js?v=1.6.2"></script>
-<script src="js/twin.js?v=1.6.2"></script>
-<script src="js/voice.js?v=1.6.2"></script>
-<script src="js/boot.js?v=1.6.2"></script>
+<script src="js/compat.js?v=1.6.3"></script>
+<script src="js/core.js?v=1.6.3"></script>
+<script src="js/avatars.js?v=1.6.3"></script>
+<script src="js/engine.js?v=1.6.3"></script>
+<script src="js/data-dt.js?v=1.6.3"></script>
+<script src="js/data.js?v=1.6.3"></script>
+<script src="js/intent.js?v=1.6.3"></script>
+<script src="js/modules.js?v=1.6.3"></script>
+<script src="js/home.js?v=1.6.3"></script>
+<script src="js/studio.js?v=1.6.3"></script>
+<script src="js/dreamteam.js?v=1.6.3"></script>
+<script src="js/talk.js?v=1.6.3"></script>
+<script src="js/library.js?v=1.6.3"></script>
+<script src="js/settings.js?v=1.6.3"></script>
+<script src="js/aibar.js?v=1.6.3"></script>
+<script src="js/hub.js?v=1.6.3"></script>
+<script src="js/inspector.js?v=1.6.3"></script>
+<script src="js/brain.js?v=1.6.3"></script>
+<script src="js/hermes.js?v=1.6.3"></script>
+<script src="js/parts.js?v=1.6.3"></script>
+<script src="js/twin.js?v=1.6.3"></script>
+<script src="js/voice.js?v=1.6.3"></script>
+<script src="js/knowledge.js?v=1.6.3"></script>
+<script src="js/tasks.js?v=1.6.3"></script>
+<script src="js/boot.js?v=1.6.3"></script>
 </body>
 </html>

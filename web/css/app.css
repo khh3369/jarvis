@@ -2026,3 +2026,159 @@ html[data-theme="dark"] .kroute{ color:var(--brand-2); }
   .kore-greet-sub{ font-size:12px; }
   .ai-chip{ min-width:70px; }
 }
+
+/* =========================================================
+   📚 지식 도서관 · ⏰ 예약 태스크 (v1.6.3)
+   ========================================================= */
+.kn-status{ margin:2px 0 10px; }
+.kn-stat{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.kn-badge{
+  display:inline-flex; align-items:center; gap:5px;
+  font-size:var(--fs-2xs); font-weight:750; letter-spacing:.01em;
+  padding:4px 9px; border-radius:999px;
+  background:var(--surface-3); color:var(--ink-2); border:1px solid var(--line);
+}
+.kn-badge.body{ background:transparent; }
+.kn-badge.lib{ background:var(--brand-soft); color:var(--brand); border-color:rgba(16,163,127,.22); }
+.kn-badge.lib.ok{ background:rgba(8,116,67,.12); color:var(--ok); border-color:rgba(8,116,67,.28); }
+.kn-stat-sub{ margin:6px 0 0; font-size:var(--fs-2xs); color:var(--muted); line-height:1.5; }
+.kn-search{ margin:6px 0 10px; }
+#kn-fields{ flex-wrap:wrap; overflow:visible; padding-bottom:2px; }
+#kn-dates{ padding-bottom:2px; }
+.kn-reader-head .btn{ width:auto; align-self:flex-start; }
+#tk-add{ white-space:nowrap; }
+.kn-list{ display:flex; flex-direction:column; gap:10px; }
+.kn-card{
+  display:block; width:100%; text-align:left; padding:14px 14px 12px;
+  border-radius:var(--r-md); border:1px solid var(--line); background:var(--surface);
+  box-shadow:var(--shadow-1); transition:transform .18s var(--spring), border-color .18s;
+}
+.kn-card:active{ transform:scale(.985); }
+.kn-card-top{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.kn-em{ font-size:17px; line-height:1; }
+.kn-card-date{ font-size:var(--fs-2xs); color:var(--muted); font-variant-numeric:tabular-nums; }
+.kn-pill{
+  margin-left:auto; font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:999px;
+  background:var(--brand-soft); color:var(--brand); white-space:nowrap;
+}
+.kn-card-title{ display:block; font-size:var(--fs); line-height:1.4; }
+.kn-card-sub{ margin:4px 0 0; font-size:var(--fs-xs); color:var(--muted); line-height:1.5; }
+.kn-card-foot{ margin-top:8px; font-size:11.5px; color:var(--faint); }
+.kn-empty{ text-align:center; }
+.kn-empty .big{ font-size:34px; margin-bottom:6px; }
+.kn-exam{
+  margin-bottom:10px; padding:14px; border-radius:var(--r-md);
+  background:linear-gradient(180deg, var(--brand-softer), var(--surface));
+  border:1px solid rgba(16,163,127,.28); cursor:pointer;
+}
+.kn-exam-days{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+.kn-exam-day{
+  flex:1 1 96px; min-width:96px; padding:8px 10px; border-radius:12px;
+  background:var(--surface); border:1px solid var(--line);
+  display:flex; flex-direction:column; gap:2px;
+}
+.kn-exam-day b{ font-size:var(--fs-sm); }
+.kn-exam-day span{ font-size:var(--fs-2xs); color:var(--muted); }
+.kn-reader-head{ display:flex; flex-direction:column; gap:8px; margin-bottom:10px; }
+.kn-reader-title{ display:flex; gap:10px; align-items:flex-start; }
+.kn-reader-title b{ display:block; font-size:var(--fs-lg); line-height:1.35; }
+.kn-reader-title span{ display:block; margin-top:3px; }
+.kn-ai-row{ display:flex; gap:6px; flex-wrap:wrap; margin:0 0 12px; }
+.kn-summary{
+  padding:12px 14px; border-radius:var(--r-sm); background:var(--surface-2);
+  border:1px solid var(--line); font-size:var(--fs-sm); line-height:1.65;
+}
+.kn-summary p{ margin:0 0 6px; }
+.kn-summary p:last-child{ margin-bottom:0; }
+.kn-sec{ margin-top:16px; }
+.kn-sec h4{
+  font-size:var(--fs-sm); font-weight:800; margin:0 0 8px;
+  display:flex; align-items:center; gap:6px;
+}
+.kn-bul{ margin:0; padding-left:18px; }
+.kn-bul li{ font-size:var(--fs-sm); line-height:1.65; margin-bottom:7px; }
+.kn-bul li p{ margin:0; }
+.kn-md{ font-size:var(--fs-sm); line-height:1.65; }
+.kn-grade{ margin-bottom:14px; }
+.kn-grade-name{
+  font-size:var(--fs-sm); font-weight:800; color:var(--brand);
+  margin:10px 0 6px; padding-bottom:4px; border-bottom:1px solid var(--line);
+}
+.kn-subj{ margin:8px 0 10px; }
+.kn-subj > b{ display:block; font-size:var(--fs-xs); margin-bottom:4px; }
+.kn-areas{ display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px; }
+.kn-areas i{
+  font-style:normal; font-size:10.5px; color:var(--muted);
+  padding:1px 6px; border-radius:999px; background:var(--surface-3);
+}
+.kn-units{ padding:2px 0 0; }
+.kn-units .chip{ min-height:34px; font-size:11.5px; padding:0 10px; }
+.kn-major{ margin-bottom:18px; }
+.kn-major-head b{ font-size:var(--fs-sm); }
+.kn-road{ display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin:8px 0 10px; }
+.kn-step{
+  font-size:10.5px; padding:3px 7px; border-radius:8px;
+  background:var(--brand-soft); color:var(--brand); font-weight:650;
+}
+.kn-arrow{ font-size:10px; color:var(--faint); }
+.kn-book{
+  padding:10px 12px; border-radius:var(--r-sm); border:1px solid var(--line);
+  background:var(--surface); margin-bottom:8px;
+}
+.kn-book b{ font-size:var(--fs-sm); line-height:1.4; }
+.kn-book-why{ margin:5px 0 6px; font-size:var(--fs-2xs); color:var(--muted); line-height:1.55; }
+.kn-topics{ padding:0; }
+.kn-topics .chip{ min-height:32px; font-size:11px; padding:0 9px; }
+.kn-items{ display:flex; flex-direction:column; gap:10px; }
+.kn-item{ padding:11px 12px; border-radius:var(--r-sm); border:1px solid var(--line); background:var(--surface); }
+.kn-item b{ display:block; font-size:var(--fs-sm); line-height:1.45; }
+.kn-item > span{ display:block; margin-top:3px; }
+.kn-item-note{ margin:6px 0 0; font-size:var(--fs-2xs); color:var(--muted); line-height:1.55; }
+.kn-src{ margin:0; padding-left:16px; }
+.kn-src li{ font-size:var(--fs-2xs); color:var(--muted); line-height:1.6; margin-bottom:4px; }
+.linkbtn{
+  background:none; border:0; padding:0; color:var(--brand); font-size:inherit;
+  text-align:left; text-decoration:underline; text-underline-offset:2px; cursor:pointer;
+}
+.kn-limits{ margin:16px 0 0; font-size:11.5px; color:var(--faint); line-height:1.6; }
+.kn-ai-out{
+  margin-top:8px; padding:12px 14px; border-radius:var(--r-sm);
+  background:var(--surface-2); border:1px solid var(--line);
+  font-size:var(--fs-sm); line-height:1.65; max-height:52vh; overflow:auto;
+}
+.kn-ai-out p{ margin:0 0 8px; }
+.kn-ai-out h3{ font-size:var(--fs-sm); margin:10px 0 6px; }
+.kn-ai-out ul, .kn-ai-out ol{ padding-left:18px; margin:6px 0; }
+.kn-ai-out li{ margin-bottom:4px; }
+
+/* ⏰ 예약 태스크 */
+.tk-list{ display:flex; flex-direction:column; gap:10px; }
+.tk-card{
+  padding:13px 14px; border-radius:var(--r-md); border:1px solid var(--line);
+  background:var(--surface); box-shadow:var(--shadow-1);
+}
+.tk-card.off{ opacity:.62; }
+.tk-sw{
+  flex:none; min-width:56px; min-height:38px; border-radius:999px;
+  border:1px solid var(--line-2); background:var(--surface-3); color:var(--muted);
+  font-size:11px; font-weight:800; letter-spacing:.03em;
+}
+.tk-sw.on{ background:var(--brand); border-color:var(--brand); color:#fff; }
+.tk-desc{ margin:6px 0 0; font-size:var(--fs-2xs); color:var(--muted); line-height:1.55; }
+.tk-card .ok{ color:var(--ok); }
+.tk-card .warn{ color:var(--warn); }
+.tk-log{
+  display:flex; gap:8px; align-items:baseline; padding:7px 0;
+  border-bottom:1px solid var(--line); font-size:var(--fs-2xs); color:var(--muted);
+}
+.tk-log:last-child{ border-bottom:0; }
+.tk-log .ok{ color:var(--ok); font-weight:800; }
+.tk-log .warn{ color:var(--warn); font-weight:800; }
+.tk-log-t{ flex:none; min-width:62px; color:var(--faint); }
+.tk-log-n{ flex:1 1 auto; line-height:1.5; }
+@media (max-width:360px){
+  .kn-exam-day{ flex:1 1 100%; }
+  .kn-reader-title b{ font-size:var(--fs); }
+}
+html[data-theme="dark"] .kn-badge.lib.ok{ background:rgba(55,199,155,.14); }
+html[data-theme="dark"] .kn-exam{ background:linear-gradient(180deg, var(--brand-softer), var(--surface)); }
