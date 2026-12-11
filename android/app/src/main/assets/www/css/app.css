@@ -2342,3 +2342,14 @@ body[data-tab="home"] #brand-state{ display:none; }
 .catbody .screen-head .kicker{ display:none; }
 .catbody .screen-head h2{ display:none; }
 .catbody .screen-head{ padding:14px var(--pad) 8px; }
+
+/* 대화가 쌓이면 마크는 작게, 대화가 화면의 주인이 됩니다 */
+.screen.home.has-msgs .kore-hero{ flex:0 0 auto; padding-top:6px; }
+.screen.home.has-msgs .kore-core{ width:74px; height:74px; margin:0 0 4px; }
+.screen.home.has-msgs .kc-sphere{ width:46px; height:46px; }
+.screen.home.has-msgs .kc-sphere img{ width:46px; height:46px; }
+.screen.home.has-msgs .kore-greet{ font-size:var(--fs-lg); margin-top:2px; }
+.screen.home.has-msgs .kore-greet-sub{ display:none; }
+.screen.home.has-msgs .kore-composer{ margin-top:10px; }
+.screen.home.has-msgs .kore-connect{ padding-top:8px; }
+.screen.home.has-msgs .kore-cats{ padding-top:10px; }

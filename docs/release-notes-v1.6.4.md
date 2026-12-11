@@ -92,7 +92,7 @@ Play 프로텍트가 사이드로드 APK를 "유해한 앱"으로 판단할 때 
 | 새 단위 `tools/test-v164-unit.js` | 통과 — 버전 1.6.4, 카테고리 11종·가드, "지식 도서관/중2 시험/AI 논문" 감지(열기 8문장) vs 일반 문장 5개(열지 않음) |
 | 회귀 단위 | `test-one-unit` · `test-brain-unit` · `test-inspector-unit` · `test-twin-unit` · `test-parts-unit` · `test-fallback-429` · `test-dreamteam-unit` 모두 통과 |
 | 새 E2E `tools/browser-e2e-v164.py` | **전부 통과** — 390×844: 홈 4요소만·데이터 0·카테고리 6 / 서랍 열고 닫기(X·Esc·뒤로가기) / 대화 "중2 시험"→서가 반영·AI 호출 0 / 카테고리 4종 / 지식 기능(9분야·중2 시험·CLRS·챕터 30+·AI 해설) / 320·390·1280 넘침 0 / 다크 / 저장소 차단 / 콘솔 오류 0 |
-| APK | **4,303,612B** · `versionCode 14` · `versionName 1.6.4` · SHA-256 `32b831e120774e9a4e5a102451351baa812f3a9ef9b49ffe6d34b5ffe0fd1fd8` · Release 서명(RSA 2048, v2, `CN=Kang Hunhui…`) · `debuggable=false` · 제한 권한 0 · `apksigner verify` = Verifies |
+| APK | **4,303,824B** · `versionCode 14` · `versionName 1.6.4` · SHA-256 `c735e0e5f675dbf6d8b15e872f536d3c8717b9723094969fbba79d924cc9bdb0` · Release 서명(RSA 2048, v2, `CN=Kang Hunhui…`) · `debuggable=false` · 제한 권한 0 · `apksigner verify` = Verifies |
 | 스크린샷 | `downloads/alpha-v164-01-clean-home-390.png` ~ `08-storage-blocked-360.png` |
 
 ## 6. 남은 것

@@ -312,6 +312,9 @@
     paintHead();
     var flow = $('kore-flow');
     if (!flow) return;
+    /* v1.6.4 — 대화가 시작되면 마크를 작게 접어 대화 자리를 넓힙니다 */
+    var home = $('screen-home');
+    if (home) home.classList.toggle('has-msgs', H.msgs.length > 0);
     flow.innerHTML = '';
     H.msgs.forEach(function (m) { flow.appendChild(msgNode(m)); });
     var empty = $('kore-empty');
